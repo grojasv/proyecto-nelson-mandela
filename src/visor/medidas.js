@@ -1,3 +1,4 @@
+import { num } from '../nucleo/piso.js';
 import { entreParedes, limitar, limites } from './geometria.js';
 import { $, t, describir, boton, identificador } from './interfaz.js';
 
@@ -9,7 +10,7 @@ export function crearMedidas(piso,camara,plano,avisar,repintar) {
     get lista(){return lista;}, reemplazar, guardar, cancelar, desdePlano };
   function actualizar() {
     $('deshacer').disabled = !historial.length && !inicio;
-    $('lectura').innerHTML = visible ? describir(piso,visible) : t(paredes()?'pared':inicio?'segundo':'primero');
+    $('lectura').innerHTML = visible ? describir(piso,visible,enPlano()) : t(paredes()?'pared':inicio?'segundo':'primero');
     if (!visible && !paredes() && !enPlano()) $('lectura').innerHTML += '<small>'+t('precision')+'</small>';
     repintar();
   }
@@ -106,14 +107,13 @@ export function crearMedidas(piso,camara,plano,avisar,repintar) {
     }
     linea.style.display=u&&v?'':'none';
     if (!u || !v) return;
-    cota.innerHTML=describir(piso,{a,b});
+    cota.textContent=num(piso.medir(a,b).metros)+' m';
     cota.hidden=false;
     const x = limitar((u[0]+v[0])/2,cota.offsetWidth/2+5,innerWidth-cota.offsetWidth/2-5);
     const y = (u[1]+v[1])/2-12;
-    const techo = $('instrumento').getBoundingClientRect().bottom;
+    const techo = Math.max($('instrumento').getBoundingClientRect().bottom,$('aviso').getBoundingClientRect().bottom);
     const suelo = $('lectura').getBoundingClientRect().top;
-    cota.style.left=x+'px'; cota.style.top=y+'px';
-    cota.hidden=y-cota.offsetHeight<techo || y>=suelo-4;
+    cota.style.left=x+'px'; cota.style.top=limitar(y,techo+cota.offsetHeight+3,suelo-4)+'px';
   }
   function deshacer() {
     if (inicio) cancelar();

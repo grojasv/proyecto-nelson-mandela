@@ -41,12 +41,42 @@ export function crearCamara(piso, visita, escena) {
     }
     return false;
   }
-  let ancho, alto;
-  function tamano(w,h) {
+  // Los vértices de suelo y muros incluyen el espesor de las fachadas.
+  // Se proyectan desde la orientación inicial para calcular la distancia de encuadre.
+  const rumbo=-.25, cabeceo=-1.1;
+  const inversa=new T.Quaternion().setFromEuler(new T.Euler(cabeceo,-rumbo,0,'YXZ')).invert();
+  const vertices=[];
+  function vertice(x,y,z) {
+    vertices.push(new T.Vector3(x-caja.centro[0],z,y-caja.centro[1]).applyQuaternion(inversa));
+  }
+  for (const e of piso.datos.espacios) for (const [x,y] of e.poligono) vertice(x,y,0);
+  for (const {caja:[a,b,u,v],z} of [...piso.solidos,...piso.datos.equipamiento]) {
+    for (const x of [a,u]) for (const y of [b,v]) for (const h of z) vertice(x,y,h);
+  }
+  let ancho, alto, dx, dy;
+  function tamano(w,h,arriba=0,abajo=h) {
     ancho=w; alto=h;
-    const ang = Math.tan(T.MathUtils.degToRad(35/2));
-    o.base = Math.max(caja.alto/(h>500?1.38:1.04),caja.ancho*h/w*.63)/ang + piso.datos.alturas.libre.valor;
-    o.distancia = o.base/o.zoom;
+    const focal=h/(2*Math.tan(T.MathUtils.degToRad(35/2)));
+    const libre=Math.max(1,abajo-arriba);
+    function proyectados(d) {
+      let x0=Infinity, y0=Infinity, x1=-Infinity, y1=-Infinity;
+      for (const p of vertices) {
+        const s=focal/(d-p.z), x=p.x*s, y=-p.y*s;
+        x0=Math.min(x0,x); x1=Math.max(x1,x);
+        y0=Math.min(y0,y); y1=Math.max(y1,y);
+      }
+      return {x:x0+x1,y:y0+y1,cabe:x1-x0<=w*.94 && y1-y0<=libre*.93};
+    }
+    let cerca=Math.max(...vertices.map(p=>p.z)), lejos=c.far/2;
+    for (let i=0;i<20;i++) {
+      const d=(cerca+lejos)/2;
+      if (proyectados(d).cabe) lejos=d; else cerca=d;
+    }
+    o.base=lejos;
+    o.distancia=o.base/o.zoom;
+    const centro=proyectados(o.base);
+    dx=centro.x/w;
+    dy=(arriba+abajo-h-centro.y)/h;
   }
   function actualizar(foto) {
     const aspecto = ancho/alto;
@@ -65,7 +95,13 @@ export function crearCamara(piso, visita, escena) {
       c.rotation.set(visita.cabeceo,-visita.rumbo,0,'YXZ');
       c.position.copy(vector([...visita.p,OJOS]));
     }
-    c.updateProjectionMatrix(); c.updateMatrixWorld();
+    c.updateProjectionMatrix();
+    if (visita.modo==='maqueta') {
+      c.projectionMatrix.elements[8]=dx;
+      c.projectionMatrix.elements[9]=dy;
+      c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
+    }
+    c.updateMatrixWorld();
   }
   function proyectar(p) {
     const q = vector(p).project(c);
@@ -99,7 +135,7 @@ export function crearCamara(piso, visita, escena) {
     }
   }
   function zoom(factor) { o.zoom = limitar(o.zoom*factor,.48,6); }
-  function centrar() { Object.assign(o,{centro:[...caja.centro],rumbo:-.25,cabeceo:-1.1,zoom:1}); }
+  function centrar() { Object.assign(o,{centro:[...caja.centro],rumbo,cabeceo,zoom:1}); }
   centrar();
-  return { c, tamano, actualizar, proyectar, tocar, arrastrar, zoom, centrar, exterior };
+  return { c, get aumento(){return o.zoom;}, tamano, actualizar, proyectar, tocar, arrastrar, zoom, centrar, exterior };
 }
