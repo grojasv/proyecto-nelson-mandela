@@ -11,6 +11,12 @@ const alMas = (piso, h, espacio) => { // ¿el espacio cae del lado + del muro?
   return Math.max(...lim) - c > c - Math.min(...lim);
 };
 
+/** Junta de 3 mm dibujada sobre la cara: una raya con mipmaps, que de lejos se desvanece en vez de salir a trazos. n: hacia dónde mira. */
+export function junta(o, a, b, n) {
+  const l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), e = [0, 1, 2].map((k) => (b[k] - a[k]) / l), w = [n[1] * e[2] - n[2] * e[1], n[2] * e[0] - n[0] * e[2], n[0] * e[1] - n[1] * e[0]], m = 0.012, p = (q, s) => [0, 1, 2].map((k) => q[k] + w[k] * s * m + n[k] * 0.0004);
+  o.con('junta', '#4a4a4a', 0.9); o.quad([p(a, -1), p(a, 1), p(b, 1), p(b, -1)], n, [[0, 0], [1, 0], [1, l], [0, l]]);
+}
+
 export function manilla(o, x, y, z, s, lado) { // sobre una hoja: s = sentido de la palanca, lado = ±1 cara
   o.con('liso', '#b9bcbd', 0.28, 1);
   o.cilindro([x, y, z], [x, y + lado * 0.008, z], 0.026, 0.026, 20);
@@ -28,34 +34,40 @@ function puerta(o, piso, h) {
     const bisAlto = hoja.bisagra === (enX ? 'este' : 'sur'); // bisagra en el extremo + del muro
     o.con('liso', blanco, 0.42);
     // cerco
-    o.caja([0, -D, 0], [c, 0, alto], { sin: ['-a', '-c', '+c'] }); o.caja([W - c, -D, 0], [W, 0, alto], { sin: ['+a', '-c', '+c'] });
-    o.caja([c, -D, alto - cz], [W - c, 0, alto], { sin: ['-a', '+a', '+c'] });
+    o.caja([0, -D, 0], [c, 0, alto], { sin: ['-a', '-b', '+b', '-c', '+c'] }); o.caja([W - c, -D, 0], [W, 0, alto], { sin: ['+a', '-b', '+b', '-c', '+c'] });
+    o.caja([c, -D, alto - cz], [W - c, 0, alto], { sin: ['-a', '+a', '-b', '+b', '+c'] });
+    for (const [b, s] of [[0, 1], [-D, -1]]) { // cantos: solo lo que asoma de la tapeta, con más detalle de luz
+      const u = c * 0.35, z = alto - cz * 0.35, q = (a0, a1, c0, c1) => o.quad([[a0, b, c0], [a1, b, c0], [a1, b, c1], [a0, b, c1]], [0, s, 0], [[a0, c0], [a1, c0], [a1, c1], [a0, c1]], { dens: 3 });
+      q(u, c, 0, z); q(W - c, W - u, 0, z); q(c, W - c, alto - cz, z);
+    }
     // tope de la hoja
     const tb = -t - 0.004;
-    if (D > t + 0.02) for (const [a, b] of [[c, c + 0.012], [W - c - 0.012, W - c]]) o.caja([a, -D + 0.002, 0], [b, tb, alto - cz], { sin: ['-c', '+c'] });
-    if (D > t + 0.02) o.caja([c + 0.012, -D + 0.002, alto - cz - 0.012], [W - c - 0.012, tb, alto - cz]);
+    if (D > t + 0.02) for (const [a, b] of [[c, c + 0.012], [W - c - 0.012, W - c]]) o.caja([a, -D, 0], [b, tb, alto - cz], { sin: ['-c', '+c'] });
+    if (D > t + 0.02) o.caja([c + 0.012, -D, alto - cz - 0.012], [W - c - 0.012, tb, alto - cz]);
     // tapetas por las dos caras
     for (const [b0, b1] of h.une[1] === null ? [[-0.001, g]] : [[-0.001, g], [-D - g, -D + 0.001]]) {
       const s = b1 > 0 ? '-b' : '+b';
-      o.caja([-tp, b0, 0], [c * 0.35, b1, alto + tp], { sin: ['-c', s] }); o.caja([W - c * 0.35, b0, 0], [W + tp, b1, alto + tp], { sin: ['-c', s] });
-      o.caja([c * 0.35, b0, alto - cz * 0.35], [W - c * 0.35, b1, alto + tp], { sin: [s, '-a', '+a'] });
+      o.caja([-tp, b0, 0], [c * 0.35, b1, alto + tp], { sin: ['-c', s], dens: 2.5 }); o.caja([W - c * 0.35, b0, 0], [W + tp, b1, alto + tp], { sin: ['-c', s], dens: 2.5 });
+      o.caja([c * 0.35, b0, alto - cz * 0.35], [W - c * 0.35, b1, alto + tp], { sin: [s, '-a', '+a'], dens: 2.5 });
     }
+    // perfil metálico en el suelo donde cambia el solado
+    if (h.une[1] && piso.espacio.get(h.une[0]).suelo !== piso.espacio.get(h.une[1]).suelo) { const b = h.une[1] === hoja.hacia ? 0 : -D; o.con('liso', '#b4b6b6', 0.35, 1); o.redonda([c, b - 0.014, 0], [W - c, b + 0.014, 0.003], 0.001, { seg: 1, paso: 9 }); }
     // hoja: gira sobre el canto de la bisagra
-    const e = bisAlto ? -1 : 1, px = bisAlto ? W - c : c, abierta = hoja.apertura / 90, holgura = 0.003;
+    const e = bisAlto ? -1 : 1, px = bisAlto ? W - c : c, abierta = hoja.apertura / 90, holgura = abierta ? -0.002 : 0, zm = h.principal ? 1.09 : 1.02;
     const giro = (hoja.apertura * Math.PI) / 180, cs = Math.cos(giro), sn = Math.sin(giro);
     o.local([px, 0, 0], [e * cs, sn, 0], [e * sn, -cs, 0], [0, 0, 1], () => {
       // aquí a = a lo largo de la hoja, b = grueso (0 = cara de la bisagra)
       const w = hoja.ancho - holgura, z0 = 0.007, z1 = hoja.alto - holgura;
       o.con('liso', blanco, 0.4);
-      o.redonda([holgura, 0, z0], [w, t, z1], 0.002, { paso: 9, seg: 1 });
-      manilla(o, w - 0.065, 0, 1.02, -1, -1); manilla(o, w - 0.065, t, 1.02, -1, 1);
+      o.redonda([holgura, 0, z0], [w, t, z1], 0.001, { paso: 9, seg: 1 });
+      manilla(o, w - 0.065, 0, zm, -1, -1); manilla(o, w - 0.065, t, zm, -1, 1);
       if (h.principal) {
-        o.con('liso', '#b9bcbd', 0.25, 1); o.cilindro([w / 2, -0.004, 1.5], [w / 2, 0, 1.5], 0.013, 0.013, 20);
-        o.con('liso', '#101214', 0.08); o.cilindro([w / 2, -0.005, 1.5], [w / 2, -0.004, 1.5], 0.007, 0.007, 16);
+        o.con('liso', '#b9bcbd', 0.25, 1); o.cilindro([w / 2, -0.004, 1.57], [w / 2, 0, 1.57], 0.013, 0.013, 20);
+        o.con('liso', '#101214', 0.08); o.cilindro([w / 2, -0.005, 1.57], [w / 2, -0.004, 1.57], 0.007, 0.007, 16);
       }
       o.con('liso', '#b9bcbd', 0.3, 1);
       for (const z of [0.22, hoja.alto / 2, hoja.alto - 0.22]) o.cilindro([0, -0.006, z - 0.045], [0, -0.006, z + 0.045], 0.007, 0.007, 10);
-      if (!abierta) return;
+      if (!abierta) { const n = [0, -1, 0]; junta(o, [0, 0, z0], [0, 0, z1], n); junta(o, [w, 0, z0], [w, 0, z1], n); junta(o, [0, 0, z1], [w, 0, z1], n); return; }
       o.con('liso', '#c9cbcb', 0.35, 1); o.caja([w - 0.0005, 0.009, 0.92], [w + 0.0008, 0.031, 1.12]); // frente de la cerradura
     });
   });

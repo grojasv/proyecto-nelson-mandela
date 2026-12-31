@@ -21,3 +21,6 @@ scripts/turno.sh node herramientas/capturas.mjs capturas todas ambos # vistas fi
 - `SOLO_LIMPIAR=1 … horno.py $T` repite solo el filtro de ruido sobre lo ya horneado.
 - `herramientas/escena.html` (con `npm run dev`) es la página de prueba: cámara orbital y las vistas de `vistas.js`. Parámetros: `?vista=cocina&calidad=media&limpia`.
 - El sol directo no está en el mapa: lo dibuja three.js con una sombra que solo se rehace al poner o quitar muebles. El mapa lleva cielo, rebotes y focos.
+- Los mapas van sin pérdida y con el brillo en 12 bits repartido entre rojo y verde; el azul guarda lo cálido o frío. No se pueden recomprimir como una foto: saldrían escalones.
+- Si la luz no casa con la malla, la escena usa un ambiente aproximado y avisa en la consola del navegador. Sirve para trabajar, no para publicar.
+- Los tonos de `EN_ESCENA` (`src/escena/tintes.js`) mandan sobre los de los datos: están ajustados con la luz y el revelado de aquí.

@@ -85,7 +85,7 @@ export function ponerMuros(o, piso) {
     for (const c of caras) {
       const [espacio, sup] = c.clase.split('|');
       o.en({ id: sup, espacio, capa: capaDe(c, sup) });
-      if (ac[sup] && ['azulejo', 'gres', 'roble'].includes(sup)) o.con(sup, '#ffffff', { azulejo: 0.32, gres: 0.5, roble: 0.42 }[sup]);
+      if (ac[sup] && ['azulejo', 'gres', 'roble'].includes(sup)) o.con(sup, '#ffffff', { azulejo: 0.32, gres: 0.5, roble: 0.62 }[sup]);
       else o.con('liso', { fachada: '#e6e3dc', canto: '#d9d5cd', corte: '#aaa59d' }[sup] ?? ac.blanco.color, 0.92);
       if (luz) o.ac.emite = luz;
       const i = (c.e + 1) % 3, j = (c.e + 2) % 3, n = [0, 0, 0]; n[c.e] = c.signo;
@@ -128,7 +128,7 @@ export function ponerMuros(o, piso) {
   for (const c of enMuros) {
     if (c.e === 2) continue;
     const [esp] = c.clase.split('|'), sp = piso.espacio.get(esp);
-    if (!sp || sp.suelo !== 'roble' || sp.util) continue;
+    if (!sp || sp.suelo !== 'roble' || sp.parteDe) continue;
     const alto = c.e === 0 ? c.t : c.s, lado = c.e === 0 ? c.s : c.t; // e=0: s=y,t=z; e=1: s=z,t=x
     if (alto[0] > E) continue;
     const pon = (l, f) => (c.e === 0 ? [f, l] : [l, f]);

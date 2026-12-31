@@ -86,6 +86,21 @@ test('nada degenerado y dentro del presupuesto', () => {
   let kb = 0; const sumar = (d) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const u = new URL(f.name + (f.isDirectory() ? '/' : ''), d); if (f.isDirectory()) sumar(u); else kb += fs.statSync(u).size / 1024; } }; sumar(new URL('public/escena/', raiz)); assert.ok(kb < 12 * 1024, kb + ' KB');
 });
 
+test('formas que dependen de hacia dónde miran', () => {
+  const de = Map.groupBy(piezas, (q) => q.id), mide = (l) => { const [a, z] = limites(l); return a.map((v, i) => z[i] - v); };
+  for (const p of datos.instalaciones.filter((k) => k.tipo === 'aplique')) { const [x, y, z] = mide(de.get(p.id)); cerca(z, p.ancho, p.id + ' alto'); cerca(y, p.ancho, p.id + ' ancho'); assert.ok(x < 0.05, p.id + ' no es plano'); }
+  for (const q of datos.equipamiento.filter((k) => k.tipo === 'platoDucha')) { // desagüe: centrado en el lado largo y en la mitad por la que se entra
+    const [a, z] = limites(de.get(q.id).slice(1)), c = [(a[0] + z[0]) / 2, (a[1] + z[1]) / 2], k = q.caja[2] - q.caja[0] > q.caja[3] - q.caja[1] ? 0 : 1, m = 1 - k;
+    cerca(c[k], (q.caja[k] + q.caja[k + 2]) / 2, q.id); const d = [q.caja[m], q.caja[m + 2]].map((v) => Math.abs(c[m] - v)), e = [0, 0]; e[k] = c[k]; e[m] = d[0] < d[1] ? q.caja[m] - 0.05 : q.caja[m + 2] + 0.05;
+    assert.ok(Math.min(...d) < 0.2 && piso.espacioEn(...e), q.id + ': el desagüe no está en el borde de entrada');
+  }
+});
+
+test('los mapas de luz van sin pérdida', () => {
+  const d = new URL('public/escena/luz/nelson-mandela/', raiz);
+  for (const f of fs.readdirSync(d).filter((n) => n.endsWith('.webp'))) assert.equal(fs.readFileSync(new URL(f, d)).toString('latin1', 12, 16), 'VP8L', f);
+});
+
 test('la luz horneada corresponde a esta malla', () => {
   const l = JSON.parse(leer('public/escena/luz/nelson-mandela/luz.json')), r = repartir(piezas);
   for (const k in PLANOS) { assert.equal(l.atlas[k].cartas, r[k].cartas.length); assert.equal(l.atlas[k].sueltos, r[k].n); assert.ok(empaquetar(r[k].cartas, PLANOS[k]).escala > 5); }

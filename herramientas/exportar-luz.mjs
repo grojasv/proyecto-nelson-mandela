@@ -15,7 +15,7 @@ const sal = (n, a) => { fs.writeFileSync(path.join(dir, n + '.bin'), Buffer.from
 const info = { id, huella: huella(piezas), sol: datos.orientacion.sol, atlas: {}, focos: [] };
 
 // lo que tapa y rebota la luz
-const NO = new Set(['vidrio', 'malla', 'barrotes']);
+const NO = new Set(['vidrio', 'malla', 'barrotes', 'junta', 'lamas']);
 for (const [nombre, capas] of [['fijo', ['fijo', 'techo', 'ext', 'propio', 'horno']], ['mueble', ['mueble']]]) {
   const g = fundir(piezas.filter((p) => capas.includes(p.capa) && !NO.has(p.mat)), (p) => p.mat), col = [], pos = [], idx = []; let v = 0;
   for (const [mat, q] of g) {
