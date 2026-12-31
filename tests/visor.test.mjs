@@ -57,3 +57,34 @@ for (const reducido of [false,true]) test('recorrido automático completo, movim
   assert.equal(paradas.size,datos.recorrido.length);
   assert.ok(v.pausa);
 });
+
+import { crearCamara } from '../src/visor/camara.js';
+for (const [w,h,arriba,abajo] of [[360,640,62,571],[640,360,65,295],[1280,800,76,720]]) {
+  test(`la maqueta cabe entre las barras a ${w} × ${h}`,()=>{
+    const visita=crearVisita(piso,()=>false,assert.fail);
+    const camara=crearCamara(piso,visita);
+    visita.irA('maqueta');
+    camara.tamano(w,h,arriba,abajo);
+    camara.actualizar();
+    const comprobar=p=>{
+      const [x,y]=camara.proyectar(p);
+      assert.ok(x>0 && x<w && y>arriba && y<abajo,p.join(', '));
+    };
+    for (const e of datos.espacios) for (const p of e.poligono) comprobar([...p,0]);
+    for (const {caja:[a,b,u,v],z} of piso.solidos) {
+      for (const x of [a,u]) for (const y of [b,v]) for (const h of z) comprobar([x,y,h]);
+    }
+  });
+}
+
+test('activar movimiento reducido a mitad de camino completa el tramo',()=>{
+  let reducido=false;
+  const visita=crearVisita(piso,()=>reducido,assert.fail);
+  visita.irA('recorrido');
+  visita.actualizar(1/60);
+  assert.ok(visita.enCamino);
+  reducido=true;
+  assert.ok(visita.actualizar(1/60));
+  assert.deepEqual(visita.p,datos.recorrido[0].en);
+  assert.equal(visita.enCamino,false);
+});

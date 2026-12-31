@@ -49,7 +49,7 @@ export function capas(piso,camara,entrar) {
       const etiqueta=ocultar?b.title:t('entrarEstancia',{nombre:b.title})+' · '+s.textContent;
       if (b.getAttribute('aria-label')!==etiqueta) b.setAttribute('aria-label',etiqueta);
     }
-    const arriba=$('lugar').getBoundingClientRect().bottom+3, abajo=$('pie').getBoundingClientRect().top-3;
+    const arriba=$('lugar').getBoundingClientRect().bottom+3, abajo=$('pie').getBoundingClientRect().top-1;
     const rects=[$('ajustes').getBoundingClientRect()];
     const visibles = etiquetas.map(({p,b})=>({q:camara.proyectar(p),b,w:b.offsetWidth,h:b.offsetHeight}));
     visibles.sort((a,b)=>(a.q?.[1]??Infinity)-(b.q?.[1]??Infinity));

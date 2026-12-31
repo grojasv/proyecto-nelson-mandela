@@ -112,7 +112,8 @@ export function crearMedidas(piso,camara,plano,avisar,repintar) {
     const x = limitar((u[0]+v[0])/2,cota.offsetWidth/2+5,innerWidth-cota.offsetWidth/2-5);
     const y = (u[1]+v[1])/2-12;
     const techo = Math.max($('instrumento').getBoundingClientRect().bottom,$('aviso').getBoundingClientRect().bottom);
-    const suelo = $('lectura').getBoundingClientRect().top;
+    const ficha=$('lectura').getBoundingClientRect();
+    const suelo=x+cota.offsetWidth/2<ficha.left ? $('pie').querySelector('nav').getBoundingClientRect().top : ficha.top;
     cota.style.left=x+'px'; cota.style.top=limitar(y,techo+cota.offsetHeight+3,suelo-4)+'px';
   }
   function deshacer() {

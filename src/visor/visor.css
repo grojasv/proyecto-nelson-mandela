@@ -139,11 +139,10 @@ body:has(#instrumento:not([hidden])) #plano2d { top:calc(var(--arr) + 116px); bo
   #palanca,#interfaz:has(#consejo:not([hidden])) #palanca { bottom:calc(var(--ab) + 6px); }
   #guia { flex-direction:row; max-width:78%; padding:3px 5px 3px 12px; }
   #interfaz nav button { flex-direction:row; min-height:44px; }
-
+  #lectura { align-self:flex-end; max-width:42%; }
   #plano2d { inset:calc(var(--arr) + 56px) var(--de) calc(var(--ab) + 55px) var(--iz); }
   body:has(#instrumento:not([hidden])) #plano2d { inset:calc(var(--arr) + 56px) 48% calc(var(--ab) + 58px) var(--iz); }
   body[data-modo=plano] #lectura { position:fixed; right:var(--de); bottom:calc(var(--ab) + 62px); max-width:45%; }
-
 }
 #plano2d .pl-raiz { min-height:0; }
 #plano2d .pl-ficha { max-height:calc(100% - 24px); overflow:auto; }
