@@ -61,7 +61,8 @@ export function montarUI(datos,limpio) {
       <div id="palanca" aria-label="${t('andar')}" role="group"><div></div></div>
       <button id="aviso" aria-expanded="false" hidden><span></span></button>
       <div id="pie">
-        <div id="sin3d" class="papel" role="status" hidden>${t('webgl')}</div>
+        <div id="sin3d" class="papel" role="status" hidden><span></span><button id="reintentar" hidden>${t('reintentar')}</button></div>
+        <div id="cargandoMuebles" class="papel" role="status" hidden>${t('cargarMuebles')}</div>
         <aside id="consejo" class="papel" hidden><span></span>${btn('entendido','cerrar','cerrar')}</aside>
         <section id="guia" class="papel" hidden>
           <div><small class="cifra"></small><span aria-live="polite"></span></div>
@@ -112,8 +113,29 @@ export function crearAviso(frase) {
 
 export function describir(piso,m,conTotal=true) {
   const r = piso.medir(m.a,m.b);
+  const componentes=[];
+  if (num(r.horizontal)!==num(r.metros) && num(r.horizontal)!==num(0)) componentes.push(t('enPlanta',{h:num(r.horizontal)}));
+  if (num(r.vertical)!==num(0)) componentes.push(t('altura',{v:num(r.vertical)}));
+  // Solo rotular un cerramiento cuando la medida llega perpendicular a su cara.
+  for (const [i,{id}] of r.extremos.entries()) {
+    const h=piso.hueco.get(id);
+    if (!h || !['balconera','ventana'].includes(h.tipo)) continue;
+    const [x,y,u,v]=h.caja, eje=u-x>v-y?1:0;
+    const [a,b]=i===0?[m.a,m.b]:[m.b,m.a];
+    if (a[1-eje]!==b[1-eje] || a[eje]===b[eje] || a[2]!==b[2]) continue;
+    componentes.push(t(h.tipo));
+    const margenInterior=Math.sign(a[eje]-b[eje])*.001;
+    const interior=[...b]; interior[eje]+=margenInterior;
+    const sala=piso.espacioEn(...interior);
+    const enPared=piso.solidos.some(({caja,z})=>b[2]>=z[0] && b[2]<=z[1] &&
+      b[1-eje]>=caja[1-eje] && b[1-eje]<=caja[3-eje] &&
+      (b[eje]===caja[eje] || b[eje]===caja[eje+2]));
+    if (enPared && sala && !h.une.includes(sala.id)) {
+      componentes.push(t('paredDe',{nombre:sala.nombre}));
+    }
+  }
   return (conTotal?'<strong class="cifra">'+num(r.metros)+' m</strong> ':'')+'<b class="'+r.fuente+'">'+
     t('margen',{cm:cmMargen(r.margen)})+' · '+piso.datos.fuentes[r.fuente].nombre+
-    '</b><small>'+t('componentes',{h:num(r.horizontal),v:num(r.vertical)})+'</small>'+
+    '</b>'+(componentes.length?'<small>'+componentes.join(' · ')+'</small>':'')+
     (r.fuente==='supuesto'?'<small class="supuesto">'+t('verificar')+'</small>':'');
 }

@@ -19,8 +19,8 @@ export function calibrar(c, {p, R:[r,d,f], fovVertical}, aspecto) {
   c.quaternion.setFromRotationMatrix(c.matrixWorld);
 }
 
-export function crearCamara(piso, visita, escena) {
-  const c = new T.PerspectiveCamera(65,1,.025,250);
+export function crearCamara(piso, visita, obtenerEscena) {
+  const c = new T.PerspectiveCamera(65,1,.05,700);
   const rayo = new T.Raycaster();
   const caja = limites(piso.datos.espacios.flatMap(e=>e.poligono));
   const o = visita.orbita;
@@ -107,9 +107,18 @@ export function crearCamara(piso, visita, escena) {
     const q = vector(p).project(c);
     return q.z >= -1 && q.z <= 1 ? [(1+q.x)*ancho/2,(1-q.y)*alto/2] : null;
   }
+  // Si el extremo queda detrás de los ojos, prolongar el trazo hasta el
+  // plano cercano. El SVG recorta en pantalla, sin dibujar un punto ficticio.
+  function recortar(desde,hasta) {
+    const a=vector(desde).applyMatrix4(c.matrixWorldInverse);
+    const b=vector(hasta).applyMatrix4(c.matrixWorldInverse);
+    if (b.z<=-c.near) return null;
+    const q=a.lerp(b,(-c.near-a.z)/(b.z-a.z)).applyMatrix4(c.projectionMatrix);
+    return [(1+q.x)*ancho/2,(1-q.y)*alto/2];
+  }
   function tocar(x,y,medir) {
     rayo.setFromCamera(new T.Vector2(x*2/ancho-1,1-y*2/alto),c);
-    const acierto = rayo.intersectObjects(escena.medibles,true).find(({object})=>{
+    const acierto = rayo.intersectObjects(obtenerEscena().medibles,true).find(({object})=>{
       for (let o=object;o;o=o.parent) if (!o.visible) return false;
       return true;
     });
@@ -137,5 +146,5 @@ export function crearCamara(piso, visita, escena) {
   function zoom(factor) { o.zoom = limitar(o.zoom*factor,.48,6); }
   function centrar() { Object.assign(o,{centro:[...caja.centro],rumbo,cabeceo,zoom:1}); }
   centrar();
-  return { c, get aumento(){return o.zoom;}, tamano, actualizar, proyectar, tocar, arrastrar, zoom, centrar, exterior };
+  return { c, get aumento(){return o.zoom;}, tamano, actualizar, proyectar, recortar, tocar, arrastrar, zoom, centrar, exterior };
 }

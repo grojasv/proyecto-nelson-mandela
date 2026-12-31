@@ -1,12 +1,14 @@
 import { navegacion, distancia, rumboA, giro, limitar, limites, OJOS } from './geometria.js';
 
+const inclinacion = -.17;
+
 export function crearVisita(piso, reducido, avisar) {
   const {recorrido,espacios} = piso.datos;
   const inicio = recorrido.find(p => p.espacio === 'estar') ?? recorrido[0];
   const mapas = new Map();
   let nav, ruta, meta, orientar, velocidad = 0, lateral = 0, frontal = 0, espera;
   const v = {
-    modo:'paseo', p:inicio.en, rumbo:rumboA(inicio.en,inicio.mira), cabeceo:-.09,
+    modo:'paseo', p:inicio.en, rumbo:rumboA(inicio.en,inicio.mira), cabeceo:inclinacion,
     get enCamino(){ return !!ruta?.length; },
     paso:0, pausa:false, terminado:false, muebles:true, teclas:new Set(), palanca:[0,0],
     orbita:{centro:limites(espacios.flatMap(e=>e.poligono)).centro,rumbo:-.25,cabeceo:-1.1,zoom:1},
@@ -39,7 +41,7 @@ export function crearVisita(piso, reducido, avisar) {
     irA('paseo');
     v.p = q;
     if (mira && distancia(q,mira)>.05) v.rumbo=rumboA(q,mira);
-    v.cabeceo=-.09;
+    v.cabeceo=inclinacion;
   }
   function andar(p, mira) {
     parar();
@@ -54,7 +56,7 @@ export function crearVisita(piso, reducido, avisar) {
   function completarTramo() {
     v.p = meta;
     if (orientar) v.rumbo = rumboA(meta,orientar);
-    v.cabeceo = -.09;
+    v.cabeceo = inclinacion;
     parar();
   }
   function parada(i) {
@@ -72,7 +74,7 @@ export function crearVisita(piso, reducido, avisar) {
       const guiado = v.modo === 'recorrido' || !!orientar;
       if (guiado && d > .035) {
         v.rumbo += limitar(girar,-1.8*dt,1.8*dt);
-        v.cabeceo += (-.09-v.cabeceo)*Math.min(1,dt*4);
+        v.cabeceo += (inclinacion-v.cabeceo)*Math.min(1,dt*4);
       }
       const objetivo = guiado && Math.abs(girar)>1 && d>.035 ? .15 : 1.45;
       velocidad += limitar(objetivo-velocidad,-5*dt,3*dt);
@@ -87,7 +89,9 @@ export function crearVisita(piso, reducido, avisar) {
       const a = giro(v.rumbo,rumboA(v.p,orientar));
       v.rumbo += limitar(a,-1.6*dt,1.6*dt);
       if (Math.abs(a)>.002) return true;
+      v.cabeceo = inclinacion;
       orientar = null;
+      return true;
     }
     if (v.modo === 'recorrido') {
       espera -= dt;
@@ -116,7 +120,7 @@ export function crearVisita(piso, reducido, avisar) {
       ? {p:[...o.centro,0],rumbo:o.rumbo,cabeceo:o.cabeceo,distancia:o.distancia}
       : {p:[...v.p,OJOS],rumbo:v.rumbo,cabeceo:v.cabeceo};
   }
-  function restaurar({modo,camara:c,muebles}) {
+  function restaurar({modo,camara:c,muebles,paso}) {
     mueblesVisibles(muebles);
     saltar(c.p.slice(0,2));
     v.rumbo=c.rumbo; v.cabeceo=limitar(c.cabeceo,-1.5,1.5);
@@ -125,6 +129,9 @@ export function crearVisita(piso, reducido, avisar) {
         zoom:limitar(v.orbita.base/(c.distancia||v.orbita.base),.48,6)});
       irA(modo);
     } else if (modo==='plano') irA(modo);
+    else if (modo==='recorrido' && Number.isInteger(paso)) {
+      v.modo=modo; parada(paso); v.pausa=true;
+    }
   }
   return v;
 }

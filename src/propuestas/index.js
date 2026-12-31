@@ -49,11 +49,21 @@ export function montarPanelPropuestas(contenedor, {
   capturar,
   aplicar,
   nuevaVista = null,
+  alActivar,
 } = {}) {
   asegurarEstilo('pr-estilos', CSS_PROPUESTAS);
 
-  let activaId = null;
-  let activaCambiada = null;
+  let activa = null;
+  function seleccionar(p, cargarCampos = true) {
+    activa = p;
+    if (p && cargarCampos) {
+      inpNombre.value = p.nombre;
+      txtNotas.value = p.notas;
+      vistasBorrador = [...p.vistas];
+      pintarVistasBorrador();
+    }
+    alActivar?.(p);
+  }
   let vistasBorrador = [];
   let ultimaBorrada = null;
   let renombrandoId = null;
@@ -80,6 +90,7 @@ export function montarPanelPropuestas(contenedor, {
     const span = document.createElement('span');
     span.textContent = texto;
     aviso.append(span);
+    if (deshacer || error) aviso.scrollIntoView({ block: 'center' });
 
     if (deshacer && ultimaBorrada) {
       const btnDes = document.createElement('button');
@@ -88,7 +99,9 @@ export function montarPanelPropuestas(contenedor, {
       btnDes.textContent = t('accion.deshacer');
       btnDes.addEventListener('click', () => {
         try {
-          almacen.guardar(ultimaBorrada);
+          const { propuesta, eraActiva } = ultimaBorrada;
+          const recuperada = almacen.guardar(propuesta);
+          if (eraActiva) seleccionar(recuperada, false);
           ultimaBorrada = null;
           mostrarAviso(t('aviso.deshecha'));
           refrescar();
@@ -218,12 +231,7 @@ export function montarPanelPropuestas(contenedor, {
       const existente = almacen.leer(imp.id);
       const aGuardar = existente ? { ...imp, id: generarId('p') } : imp;
       const guardada = almacen.guardar(aGuardar);
-      activaId = guardada.id;
-      activaCambiada = guardada.cambiada;
-      inpNombre.value = guardada.nombre;
-      txtNotas.value = guardada.notas || '';
-      vistasBorrador = Array.isArray(guardada.vistas) ? [...guardada.vistas] : [];
-      pintarVistasBorrador();
+      seleccionar(guardada);
       aplicar?.(guardada);
       mostrarAviso(t('aviso.importada', { nombre: guardada.nombre }));
       refrescar();
@@ -248,14 +256,13 @@ export function montarPanelPropuestas(contenedor, {
   panel.append(avisoCompat, aviso, form, listaUl);
   contenedor.append(panel);
 
-  function guardarPropuesta(comoNueva) {
+  function propuestaActual(comoNueva) {
     const estado = capturar?.() ?? { medidas: [], vistas: [] };
-    const existente = !comoNueva && activaId ? almacen.leer(activaId) : null;
-    const vistasFinales = vistasBorrador.length ? vistasBorrador : (estado.vistas ?? []);
-    const base = existente
+    const existente = !comoNueva && activa;
+    const vistasFinales = activa || vistasBorrador.length ? vistasBorrador : (estado.vistas ?? []);
+    return existente
       ? {
           ...existente,
-          cambiada: activaCambiada ?? existente.cambiada,
           nombre: inpNombre.value.trim() || existente.nombre,
           notas: txtNotas.value,
           medidas: estado.medidas ?? [],
@@ -271,19 +278,43 @@ export function montarPanelPropuestas(contenedor, {
           vistas: vistasFinales,
           cambios: [],
         };
+  }
+
+  function guardarPropuesta(comoNueva) {
+    const base = propuestaActual(comoNueva);
     try {
       const guardada = almacen.guardar(base);
-      const huboConflicto = Boolean(existente && guardada.id !== existente.id);
-      activaId = guardada.id;
-      activaCambiada = guardada.cambiada;
-      inpNombre.value = guardada.nombre;
-      txtNotas.value = guardada.notas || '';
-      vistasBorrador = [...guardada.vistas];
-      pintarVistasBorrador();
+      const huboConflicto = Boolean(activa && !comoNueva && guardada.id !== activa.id);
+      seleccionar(guardada);
+      alternativas.hidden = true;
       mostrarAviso(huboConflicto ? t('aviso.conflicto') : t('aviso.guardada'));
       refrescar();
     } catch (err) {
       mostrarAviso(err.message || t('error.almacenamiento'), { error: true });
+      alternativas.hidden = false;
+    }
+  }
+
+  const alternativas = document.createElement('div');
+  alternativas.className = 'pr-fila';
+  alternativas.hidden = true;
+  form.prepend(alternativas);
+  function alternativa(clave, accion) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'pr-btn';
+    b.textContent = t(clave);
+    b.onclick = () => accion(propuestaActual(false));
+    alternativas.append(b);
+  }
+  alternativa('accion.exportar', descargar);
+  alternativa('accion.compartir', compartirEnlace);
+
+  function descargar(p) {
+    try {
+      descargarBlob(almacen.exportarArchivo(p), nombreArchivoSeguro(p.nombre));
+    } catch (err) {
+      mostrarAviso(err.message || t('error.datos'), { error: true });
     }
   }
 
@@ -342,10 +373,9 @@ export function montarPanelPropuestas(contenedor, {
   function refrescar() {
     actualizarAvisoCompat();
     const items = almacen.lista();
-    btnGuardar.textContent = activaId && items.some((x) => x.id === activaId)
-      ? t('nueva.actualizar')
-      : t('nueva.guardar');
-    btnGuardarComo.hidden = !(activaId && items.some((x) => x.id === activaId));
+    const existe = items.some((x) => x.id === activa?.id);
+    btnGuardar.textContent = existe ? t('nueva.actualizar') : t('nueva.guardar');
+    btnGuardarComo.hidden = !existe;
 
     listaUl.replaceChildren();
     if (!items.length) {
@@ -360,7 +390,7 @@ export function montarPanelPropuestas(contenedor, {
 
     for (const p of items) {
       const li = document.createElement('li');
-      li.className = p.id === activaId ? 'pr-item pr-item--activa' : 'pr-item';
+      li.className = p.id === activa?.id ? 'pr-item pr-item--activa' : 'pr-item';
       li.dataset.id = p.id;
 
       const cab = document.createElement('div');
@@ -388,8 +418,8 @@ export function montarPanelPropuestas(contenedor, {
             const actual = almacen.leer(p.id) ?? p;
             const nuevoNombre = inp.value.trim() || actual.nombre;
             const guardada = almacen.guardar({ ...actual, nombre: nuevoNombre });
-            if (activaId === guardada.id) {
-              activaCambiada = guardada.cambiada;
+            if (activa?.id === guardada.id) {
+              seleccionar(guardada, false);
               inpNombre.value = guardada.nombre;
             }
             renombrandoId = null;
@@ -407,7 +437,7 @@ export function montarPanelPropuestas(contenedor, {
         h4.className = 'pr-item-nombre';
         h4.textContent = p.nombre;
         cab.append(h4);
-        if (p.id === activaId) {
+        if (p.id === activa?.id) {
           const ins = document.createElement('span');
           ins.className = 'pr-item-insignia';
           ins.textContent = t('lista.activa');
@@ -450,25 +480,13 @@ export function montarPanelPropuestas(contenedor, {
 
       acciones.append(
         crearAcc(t('accion.abrir'), 'pr-btn--acento', () => {
-          activaId = p.id;
-          activaCambiada = p.cambiada;
-          inpNombre.value = p.nombre;
-          txtNotas.value = p.notas || '';
-          vistasBorrador = [...p.vistas];
-          pintarVistasBorrador();
+          seleccionar(p);
           aplicar?.(p);
           mostrarAviso(t('aviso.cargada', { nombre: p.nombre }));
           refrescar();
         }),
         crearAcc(t('accion.compartir'), '', () => compartirEnlace(p)),
-        crearAcc(t('accion.exportar'), '', () => {
-          try {
-            const blob = almacen.exportarArchivo(p);
-            descargarBlob(blob, nombreArchivoSeguro(p.nombre));
-          } catch (err) {
-            mostrarAviso(err.message || t('error.datos'), { error: true });
-          }
-        }),
+        crearAcc(t('accion.exportar'), '', () => descargar(p)),
         crearAcc(t('accion.duplicar'), '', () => {
           try {
             const copia = {
@@ -490,12 +508,9 @@ export function montarPanelPropuestas(contenedor, {
         }),
         crearAcc(t('accion.borrar'), 'pr-btn--peligro', () => {
           try {
-            ultimaBorrada = p;
             almacen.borrar(p.id);
-            if (activaId === p.id) {
-              activaId = null;
-              activaCambiada = null;
-            }
+            ultimaBorrada = { propuesta: p, eraActiva: activa?.id === p.id };
+            if (ultimaBorrada.eraActiva) seleccionar(null);
             mostrarAviso(t('aviso.borrada', { nombre: p.nombre }), { deshacer: true });
             refrescar();
           } catch (err) {
@@ -521,7 +536,8 @@ export function montarPanelPropuestas(contenedor, {
   refrescar();
 
   return {
-    refrescar,
+    refrescar, seleccionar,
+    get activa() { return activa; },
     destruir() {
       if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
         window.removeEventListener('storage', alCambiarStorage);

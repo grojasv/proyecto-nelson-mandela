@@ -45,7 +45,7 @@ export default {
   'aviso.compartida': 'Enlace compartido.',
   'aviso.importada': 'Propuesta «{nombre}» importada.',
   'aviso.vistaAnadida': 'Vista añadida.',
-  'error.almacenamiento': 'El almacenamiento del navegador está lleno o bloqueado. Puedes guardar tu propuesta como archivo.',
+  'error.almacenamiento': 'El almacenamiento del navegador está lleno o bloqueado. No se ha guardado. Descarga el archivo o comparte el enlace para conservarla.',
   'error.tamano': 'El archivo o enlace es demasiado grande.',
   'error.json': 'El archivo no tiene un formato válido.',
   'error.formato': 'Formato de propuesta no compatible.',

@@ -1,4 +1,5 @@
 // scripts/turno.sh node tests/visor-navegador.mjs
+import { casosMovil } from './visor-casos.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
@@ -12,6 +13,7 @@ try {
   await server.listen();
   const url=server.resolvedUrls.local[0]+'nelson-mandela/';
   browser=await chromium.launch({channel:'chrome',headless:true});
+  await casosMovil(browser,url);
   for (const movil of [true,false]) {
     const viewport=movil?{width:360,height:640}:{width:1280,height:800};
     const pagina=await browser.newPage({viewport,isMobile:movil,hasTouch:movil,deviceScaleFactor:movil?3:1});
@@ -34,6 +36,11 @@ try {
     const aviso=pagina.locator('#aviso');
     assert.equal(await aviso.innerText(),datos.exterior.aviso);
     await foto('paseo');
+    if (movil) {
+      await pagina.setViewportSize({width:640,height:360}); await foto('paseo-horizontal');
+      await pagina.setViewportSize(viewport);
+      await pagina.waitForFunction(()=>document.querySelector('#vista').width===Math.floor(innerWidth*visor.estado().ratio));
+    }
     const cuadros=(await estado()).fotogramas;
     await pagina.waitForFunction(()=>document.querySelector('#aviso').ariaExpanded==='false',null,{timeout:6500});
     assert.equal(await aviso.innerText(),'Exterior recreado');
@@ -138,7 +145,7 @@ try {
     await foto('medida');
     assert.equal(await pagina.locator('#cota').innerText(),'2,86 m');
     assert.equal(await pagina.locator('#lectura strong').count(),0);
-    assert.match(await pagina.locator('#lectura').innerText(),/±.*Plano.*\s+Horizontal.*Vertical/);
+    assert.match(await pagina.locator('#lectura').innerText(),/±.*Plano/);
     await pagina.selectOption('#direccion','libre');
     await tocar(x-35,y*1.41); await tocar(x+35,y*1.41);
     assert.equal((await estado()).medidas.length,3);
@@ -155,6 +162,7 @@ try {
     if (movil) {
       await pagina.setViewportSize({width:640,height:360}); await foto('horizontal');
     }
+    await pagina.waitForSelector('#panel',{state:'hidden'});
     await pagina.goto(url+'?limpio');
     await pagina.evaluate(async()=>{await visor.listo; visor.ponerCamara({p:[1.9,3.35,1.55],R:[[1,0,0],[0,0,-1],[0,-1,0]],fovVertical:70});});
     assert.equal(await pagina.locator('#interfaz').isVisible(),false);

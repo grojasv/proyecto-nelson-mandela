@@ -1,4 +1,5 @@
 import { $, t, boton, identificador } from './interfaz.js';
+import { crearHistorial } from './historial.js';
 import { cargar } from './modulos.js';
 import { textos } from '../i18n/index.js';
 import { num } from '../nucleo/piso.js';
@@ -20,22 +21,47 @@ function superficies(piso) {
 const tp=textos('propuestas');
 const archivos = {dxf:['DXF','application/dxf'],pdf:['PDF','application/pdf'],glb:['GLB','model/gltf-binary']};
 
-export async function crearPaneles({piso,visita,escena,hay3D,medidas,entrar,estancias,sincronizar,quitarConsejo}) {
+export async function crearPaneles({piso,visita,obtenerEscena,hay3D,medidas,entrar,estancias,sincronizar,quitarConsejo}) {
   const {proyecto} = piso.datos;
   const panel=$('panel'), contenido=$('contenido');
   const {crearAlmacen,montarPanelPropuestas} = await cargar('propuestas');
-  let almacen, temporal=false;
-  try { almacen=crearAlmacen(proyecto.id); }
-  catch {
-    temporal=true;
-    const memoria = new Map();
-    almacen=crearAlmacen(proyecto.id,{getItem:k=>memoria.get(k)??null,setItem:(k,v)=>memoria.set(k,v),removeItem:k=>memoria.delete(k)});
-  }
+  const almacen=crearAlmacen(proyecto.id);
   let vistas = [], propuestas, compartida, guardada, origen, contador = 0;
+  const activa=()=>propuestas?.activa;
+  const historial=crearHistorial(visita,medidas,activa,abrir);
+  // Si se elige otra propuesta o el borrador desde un enlace, la dirección
+  // debe dejar de apuntar a la recibida, también al cerrar el panel.
+  function desvincularEnlace() {
+    if (!compartida) return;
+    const limpiar=()=>history.replaceState(history.state,'',location.pathname+location.search);
+    if (history.state?.panel) window.addEventListener('popstate',limpiar,{once:true});
+    else limpiar();
+    compartida=null;
+  }
+  function editor() {
+    propuestas ??= montarPanelPropuestas($('propuestas'),{
+      almacen, capturar:()=>structuredClone({medidas:medidas.lista,vistas}), aplicar, nuevaVista,
+      alActivar(p) {
+        vistas=p?.vistas ?? [];
+        if (p) desvincularEnlace();
+        historial.recordar();
+      }
+    });
+    return propuestas;
+  }
+  function borrador() {
+    propuestas?.destruir(); propuestas=null;
+    compartida=null; vistas=[]; contador=0;
+    medidas.reemplazar(almacen.leerBorrador());
+  }
+  medidas.alCambiar=lista=>{
+    if (activa()) historial.aplazar();
+    else if (!compartida) almacen.guardarBorrador(lista);
+  };
   function verVista(vista) {
     if (hay3D()) visita.restaurar(vista);
     else { visita.mueblesVisibles(vista.muebles); visita.irA('plano'); }
-    sincronizar(); panel.close();
+    sincronizar(); historial.cerrar();
   }
   function aplicar(p) {
     compartida = null; guardada=false;
@@ -43,7 +69,7 @@ export async function crearPaneles({piso,visita,escena,hay3D,medidas,entrar,esta
     medidas.reemplazar(p.medidas);
     vistas=structuredClone(p.vistas);
     if (vistas.length) verVista(vistas[0]);
-    else { visita.irA('plano'); sincronizar(); panel.close(); }
+    else { visita.irA('plano'); sincronizar(); historial.cerrar(); }
   }
   function nuevaVista() {
     return {id:identificador(),nombre:t('tituloVista',{numero:++contador}),
@@ -62,7 +88,6 @@ export async function crearPaneles({piso,visita,escena,hay3D,medidas,entrar,esta
     estado.role='status';
     const guardar=boton(t('guardarCopia'),'propuestas',()=>{
       try {
-        if (temporal) { estado.textContent=t('errorGuardar'); return; }
         let id;
         do { id=identificador(); } while (almacen.leer(id));
         almacen.guardar({...p,id,creada:new Date().toISOString()});
@@ -96,12 +121,12 @@ export async function crearPaneles({piso,visita,escena,hay3D,medidas,entrar,esta
     }
     if (id==='habitaciones') {
       for (const e of estancias) {
-        const b=boton(e.nombre,null,()=>{panel.close();entrar(e);});
+        const b=boton(e.nombre,null,()=>{historial.cerrar();entrar(e);});
         const s=document.createElement('span'); s.className='cifra'; s.textContent=num(piso.superficie(e.id))+' m²';
         b.dataset.espacio=e.id; b.append(s); contenido.append(b);
       }
     }
-    if (id==='medidas') medidas.panel(contenido);
+    if (id==='medidas') medidas.panel(contenido,!(activa() || compartida));
     if (id==='superficies') contenido.innerHTML=superficies(piso);
     if (id==='ayuda') {
       contenido.innerHTML=['Paseo','Maqueta','Plano','Recorrido','Medir'].map(k=>
@@ -110,10 +135,10 @@ export async function crearPaneles({piso,visita,escena,hay3D,medidas,entrar,esta
     if (id==='recibida') recibida();
     if (id==='propuestas') {
       if (compartida) contenido.append(boton(t('recibida'),'propuestas',()=>abrir('recibida')));
-      propuestas ??= montarPanelPropuestas($('propuestas'),{
-        almacen, capturar:()=>structuredClone({medidas:medidas.lista,vistas}), aplicar, nuevaVista
-      });
-      propuestas.refrescar();
+      editor().refrescar();
+      if (activa() || compartida) contenido.append(boton(t('volverBorrador'),'medidas',()=>{
+        desvincularEnlace(); borrador(); abrir('medidas');
+      }));
     }
     if (id==='recibida' || id==='propuestas') {
       if (vistas.length) {
@@ -135,8 +160,8 @@ export async function crearPaneles({piso,visita,escena,hay3D,medidas,entrar,esta
           try {
             const api=await cargar('exportar');
             if (!api) { estado.textContent=t('provisional'); return; }
-            const opciones={muebles:visita.muebles,medidas:medidas.lista,nombre:proyecto.nombre};
-            const datos=tipo==='glb' ? await api.exportarGLB(escena.paraExportar({muebles:visita.muebles}))
+            const opciones={muebles:visita.muebles,medidas:medidas.lista,nombre:proyecto.nombre,propuesta:activa() ?? compartida};
+            const datos=tipo==='glb' ? await api.exportarGLB(obtenerEscena().paraExportar({muebles:visita.muebles}))
               : await api['exportar'+ext](piso,opciones);
             api.descargar(proyecto.id+'.'+tipo,datos,mime); estado.remove();
           } catch { estado.textContent=t('errorExportar'); }
@@ -149,6 +174,7 @@ export async function crearPaneles({piso,visita,escena,hay3D,medidas,entrar,esta
       $('titulo').textContent=t('propuestas');
       contenido.textContent=t('enlace');
     }
+    historial.mostrar(id);
     if (!panel.open) panel.showModal();
     panel.scrollTop=0; $('cerrar').focus();
   }
@@ -159,11 +185,15 @@ export async function crearPaneles({piso,visita,escena,hay3D,medidas,entrar,esta
   panel.onclose=()=>{
     if (!panel.open) (origen?.getClientRects().length?origen:$('menu')).focus();
   };
-  $('cerrar').onclick=()=>panel.close();
+  panel.oncancel=e=>{e.preventDefault(); historial.cerrar();};
+  $('cerrar').onclick=historial.cerrar;
   panel.onclick=e=>{if(e.target===panel &&
-    (e.clientX<panel.offsetLeft || e.clientY<panel.offsetTop || e.clientX>panel.offsetLeft+panel.offsetWidth || e.clientY>panel.offsetTop+panel.offsetHeight)) panel.close();};
+    (e.clientX<panel.offsetLeft || e.clientY<panel.offsetTop || e.clientX>panel.offsetLeft+panel.offsetWidth || e.clientY>panel.offsetTop+panel.offsetHeight)) historial.cerrar();};
   function leerEnlace() {
-    if (!new URLSearchParams(location.hash.slice(1)).has('p')) return;
+    if (!new URLSearchParams(location.hash.slice(1)).has('p')) {
+      borrador();
+      return;
+    }
     quitarConsejo();
     let p;
     try { p=almacen.desdeEnlace(location.href); }
@@ -174,5 +204,24 @@ export async function crearPaneles({piso,visita,escena,hay3D,medidas,entrar,esta
     aplicar(p); compartida=p; abrir('recibida');
   }
   window.addEventListener('hashchange',leerEnlace);
-  leerEnlace();
+  const {visor:v,panel:seccion}=history.state ?? {};
+  if (new URLSearchParams(location.hash.slice(1)).has('p')) leerEnlace();
+  else {
+    const p=almacen.leer(v?.propuesta);
+    if (p) {
+      editor().seleccionar(p);
+      medidas.reemplazar(p.cambiada===v.version ? v.medidas : p.medidas);
+      contador=p.vistas.length;
+    } else borrador();
+    if (v) {
+      quitarConsejo();
+      if (hay3D()) visita.restaurar(v);
+      else visita.mueblesVisibles(v.muebles);
+      $('direccion').value=v.direccion;
+      sincronizar();
+      if (v.medir) { medidas.activar(true); sincronizar(); }
+      if (seccion) abrir(seccion);
+    }
+  }
+  return historial;
 }

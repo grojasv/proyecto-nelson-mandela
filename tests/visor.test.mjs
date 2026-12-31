@@ -26,7 +26,14 @@ test('imán, ancho del salón y paso abierto', () => {
   assert.equal(piso.medir(a,b).metros,2.856);
   assert.deepEqual(ajustar(piso,[.03,2,0],.05),a);
   assert.deepEqual(ajustar(piso,[.02,.31,.01],.05),[0,.301,0]);
-  assert.equal(entreParedes(piso,[2,2,0],1),null);
+  const [aFondo,bFondo]=entreParedes(piso,[2,2,0],1);
+  assert.deepEqual(aFondo,[2,0,0]);
+  assert.deepEqual(bFondo,[2,8.033,0]); // Paso a la cocina sin puerta.
+  assert.equal(piso.hueco.get(piso.origenDePunto(aFondo).id).tipo,'balconera');
+  const [ventana]=entreParedes(piso,[4.4,2,1.3],1);
+  assert.deepEqual(ventana,[4.4,0,1.3]);
+  assert.equal(piso.hueco.get(piso.origenDePunto(ventana).id).tipo,'ventana');
+  assert.equal(entreParedes(piso,[2,2,10],1),null);
 });
 
 import { PerspectiveCamera, Vector3 } from 'three';
@@ -87,4 +94,34 @@ test('activar movimiento reducido a mitad de camino completa el tramo',()=>{
   assert.ok(visita.actualizar(1/60));
   assert.deepEqual(visita.p,datos.recorrido[0].en);
   assert.equal(visita.enCamino,false);
+});
+
+test('al llegar a una estancia andando se recupera la mirada de su parada',()=>{
+  const visita=crearVisita(piso,()=>false,assert.fail);
+  for (const {en,mira,espacio} of datos.recorrido) {
+    visita.cabeceo=1;
+    visita.andar(en,mira);
+    let cuadros=0;
+    while (visita.actualizar(.025)) assert.ok(++cuadros<2000,espacio);
+    const llegada=visita.camara();
+    visita.saltar(en,mira);
+    const parada=visita.camara();
+    assert.deepEqual(llegada.p,parada.p);
+    assert.ok(Math.abs(Math.atan2(Math.sin(llegada.rumbo-parada.rumbo),Math.cos(llegada.rumbo-parada.rumbo)))<1e-8);
+    assert.equal(llegada.cabeceo,parada.cabeceo);
+  }
+});
+
+test('la cámara incluye el exterior y recorta la línea de fondo detrás del observador',()=>{
+  const visita=crearVisita(piso,()=>false,assert.fail);
+  const camara=crearCamara(piso,visita);
+  camara.tamano(390,844);
+  camara.actualizar();
+  assert.equal(camara.c.near,.05);
+  assert.ok(camara.c.far>=600);
+  const [a,b]=entreParedes(piso,[1.5,2,0],1);
+  assert.ok(camara.proyectar(a));
+  assert.equal(camara.proyectar(b),null);
+  const [x,y]=camara.recortar(a,b);
+  assert.ok(Number.isFinite(x) && y>844);
 });

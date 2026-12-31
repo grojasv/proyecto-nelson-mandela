@@ -39,7 +39,7 @@ export const CSS_PROPUESTAS = `
   border-radius: var(--r);
   background: var(--hoja);
   color: var(--tinta);
-  font-size: 15px;
+  font-size: 16px;
 }
 .pr-textarea {
   min-height: 76px;
@@ -66,7 +66,7 @@ export const CSS_PROPUESTAS = `
   gap: 6px;
 }
 .pr-btn:hover { background: var(--papel); }
-.pr-btn[hidden] { display: none; }
+.pr-fila[hidden], .pr-btn[hidden] { display: none; }
 .pr-btn--acento {
   background: var(--acento);
   border-color: var(--acento);
@@ -192,16 +192,18 @@ export const CSS_PROPUESTAS = `
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
-  padding: 0 10px;
+  min-height: var(--toque);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding-left: 10px;
   border: 1px solid var(--linea);
   border-radius: 999px;
   background: var(--papel);
   font-size: 13px;
 }
 .pr-vista-quitar {
-  min-width: 28px;
-  min-height: 28px;
+  min-width: var(--toque);
+  min-height: var(--toque);
   border: none;
   background: transparent;
   color: var(--tinta-2);
