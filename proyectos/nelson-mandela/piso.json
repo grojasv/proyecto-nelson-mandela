@@ -351,16 +351,16 @@
     "jardin": { "x": [-30, 17.6], "y": [-100, -6] }
   },
   "recorrido": [
-    { "espacio": "vestibulo", "en": [7.25, 6.25], "mira": [4, 5.65], "texto": "Entrada. A la izquierda quedan los cuadros y el baño 2." },
+    { "espacio": "vestibulo", "en": [7.6, 5.7], "mira": [0, 5.55], "texto": "Entrada. A la izquierda quedan los cuadros y el baño 2." },
     { "espacio": "estar", "en": [2.35, 5.65], "mira": [1.2, 0], "texto": "Salón comedor, con salida a la terraza." },
     { "espacio": "estar", "en": [1.9, 3.35], "mira": [1.6, -1], "texto": "La balconera ocupa casi todo el ancho del salón." },
     { "espacio": "terraza", "en": [2.35, -0.55], "mira": [4, -14], "texto": "Terraza. El edificio y el jardín de enfrente son una recreación." },
-    { "espacio": "cocina", "en": [2.35, 6.55], "mira": [0.9, 8], "texto": "Cocina abierta, con hueco para lavavajillas." },
+    { "espacio": "cocina", "en": [3.45, 6.55], "mira": [1.1, 7.9], "texto": "Cocina abierta, con hueco para lavavajillas." },
     { "espacio": "dormitorio3", "en": [4.95, 4.55], "mira": [4.4, 0], "texto": "Dormitorio 3." },
     { "espacio": "dormitorio2", "en": [6.05, 4.6], "mira": [6.9, 0], "texto": "Dormitorio 2." },
-    { "espacio": "principal", "en": [8.4, 5.3], "mira": [8.7, 0], "texto": "Dormitorio principal, con armario empotrado." },
+    { "espacio": "principal", "en": [8.35, 3.45], "mira": [9.3, 0], "texto": "Dormitorio principal, con armario empotrado." },
     { "espacio": "principal", "en": [8.3, 0.5], "mira": [9.4, 5], "texto": "Al fondo, la puerta del baño 1." },
-    { "espacio": "bano1", "en": [9.3, 4.7], "mira": [10.2, 6.2], "texto": "Baño 1, dentro del dormitorio principal." },
-    { "espacio": "bano2", "en": [5.75, 6.55], "mira": [4.9, 8], "texto": "Baño 2, junto a la entrada." }
+    { "espacio": "bano1", "en": [9.25, 4.35], "mira": [10.15, 5.75], "texto": "Baño 1, dentro del dormitorio principal." },
+    { "espacio": "bano2", "en": [5.85, 6.5], "mira": [5.2, 7.9], "texto": "Baño 2, junto a la entrada." }
   ]
 }
