@@ -219,7 +219,33 @@ function expandirDesdeEnlace(obj) {
  * Crea un almacén de propuestas vinculado a un proyecto y un backend Storage.
  * Contrato: { lista(), leer(id), guardar(p), borrar(id), exportarArchivo(p), importarArchivo(texto), enlace(p, urlBase), desdeEnlace(url) }
  */
-export function crearAlmacen(idProyecto, storage = globalThis.localStorage) {
+export function crearAlmacen(idProyecto, storage) {
+  if (storage === undefined) {
+    try { storage = globalThis.localStorage; } catch { storage = null; }
+  }
+  const claveBorrador = `arq:medidas:v1:${idProyecto}`;
+  function escribir(clave, texto) {
+    try {
+      if (texto === null) storage.removeItem(clave);
+      else storage.setItem(clave, texto);
+      if (storage.getItem(clave) !== texto) throw new Error();
+    } catch {
+      throw new Error(t('error.almacenamiento'));
+    }
+  }
+
+  function leerBorrador() {
+    try {
+      const texto = storage?.getItem(claveBorrador);
+      return texto ? importarArchivo(texto).medidas : [];
+    } catch { return []; }
+  }
+
+  function guardarBorrador(medidas) {
+    const borrador = validarPropuesta({ formato: FORMATO_ACTUAL, proyecto: idProyecto, nombre: '', medidas }, idProyecto);
+    escribir(claveBorrador, medidas.length ? JSON.stringify(borrador) : null);
+  }
+
   const claveStorage = `arq:propuestas:v1:${idProyecto}`;
   const prefijoRespaldo = `arq:propuestas:respaldo:${idProyecto}`;
   let ultimoRespaldo = null;
@@ -281,7 +307,7 @@ export function crearAlmacen(idProyecto, storage = globalThis.localStorage) {
           seq += 1;
         } while (storage.getItem(clave) !== null && storage.getItem(clave) !== textoCrudo);
       }
-      storage.setItem(clave, textoCrudo);
+      escribir(clave, textoCrudo);
       ultimoRespaldo = clave;
       return clave;
     } catch {
@@ -292,11 +318,7 @@ export function crearAlmacen(idProyecto, storage = globalThis.localStorage) {
   function escribirMapa(mapa, preservadas = {}) {
     if (!storage) throw new Error(t('error.almacenamiento'));
     const combinado = { ...preservadas, ...mapa };
-    try {
-      storage.setItem(claveStorage, JSON.stringify(combinado));
-    } catch {
-      throw new Error(t('error.almacenamiento'));
-    }
+    escribir(claveStorage, JSON.stringify(combinado));
   }
 
   function idLibre(mapa, preservadas) {
@@ -392,7 +414,7 @@ export function crearAlmacen(idProyecto, storage = globalThis.localStorage) {
   function borrar(id) {
     if (typeof id !== 'string') return false;
     const { mapa, preservadas, error } = leerMapaSeguro();
-    if (error) return false;
+    if (error) throw new Error(error);
     if (!Object.prototype.hasOwnProperty.call(mapa, id)) return false;
     delete mapa[id];
     escribirMapa(mapa, preservadas);
@@ -448,6 +470,7 @@ export function crearAlmacen(idProyecto, storage = globalThis.localStorage) {
   return {
     idProyecto,
     claveStorage,
+    leerBorrador, guardarBorrador,
     estado,
     lista,
     leer,

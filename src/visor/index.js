@@ -1,6 +1,7 @@
 import * as T from 'three';
 import './visor.css';
 import { crearPiso } from '../nucleo/piso.js';
+import { descargarEscena } from './carga.js';
 import { cargar } from './modulos.js';
 import { $, t, icono, modos, montarUI, crearAviso } from './interfaz.js';
 import { crearVisita } from './visita.js';
@@ -35,34 +36,46 @@ async function preparar() {
   mundo.background = new T.Color(getComputedStyle(document.body).backgroundColor);
   let renderer, escena, ratio=tope();
   const hay3D=()=>!!escena;
-  function soloPlano() {
+  const calidad = (navigator.deviceMemory??8)<=4 || movil.matches ? 'media':'alta';
+  function soloPlano(descarga=false) {
+    escena?.destruir();
     escena=null;
     visita.irA('plano');
     document.body.classList.add('sin-3d');
+    $('sin3d').firstElementChild.textContent=t(descarga?'sinDescarga':'webgl');
+    $('reintentar').hidden=!descarga;
     $('sin3d').hidden=false;
     $('consejo').hidden=true;
+  }
+  async function prepararEscena() {
+    try {
+      escena=await descargarEscena(piso,renderer,calidad,visita.muebles);
+    } catch {
+      soloPlano(!renderer.getContext().isContextLost());
+      return;
+    }
+    if (!escena) return soloPlano();
+    mundo.add(escena.raiz);
+    document.body.classList.remove('sin-3d');
+    $('sin3d').hidden=true;
   }
   try {
     const contexto=canvas.getContext('webgl2',{antialias:true,alpha:false});
     if (contexto) {
       renderer = new T.WebGLRenderer({canvas,context:contexto,antialias:true});
       renderer.setPixelRatio(ratio); renderer.setSize(innerWidth,innerHeight,false);
-      const calidad = (navigator.deviceMemory??8)<=4 || movil.matches ? 'media':'alta';
-      const {crearEscena} = await cargar('escena');
-      progreso.value=.15;
-      escena = await crearEscena(piso,{renderer,calidad,alProgresar:p=>progreso.value=.15+.75*p});
-      mundo.add(escena.raiz);
-      if (contexto.isContextLost()) escena=null;
     }
-  } catch { escena=null; }
-  if (!escena) soloPlano();
+  } catch { renderer=null; }
+  if (renderer) await prepararEscena();
+  else soloPlano();
   const aviso=crearAviso(datos.exterior.aviso);
-  const camara = crearCamara(piso,visita,escena);
+  const camara = crearCamara(piso,visita,()=>escena);
   const {situar,rotular,estancias} = capas(piso,camara,entrar);
   let foto, sucio=true, raf, ultimo, etiquetas=true, seleccionado;
   let previa, tiempo=0, cuadros=0;
   let estadoGuia, ubicacion, mobiliario, msPorFotograma=null, fotogramas=0;
-  let renovar=true;
+  let historial, actualizandoMuebles;
+  let renovar=true, muebles3D=visita.muebles;
   const matriz=new T.Matrix4(), proyeccion=new T.Matrix4();
   const plano = crearPlano($('plano2d'),piso,{
     alTocarEspacio(id,p) {
@@ -135,7 +148,10 @@ async function preparar() {
       }
     }
     if (cambio || (modo==='recorrido' && !visita.pausa)) raf ??= requestAnimationFrame(dibujar);
-    else ultimo=0;
+    else {
+      ultimo=0;
+      if (!foto) historial?.aplazar();
+    }
   }
   function perderEscena() {
     if (!escena) return;
@@ -172,11 +188,45 @@ async function preparar() {
     });
     return true;
   }
+  async function cambiarMuebles(actual,valor) {
+    muebles3D=valor;
+    $('muebles').disabled=true;
+    const reloj=setTimeout(()=>$('cargandoMuebles').hidden=false,300);
+    try {
+      await actual.ponerMuebles(valor);
+      renovar=true; repintar();
+    } catch {
+      if (actual===escena) await reintentar();
+    } finally {
+      clearTimeout(reloj);
+      $('cargandoMuebles').hidden=true;
+      $('muebles').disabled=false;
+    }
+  }
+  async function reintentar() {
+    $('carga').hidden=false;
+    $('reintentar').disabled=true;
+    const modo=escena?visita.modo:'paseo';
+    escena?.destruir(); escena=null;
+    visita.irA('plano');
+    await prepararEscena();
+    if (escena) {
+      muebles3D=visita.muebles;
+      visita.irA(modo);
+      escena.modo(modo==='maqueta'?'maqueta':'dentro');
+      escena.verTechos(modo!=='maqueta');
+    }
+    ubicacion=null;
+    tamano(); sincronizar();
+    $('reintentar').disabled=false;
+    $('carga').hidden=true;
+  }
+  $('reintentar').onclick=reintentar;
   function normalizar() {
     if (foto) { foto=null; visita.mueblesVisibles(visita.muebles); }
   }
   function quitarConsejo() { $('consejo').hidden=true; }
-  function sincronizar() {
+  function sincronizar(conservarMedida=false) {
     const modo=visita.modo, enPlano=modo==='plano', maqueta=modo==='maqueta';
     const anterior=document.body.dataset.modo;
     if (anterior!==modo) { normalizar(); renovar=true; }
@@ -193,12 +243,12 @@ async function preparar() {
       renovar=true; plano.ponerMuebles(mobiliario);
     }
     if (escena) try {
-      if (cambioMuebles) escena.ponerMuebles(mobiliario);
+      if (muebles3D!==mobiliario) actualizandoMuebles=cambiarMuebles(escena,mobiliario);
       if (!anterior || (anterior==='maqueta')!==maqueta) {
         escena.modo(maqueta?'maqueta':'dentro'); escena.verTechos(!maqueta);
       }
     } catch { perderEscena(); return; }
-    if (modo==='recorrido' || (anterior && anterior!==modo)) medidas.activar(false);
+    if (modo==='recorrido' || (anterior && anterior!==modo && !conservarMedida)) medidas.activar(false);
     $('mini').hidden=$('palanca').hidden=modo!=='paseo'||medidas.activa;
     $('ajustes').hidden=!maqueta||medidas.activa;
     $('rotulos').hidden=!maqueta||medidas.activa||!etiquetas;
@@ -220,11 +270,13 @@ async function preparar() {
     if (!escena) return;
     const parada=datos.recorrido.find(p=>p.espacio===e.id);
     const destino=parada?.en??limites(e.poligono).centro;
+    // El distribuidor está en el tramo de entrada al salón, sin parada propia.
+    const mira=parada?.mira ?? datos.recorrido.find(p=>p.espacio==='estar')?.en;
     quitarConsejo(); normalizar();
-    if (visita.modo==='paseo') {
-      medidas.activar(false); visita.andar(destino,parada?.mira);
-    } else visita.saltar(destino,parada?.mira);
-    sincronizar();
+    if (visita.modo==='paseo') visita.andar(destino,mira);
+    else visita.saltar(destino,mira);
+    if (medidas.activa) medidas.cancelar();
+    sincronizar(true);
   }
   function entrarPunto(p) {
     if (!escena) return;
@@ -273,7 +325,8 @@ async function preparar() {
     $('consejo').hidden=limpio || !!localStorage.getItem(clave);
     if (!limpio) localStorage.setItem(clave,'1');
   } catch { $('consejo').hidden=limpio; }
-  if (!limpio) await crearPaneles({piso,visita,escena,hay3D,medidas,entrar,estancias,sincronizar,quitarConsejo});
+  if (!limpio) historial=await crearPaneles({piso,visita,obtenerEscena:()=>escena,hay3D,medidas,entrar,estancias,sincronizar,quitarConsejo});
+  await actualizandoMuebles;
   Object.assign(api,{
     modo:()=>visita.modo, irA,
     estado:()=>structuredClone({modo:visita.modo,espacio:piso.espacioEn(...visita.p)?.id,

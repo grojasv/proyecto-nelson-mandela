@@ -55,7 +55,9 @@ button:disabled { opacity:.4; cursor:default; }
 #interfaz #aviso { position:absolute; top:calc(var(--arr) + 60px); right:var(--de); max-width:min(310px,100% - var(--de) - var(--iz)); font-size:12px; line-height:1.25; padding:0; text-align:left; }
 #interfaz #aviso span { background:rgb(255 255 255/.94); border-radius:var(--r); padding:6px 9px; }
 #interfaz:has(#instrumento:not([hidden])) #aviso { left:var(--iz); right:auto; max-width:min(300px,100% - 316px); }
-#sin3d { padding:8px 12px; max-width:620px; font-size:14px; line-height:1.25; }
+#sin3d { display:flex; align-items:center; gap:10px; padding:8px 12px; max-width:620px; font-size:14px; line-height:1.25; }
+#interfaz #reintentar { flex:none; color:var(--sobre-acento); background:var(--acento); }
+#cargandoMuebles { padding:8px 12px; }
 .sin-3d nav,.sin-3d .pl-ficha-acciones { display:none; }
 .sin-3d #plano2d { bottom:calc(var(--ab) + 78px); }
 #consejo,#guia,#lectura { font-size:15px; line-height:1.25; max-width:100%; }
@@ -73,7 +75,7 @@ button:disabled { opacity:.4; cursor:default; }
 @media(any-pointer:coarse) { #palanca { display:grid; place-items:center; } }
 #plano2d { position:absolute; inset:calc(var(--arr) + 62px) var(--de) calc(var(--ab) + 68px) var(--iz); }
 body:has(#instrumento:not([hidden])) #plano2d { top:calc(var(--arr) + 116px); bottom:calc(var(--ab) + 158px); }
-#rotulos button { position:absolute; top:0; left:0; font-size:13px; padding:0; z-index:1; }
+#rotulos button { touch-action:none; user-select:none; -webkit-touch-callout:none; position:absolute; top:0; left:0; font-size:13px; padding:0; z-index:1; }
 #rotulos button>span { display:flex; flex-direction:column; gap:2px; padding:6px 9px; background:#fffffff5; }
 #rotulos .cifra { font-size:11px; }
 #trazos,#mira,#cota { position:absolute; left:0; top:0; pointer-events:none; }
@@ -133,6 +135,9 @@ body:has(#instrumento:not([hidden])) #plano2d { top:calc(var(--arr) + 116px); bo
 }
 @media(max-width:540px) {
   #interfaz:has(#instrumento:not([hidden])) #aviso { top:calc(var(--arr) + 115px); max-width:205px; }
+}
+@media(max-height:500px) and (min-width:560px) {
+  #consejo { position:fixed; top:calc(var(--arr) + 4px); left:calc(var(--iz) + 158px); right:calc(var(--de) + 189px); justify-content:space-between; text-wrap:balance; font-size:13px; }
 }
 @media(max-height:500px) {
   #mini>div { width:94px; }

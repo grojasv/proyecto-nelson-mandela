@@ -4,7 +4,7 @@ import { distancia } from './geometria.js';
 export function controles({visita:v,camara,medidas,repintar,irA,entrarPunto,normalizar,quitarConsejo}) {
   const dedos = new Map(), lienzo = $('vista');
   const posicion = e=>[e.clientX,e.clientY];
-  let inicio, movido, mantener, afinando, pan;
+  let inicio, movido, mantener, afinando, pan, etiqueta, instante;
   function muestra(p) {
     const [x,y]=p;
     const q = camara.tocar(x,y,true);
@@ -16,14 +16,20 @@ export function controles({visita:v,camara,medidas,repintar,irA,entrarPunto,norm
     dedos.clear(); afinando=false;
     $('mira').hidden=true;
   }
-  lienzo.oncontextmenu=e=>e.preventDefault();
-  lienzo.onpointerdown=e=>{
+  const rotulos=$('rotulos');
+  // La captura envía también los movimientos iniciados sobre una etiqueta al lienzo.
+  // El clic de teclado o lector de pantalla sigue llegando al botón.
+  rotulos.addEventListener('click',e=>{ if (e.detail) e.stopPropagation(); },true);
+  lienzo.oncontextmenu=rotulos.oncontextmenu=e=>e.preventDefault();
+  lienzo.onpointerdown=rotulos.onpointerdown=e=>{
     quitarConsejo(); if (!medidas.activa) normalizar();
     if (v.modo==='recorrido') { irA('paseo'); return; }
     lienzo.setPointerCapture(e.pointerId);
     const p = posicion(e);
     dedos.set(e.pointerId,p);
     if (dedos.size>1) { movido=true; clearTimeout(mantener); return; }
+    etiqueta=e.target.closest('#rotulos button');
+    instante=e.timeStamp;
     inicio=p; movido=false; pan=e.button===2 || e.shiftKey;
     if (medidas.activa) mantener=setTimeout(()=>{
       afinando=true;
@@ -46,7 +52,9 @@ export function controles({visita:v,camara,medidas,repintar,irA,entrarPunto,norm
   };
   lienzo.onpointerup=e=>{
     if (!dedos.delete(e.pointerId) || dedos.size) return;
-    if ((!movido || afinando) && !pan) {
+    if (etiqueta) {
+      if (!movido && !pan && e.timeStamp-instante<450 && distancia(inicio,posicion(e))<=5) etiqueta.click();
+    } else if ((!movido || afinando) && !pan) {
       const p=camara.tocar(e.clientX,e.clientY-(afinando?52:0),medidas.activa);
       if (medidas.activa) medidas.tocar(p);
       else if (p) {
@@ -57,7 +65,7 @@ export function controles({visita:v,camara,medidas,repintar,irA,entrarPunto,norm
     cancelar(); repintar();
   };
   lienzo.onpointercancel=cancelar;
-  lienzo.onwheel=e=>{
+  lienzo.onwheel=rotulos.onwheel=e=>{
     if (v.modo!=='maqueta') return;
     e.preventDefault(); camara.zoom(Math.exp(-e.deltaY*.0015)); repintar();
   };

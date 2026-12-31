@@ -273,3 +273,25 @@ test('dos pestañas abiertas guardando a la vez no pierden datos ni sobrescriben
   assert.equal(pestanaA.leer(guardadaB.id).notas, 'Nota B');
   assert.equal(pestanaA.lista().length, 3);
 });
+
+test('ni una escritura silenciosa ni un almacén inaccesible confirman el guardado',()=>{
+  for (const storage of [null,{getItem:()=>null,setItem(){}}, {getItem:()=>null,setItem(){ throw Error(); }}]) {
+    const a=crearAlmacen(ejemplo.proyecto,storage);
+    assert.throws(()=>a.guardar(ejemplo),/lleno o bloqueado/);
+    assert.throws(()=>a.guardarBorrador(ejemplo.medidas),/lleno o bloqueado/);
+    assert.equal(a.desdeEnlace(a.enlace(ejemplo)).nombre,ejemplo.nombre);
+  }
+});
+
+test('borrador local por proyecto, independiente de propuestas y enlaces',()=>{
+  const storage=crearStorageMemoria();
+  const a=crearAlmacen(ejemplo.proyecto,storage);
+  a.guardar(ejemplo);
+  a.guardarBorrador(ejemplo.medidas.slice(1));
+  assert.deepEqual(crearAlmacen('otro',storage).leerBorrador(),[]);
+  assert.deepEqual(crearAlmacen(ejemplo.proyecto,storage).leerBorrador(),ejemplo.medidas.slice(1));
+  assert.deepEqual(a.desdeEnlace(a.enlace(ejemplo)).medidas,ejemplo.medidas);
+  a.guardarBorrador([]);
+  assert.deepEqual(a.leerBorrador(),[]);
+  assert.deepEqual(a.leer(ejemplo.id).medidas,ejemplo.medidas);
+});

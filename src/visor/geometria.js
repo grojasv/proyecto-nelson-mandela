@@ -104,7 +104,8 @@ export function navegacion(piso, muebles) {
 export function entreParedes(piso, p, eje) {
   const otro = 1-eje, z = Math.abs(p[2]) < .001 ? 0 : p[2];
   let min = -Infinity, max = Infinity;
-  for (const {caja, z:[abajo,arriba]} of piso.solidos) {
+  const cierres = piso.datos.huecos.filter(h=>['ventana','balconera'].includes(h.tipo));
+  for (const {caja, z:[abajo,arriba]} of [...piso.solidos,...cierres]) {
     if (z < abajo || z > arriba || p[otro] < caja[otro] || p[otro] > caja[otro+2]) continue;
     if (caja[eje+2] <= p[eje]+.001) min = Math.max(min,caja[eje+2]);
     if (caja[eje] >= p[eje]-.001) max = Math.min(max,caja[eje]);
