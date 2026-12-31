@@ -1099,6 +1099,8 @@ export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '', 
     hojaInfo.texto(`±${cmMargen(mrg)} cm`, cx + cw - 1, y, { fuente: 'mono', tam: 6.7, color: hex, alinear: 'der' });
     y += 3.6;
   }
+  hojaInfo.texto(t('pdf.fiabilidadNota'), cx + 1, y, { fuente: 'regular', tam: 6.3, color: '#66615b' });
+  y += 3.4;
 
   y += 1.2;
   hojaInfo.colorRelleno('#2a2724');

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { crearPiso } from '../src/nucleo/piso.js';
-import { exportarDXF, exportarPDF, exportarGLB } from '../src/exportar/index.js';
+import { exportarDXF, exportarPDF, exportarGLB, nombreArchivo } from '../src/exportar/index.js';
 import { PT_POR_METRO, A3_ANCHO_MM, A3_ALTO_MM, PT_POR_MM } from '../src/exportar/pdf.js';
 
 const datos = JSON.parse(fs.readFileSync(new URL('../proyectos/nelson-mandela/piso.json', import.meta.url), 'utf8'));
@@ -149,4 +149,15 @@ test('exportarGLB exporta un THREE.Group en metros a GLB v2 válido con nombres 
   assert.ok(Math.abs(ancho - 2.856) < 1e-4, `ancho GLB ${ancho}`);
   assert.ok(Math.abs(alto - 2.6) < 1e-4, `alto GLB ${alto}`);
   assert.ok(Math.abs(fondo - 0.26) < 1e-4, `fondo GLB ${fondo}`);
+});
+
+test('el archivo y el GLB llevan el nombre de la propuesta', async () => {
+  assert.equal(nombreArchivo('nelson-mandela', 'Reforma salón / baño (€)'), 'nelson-mandela-reforma-salon-bano');
+  assert.equal(nombreArchivo('nelson-mandela'), 'nelson-mandela');
+  assert.equal(nombreArchivo('nelson-mandela', '€€'), 'nelson-mandela');
+  const buf = Buffer.from(await exportarGLB(new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1))), { nombre: 'Nelson Mandela', propuesta: { nombre: 'Baño', notas: 'Ñ' } }));
+  const json = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString('utf8'));
+  const raiz = json.nodes.find((n) => n.extras?.propuesta);
+  assert.equal(raiz.name, 'Nelson Mandela — Baño');
+  assert.deepEqual(raiz.extras, { propuesta: 'Baño', notas: 'Ñ' });
 });

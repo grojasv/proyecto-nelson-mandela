@@ -46,7 +46,7 @@ vista = { id, nombre, modo, camara: { p: [x,y,z], rumbo, cabeceo, distancia? }, 
 crearAlmacen(idProyecto, storage = localStorage) → { lista(), leer(id), guardar(p), borrar(id), exportarArchivo(p) → Blob, importarArchivo(texto) → p, enlace(p, urlBase) → string, desdeEnlace(url) → p | null }
 montarPanelPropuestas(contenedor, { almacen, capturar() → {medidas, vistas}, aplicar(p), nuevaVista() → vista }) → { refrescar(), destruir() }
 // src/exportar/index.js  (sin DOM salvo descargar; se cargan al usarse)
-exportarDXF(piso, { muebles, medidas }) → string; exportarPDF(piso, { muebles, medidas, nombre }) → Uint8Array; exportarGLB(grupo) → Promise<ArrayBuffer>; descargar(nombre, datos, tipo)
+exportarDXF(piso, { muebles, medidas }) → string; exportarPDF(piso, { muebles, medidas, nombre }) → Uint8Array; exportarGLB(grupo, { nombre, propuesta }) → Promise<ArrayBuffer>; nombreArchivo(id, propuesta) → string sin extensión; descargar(nombre, datos, tipo)
 ```
 `cambios` queda reservado para reformas futuras (tabiques, muebles, acabados respecto al estado actual); hoy va vacío y se conserva al leer y guardar. Lo que llega por enlace o archivo no es de fiar: se valida y nunca se inserta como HTML.
 

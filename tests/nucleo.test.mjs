@@ -60,3 +60,14 @@ test('al andar no se atraviesan paredes', () => {
 test('el margen se rotula siempre igual y nunca a la baja', () => {
   assert.deepEqual([0.03, 0.04, 0.07, 0.0424, 0.05].map(cmMargen), [3, 4, 7, 5, 5]);
 });
+
+test('la altura de un techo lleva el mismo margen al medirla que en la ficha', () => {
+  for (const id of ['estar', 'cocina', 'bano1']) {
+    const e = datos.espacios.find((q) => q.id === id), xs = e.poligono.map((p) => p[0]), ys = e.poligono.map((p) => p[1]);
+    for (const [x, y] of [e.poligono[0], [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]]) {
+      const m = piso.medir([x, y, 0], [x, y, e.techo.z]);
+      assert.equal(cmMargen(m.margen), cmMargen(e.techo.margen), id);
+      assert.equal(m.fuente, e.techo.fuente, id);
+    }
+  }
+});

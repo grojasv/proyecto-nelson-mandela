@@ -250,6 +250,33 @@ try {
   }
   console.log('360x640 toques reales (0,82 m con/sin zoom), mira y conservación de zoom OK');
 
+  // 2b. Dos medidas que coinciden en planta: los rótulos no se pisan ni se cortan
+  for (const viewport of [{ width: 360, height: 640 }, { width: 640, height: 360 }, { width: 1280, height: 800 }]) {
+    const page = await browser.newPage({ viewport });
+    await page.goto(`${baseUrl}nelson-mandela/`); await page.evaluate(() => visor.listo);
+    await page.click('#plano');
+    await page.evaluate(async () => {
+      const { crearAlmacen } = await import('/src/propuestas/index.js');
+      const medidas = [[[0, 0.2, 0], [2.4, 0.3, 0]], [[0.3, 0.2, 0], [0.3, 0.2, 2.6]], [[0, 0.3, 0], [2.4, 0.2, 0]]].map(([a, b], i) => ({ id: 'm' + i, a, b, nota: '' }));
+      const almacen = crearAlmacen('nelson-mandela'), p = almacen.guardar({ nombre: 'Solape', notas: '', medidas, vistas: [] });
+      location.href = almacen.enlace(p, location.href.split('#')[0]);
+    });
+    await page.waitForFunction(() => document.querySelectorAll('#plano2d .pl-medida-etiqueta').length === 3);
+    await page.evaluate(() => { document.querySelector('#panel').close(); document.querySelector('#plano').click(); });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `capturas/plano-solape-${viewport.width}.png` });
+    const { cajas, marco } = await page.evaluate(() => {
+      const c = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
+      return { cajas: [...document.querySelectorAll('#plano2d .pl-medida-etiqueta-caja')].map(c), marco: c(document.querySelector('#plano2d svg')) };
+    });
+    cajas.forEach((a, i) => {
+      assert.ok(a[0] >= marco[0] && a[1] >= marco[1] && a[2] <= marco[2] && a[3] <= marco[3], `rótulo ${i} cortado a ${viewport.width}: ${a} en ${marco}`);
+      for (const b of cajas.slice(i + 1)) assert.ok(a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1], `rótulos pisados a ${viewport.width}: ${a} / ${b}`);
+    });
+    await page.close();
+  }
+  console.log('Rótulos de medidas separados y enteros OK');
+
   // 3. Capturas y comprobaciones en 390×844, 640×360 y 1280×800, con y sin Medir
   const escenarios = [
     { nombre: '390x844', viewport: { width: 390, height: 844 }, movil: true },

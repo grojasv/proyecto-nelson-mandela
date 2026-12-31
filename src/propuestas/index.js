@@ -334,7 +334,7 @@ export function montarPanelPropuestas(contenedor, {
         mostrarAviso(t('aviso.compartida'));
         return;
       } catch (err) {
-        if (err?.name === 'AbortError') return;
+        if (err?.name === 'AbortError') { mostrarAviso(t('aviso.enlaceListo'), { enlaceTexto: url }); return; }
       }
     }
 

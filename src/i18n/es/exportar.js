@@ -29,6 +29,7 @@ export default {
   'pdf.alturaFalso': 'Falso techo (vestíbulo, paso, cocina)',
   'pdf.alturaPrincipalPaso': 'Falso techo paso dormitorio principal',
   'pdf.alturaBanos': 'Falso techo baños',
+  'pdf.fiabilidadNota': 'Margen de cada punto. Entre dos puntos se suman en parte: con ±4 cm en cada uno, la distancia lleva ±6 cm.',
   'pdf.fiabilidad': 'Origen y fiabilidad de las medidas',
   'pdf.medidas': 'Medidas de la propuesta',
   'pdf.medidasVacio': 'Sin medidas adicionales en esta exportación.',

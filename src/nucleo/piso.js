@@ -132,7 +132,7 @@ export function crearPiso(datos) {
   for (const e of datos.espacios) for (const [x, y] of e.poligono) {
     puntosIman.push({ p: [x, y, 0], id: e.id, fuente: 'plano', margen: e.exterior ? e.techo.margen : datos.fuentes.plano.margen });
     const z = techoEn(x + (x < centro(e)[0] ? 1e-3 : -1e-3), y + (y < centro(e)[1] ? 1e-3 : -1e-3)) ?? e.techo.z;
-    if (z) puntosIman.push({ p: [x, y, z], id: e.id, fuente: e.techo.fuente, margen: Math.max(e.techo.margen, datos.fuentes.plano.margen) });
+    if (z) puntosIman.push({ p: [x, y, z], id: e.id, fuente: e.techo.fuente, margen: Math.max(e.techo.margen, datos.fuentes.plano.margen), margenZ: e.techo.margen });
   }
   for (const h of datos.huecos) for (const x of [h.caja[0], h.caja[2]]) for (const y of [h.caja[1], h.caja[3]]) for (const z of h.z)
     puntosIman.push({ p: [x, y, z], id: h.id, fuente: h.fuente, margen: margenDe(h) });
@@ -144,7 +144,7 @@ export function crearPiso(datos) {
   const origenDePunto = ([x, y, z]) => {
     let mejor = null, dm = 0.03;
     for (const q of puntosIman) { const d = Math.hypot(q.p[0] - x, q.p[1] - y, q.p[2] - z); if (d < dm) { dm = d; mejor = q; } }
-    if (mejor) return { id: mejor.id, fuente: mejor.fuente, margen: mejor.margen, iman: true };
+    if (mejor) return { id: mejor.id, fuente: mejor.fuente, margen: mejor.margen, margenZ: mejor.margenZ, iman: true };
     dm = 0.03;
     for (const o of [...datos.huecos, ...datos.equipamiento, ...datos.muros]) {
       const [x0, y0, x1, y1] = o.caja;
@@ -162,10 +162,13 @@ export function crearPiso(datos) {
   /** Distancia con su origen: la fuente menos fiable de los dos extremos y el margen combinado. */
   const medir = (a, b) => {
     const oa = origenDePunto(a), ob = origenDePunto(b);
-    const fiab = ['foto', 'tabla', 'plano', 'supuesto'];
+    const fiab = ['foto', 'tabla', 'plano', 'supuesto'], horizontal = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    // En una altura a plomo no cuenta el error en planta, y el suelo es el cero: queda solo el margen de lo que está arriba.
+    const aPlomo = horizontal < 0.02 && [[a, oa], [b, ob]].filter(([p]) => Math.abs(p[2]) > 0.02).map(([, o]) => o);
+    const cuentan = aPlomo?.length ? aPlomo : [oa, ob];
     return {
-      metros: Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), horizontal: Math.hypot(a[0] - b[0], a[1] - b[1]), vertical: Math.abs(a[2] - b[2]),
-      fuente: fiab.indexOf(oa.fuente) > fiab.indexOf(ob.fuente) ? oa.fuente : ob.fuente, margen: Math.hypot(oa.margen, ob.margen), extremos: [oa, ob],
+      metros: Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), horizontal, vertical: Math.abs(a[2] - b[2]),
+      fuente: cuentan.map((o) => o.fuente).sort((p, q) => fiab.indexOf(q) - fiab.indexOf(p))[0], margen: Math.hypot(...cuentan.map((o) => (aPlomo ? o.margenZ ?? o.margen : o.margen))), extremos: [oa, ob],
     };
   };
 

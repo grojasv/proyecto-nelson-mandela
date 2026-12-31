@@ -3,11 +3,15 @@
 
 /**
  * Exporta un THREE.Group a binario GLB (glTF 2.0 en metros).
- * Contrato: exportarGLB(grupo) → Promise<ArrayBuffer>
+ * Contrato: exportarGLB(grupo, { nombre, propuesta }) → Promise<ArrayBuffer>. El nombre y las notas de la propuesta van en el objeto raíz.
  */
-export async function exportarGLB(grupo) {
+export async function exportarGLB(grupo, { nombre, propuesta } = {}) {
   if (!grupo || typeof grupo !== 'object') {
     throw new Error('Se necesita un grupo 3D válido para exportar a GLB.');
+  }
+  if (propuesta?.nombre) {
+    grupo.name = [nombre, propuesta.nombre].filter(Boolean).join(' — ');
+    Object.assign(grupo.userData, { propuesta: propuesta.nombre, notas: propuesta.notas ?? '' });
   }
   const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js');
   const exportador = new GLTFExporter();

@@ -2,7 +2,7 @@ import { $, t, boton, identificador } from './interfaz.js';
 import { crearHistorial } from './historial.js';
 import { cargar } from './modulos.js';
 import { textos } from '../i18n/index.js';
-import { num } from '../nucleo/piso.js';
+import { num, cmMargen } from '../nucleo/piso.js';
 
 function superficies(piso) {
   const {filas,totalInterior,totalTabla} = piso.superficies();
@@ -16,7 +16,8 @@ function superficies(piso) {
     <details><summary>${t('detalle')}</summary>
     ${piso.datos.espacios.map(e=>'<p>'+e.nombre+' · '+num(piso.areaEspacio(e.id))+' m²</p>').join('')}</details>
     <h2>${t('origen')}</h2>${Object.entries(piso.datos.fuentes).map(([id,f])=>
-      '<p><strong class="'+id+'">'+f.nombre+'</strong> '+f.explica+'</p>').join('')}`;
+      '<p><strong class="'+id+'">'+f.nombre+'</strong> '+f.explica+(f.margen?' '+t('margen',{cm:cmMargen(f.margen)})+'.':'')+'</p>').join('')}
+    <p>${t('margenDos')}</p>`;
 }
 const tp=textos('propuestas');
 const archivos = {dxf:['DXF','application/dxf'],pdf:['PDF','application/pdf'],glb:['GLB','model/gltf-binary']};
@@ -161,9 +162,9 @@ export async function crearPaneles({piso,visita,obtenerEscena,hay3D,medidas,entr
             const api=await cargar('exportar');
             if (!api) { estado.textContent=t('provisional'); return; }
             const opciones={muebles:visita.muebles,medidas:medidas.lista,nombre:proyecto.nombre,propuesta:activa() ?? compartida};
-            const datos=tipo==='glb' ? await api.exportarGLB(obtenerEscena().paraExportar({muebles:visita.muebles}))
+            const datos=tipo==='glb' ? await api.exportarGLB(obtenerEscena().paraExportar({muebles:visita.muebles}),opciones)
               : await api['exportar'+ext](piso,opciones);
-            api.descargar(proyecto.id+'.'+tipo,datos,mime); estado.remove();
+            api.descargar(api.nombreArchivo(proyecto.id,opciones.propuesta?.nombre)+'.'+tipo,datos,mime); estado.remove();
           } catch { estado.textContent=t('errorExportar'); }
           finally { b.disabled=false; }
         });

@@ -179,6 +179,36 @@ export function crearPlano(contenedor, piso, {
         }
       }
     }
+    separarEtiquetasMedidas(pxPorU);
+  }
+
+  /** Cada rótulo de medida busca sitio, en píxeles, sin tapar a los anteriores ni salirse; si se aparta, una guía lo une a su medida. */
+  function separarEtiquetasMedidas(pxPorU) {
+    const { w, h } = tamanoContenedor();
+    const x0 = (w - vista.w * ESCALA_SVG * pxPorU) / 2 - u(vista.x) * pxPorU, y0 = (h - vista.h * ESCALA_SVG * pxPorU) / 2 - u(vista.y) * pxPorU;
+    const arriba = modoMedir ? 46 : 4, puestas = [];
+    let guias = '';
+    for (const el of [...capaMedidas.querySelectorAll('.pl-medida-etiqueta'), ...capaMira.querySelectorAll('.pl-medida-etiqueta')]) {
+      const px = Number(el.dataset.cx) * pxPorU + x0, py = Number(el.dataset.cy) * pxPorU + y0;
+      const ancho = Number(el.dataset.ancho), alto = Number(el.dataset.alto), dentro = px > 0 && px < w && py > 0 && py < h;
+      const dx = dentro ? Math.min(Math.max(0, ancho / 2 + 4 - px), Math.max(0, w - 4 - ancho / 2 - px)) + Math.min(0, w - 4 - ancho / 2 - px) : 0;
+      let mejor = null;
+      for (let k = 0; k < 12; k++) { // encima, debajo, más encima, más debajo…
+        const n = Math.ceil(k / 2), dy = k % 2 ? 16 + alto + (n - 1) * (alto + 4) : -n * (alto + 4);
+        const caja = [px + dx - ancho / 2, py + dy - 8 - alto, px + dx + ancho / 2, py + dy - 8];
+        const fuera = dentro && (caja[1] < arriba || caja[3] > h - 4);
+        const choca = puestas.some((c) => caja[0] < c[2] && caja[2] > c[0] && caja[1] < c[3] + 2 && caja[3] > c[1] - 2);
+        if (!mejor || (!fuera && !choca)) mejor = { dy, caja };
+        if (!fuera && !choca) break;
+      }
+      puestas.push(mejor.caja);
+      el.querySelector('.pl-medida-etiqueta-cuerpo').setAttribute('transform', `translate(${f(dx)} ${f(mejor.dy)})`);
+      if (Math.abs(dx) > ancho / 2 || (mejor.dy !== 0 && mejor.dy !== 16 + alto)) {
+        guias += `M${el.dataset.cx} ${el.dataset.cy}l${f(dx / pxPorU)} ${f((mejor.dy - 8 - alto / 2) / pxPorU)}`;
+      }
+    }
+    capaMedidas.querySelector('.pl-medida-guias')?.remove();
+    if (guias) capaMedidas.prepend(elSvg('path', { d: guias, class: 'pl-medida-guias' })); // detrás de todos los rótulos
   }
 
   function actualizarContenidoEtiqueta(el, lineas, areaTxt, mostrarArea, usarCorto) {
@@ -594,7 +624,8 @@ export function crearPlano(contenedor, piso, {
     fiab.className = 'pl-ficha-fiab';
     fiab.append(crearBadgeFuente(fuente));
     const margenTxt = document.createElement('span');
-    margenTxt.textContent = t('ficha.margen', { cm: cmMargen(margen) });
+    const entrePuntos = cmMargen(Math.hypot(margen, margen)); // de pared a pared, como al medir
+    margenTxt.textContent = e.techo.z === null ? t('ficha.margen', { cm: entrePuntos }) : t('ficha.margenEstancia', { cm: entrePuntos, alto: cmMargen(e.techo.margen) });
     fiab.append(margenTxt);
     ficha.append(fiab);
 
@@ -759,18 +790,20 @@ export function crearPlano(contenedor, piso, {
     const textoDist = `${num(res.metros, 2)} m`;
     const textoMeta = `±${cmMargen(res.margen)} cm · ${t(`fuente.corta.${res.fuente}`)}`;
     const ancho = Math.max(textoDist.length * 8.4, textoMeta.length * 6.8) + 18;
-    const alto = 36;
-    g.append(elSvg('rect', {
+    const alto = 36, cuerpo = elSvg('g', { class: 'pl-medida-etiqueta-cuerpo' });
+    g.dataset.ancho = f(ancho); g.dataset.alto = alto;
+    g.append(cuerpo);
+    cuerpo.append(elSvg('rect', {
       x: f(-ancho / 2), y: f(-alto - 8),
       width: f(ancho), height: f(alto), rx: 6,
       class: `pl-medida-etiqueta-caja pl-medida--${fuenteCls}`,
     }));
-    g.append(elSvg('text', {
+    cuerpo.append(elSvg('text', {
       x: 0, y: f(-alto + 6),
       class: 'pl-medida-etiqueta-dist',
       'text-anchor': 'middle',
     }, textoDist));
-    g.append(elSvg('text', {
+    cuerpo.append(elSvg('text', {
       x: 0, y: f(-15),
       class: 'pl-medida-etiqueta-meta',
       fill: `var(--${fuenteCls})`,

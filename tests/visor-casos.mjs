@@ -154,6 +154,7 @@ export async function casosMovil(browser,url) {
   await pagina.route(/\/src\/exportar\/index\.js/,r=>r.fulfill({contentType:'text/javascript',body:`
     export const exportarPDF=(_,op)=>window.pdf=op.propuesta;
     export const exportarDXF=(_,op)=>window.dxf=op.propuesta;
+    export const nombreArchivo=id=>id;
     export function descargar() {}
   `}));
   async function comprobarExportacion(nombre,notas) {

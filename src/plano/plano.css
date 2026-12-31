@@ -162,6 +162,7 @@
 .pl-medida--foto { stroke: var(--foto); color: var(--foto); }
 .pl-medida--plano, .pl-medida--tabla { stroke: var(--plano); color: var(--plano); }
 .pl-medida--supuesto { stroke: var(--supuesto); color: var(--supuesto); }
+.pl-medida-guias { fill: none; stroke: var(--tinta-2); stroke-width: 1px; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; pointer-events: none; }
 .pl-medida-etiqueta-caja { fill: var(--hoja); stroke-width: 1.5px; }
 .pl-medida-etiqueta-dist {
   font-family: var(--cifras);
