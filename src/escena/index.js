@@ -1,0 +1,176 @@
+// Escena 3D del piso. Contrato en docs/CONTRATOS.md. La malla sale de los datos; la luz, del horno (herramientas/).
+import * as THREE from 'three';
+import { Reflector } from 'three/addons/objects/Reflector.js';
+import { construir, repartir, uvCarta, fundir, ATLAS } from './malla.js';
+import { crearMateriales, ARCHIVOS } from './materiales.js';
+import { crearCielo, crearVegetacion } from './cielo.js';
+import { leerPlanta, huella } from './tintes.js';
+import { ponerRevelado } from './tono.js';
+import { grupoParaExportar } from './exportable.js';
+
+const RAIZ = `${import.meta.env?.BASE_URL ?? '/'}escena/`;
+const SOL_EN_FOTO = 0.5947; // columna del sol en la foto del cielo
+
+const pedir = async (ruta, tipo) => { const r = await fetch(RAIZ + ruta); if (!r.ok || r.headers.get('content-type')?.includes('text/html')) throw new Error('No se pudo cargar ' + ruta); return r[tipo](); };
+
+async function textura(ruta, { color = true, repetir = true, anisotropia = 1, mip = true } = {}) {
+  const b = await createImageBitmap(await pedir(ruta, 'blob'), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = repetir ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+  t.generateMipmaps = mip; t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.anisotropy = anisotropia; t.needsUpdate = true; t.name = ruta; return t;
+}
+
+export async function crearEscena(piso, { renderer, calidad = 'alta', alProgresar = () => {} }) {
+  const { datos } = piso, alta = calidad !== 'media', id = datos.proyecto.id, sol = datos.orientacion.sol;
+  renderer.outputColorSpace = THREE.SRGBColorSpace; ponerRevelado(renderer); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+
+  // --- descarga
+  let hechas = 0, total = 0; const cuenta = (p) => { total++; return p.then((v) => { alProgresar(Math.min(0.8, (0.8 * ++hechas) / total)); return v; }); };
+  const aniso = Math.min(alta ? 8 : 4, renderer.capabilities.getMaxAnisotropy());
+  const luces = await cuenta(pedir(`luz/${id}/luz.json`, 'json')).catch(() => null), L = `luz/${id}/`, mapa = (n) => cuenta(textura(L + n + '.webp', { color: false, repetir: false, mip: false })), bin = (n) => cuenta(pedir(L + n + '.bin', 'arrayBuffer'));
+  const nombres = ARCHIVOS.filter((n) => alta || !n.endsWith('_n')), sufijo = alta ? '' : '-media';
+  const [medias, plantaBin, laminas, cielo, texs, mapas, sueltos, sitios] = await Promise.all([
+    cuenta(pedir('texturas.json', 'json')), cuenta(pedir('planta.bin', 'arrayBuffer')), cuenta(textura('laminas.webp', { repetir: false })), cuenta(textura('cielo.webp')),
+    Promise.all(nombres.map((n) => cuenta(textura(n + '.webp', { color: !n.endsWith('_n'), anisotropia: aniso })))),
+    luces ? Promise.all(['fijo-vacio' + sufijo, 'mueble', 'ext'].map(mapa)) : [], luces ? Promise.all(['fijo-vacio', 'fijo-amueblado', 'mueble', 'ext'].map(bin)) : [], luces ? Promise.all(['fijo', 'mueble', 'ext'].map((k) => bin(k + '-sitio'))) : [],
+  ]);
+  cielo.wrapT = THREE.ClampToEdgeWrapping;
+  const texturas = Object.fromEntries(nombres.map((n, i) => [n, texs[i]]));
+  const mapasLuz = { 'fijo-vacio': mapas[0], mueble: mapas[1], ext: mapas[2] }, vert = { 'fijo-vacio': sueltos[0], 'fijo-amueblado': sueltos[1], mueble: sueltos[2], ext: sueltos[3] }, sitio = { fijo: sitios[0], mueble: sitios[1], ext: sitios[2] };
+  for (const o of [vert, sitio]) for (const k in o) if (o[k]) o[k] = o === vert ? new Uint8Array(o[k]) : new Uint16Array(o[k]);
+
+  // --- malla
+  const recursos = { planta: leerPlanta(plantaBin) }, piezas = construir(piso, { recursos }).filter((p) => p.capa !== 'horno'), partes = repartir(piezas);
+  const casa = (k) => luces && luces.atlas[k].cartas === partes[k].cartas.length && luces.atlas[k].sueltos === partes[k].n;
+  const conLuz = ['fijo', 'mueble', 'ext'].every(casa);
+  if (!conLuz) console.warn('La luz horneada no corresponde a estos datos: se usa luz lisa. Hay que volver a hornear (herramientas/).');
+  const lado = (k) => luces.atlas[k].lado, cod = (v) => Math.round(255 * Math.min(1, Math.max(0, (Math.log2(v) - (luces?.bajo ?? -7)) / (luces?.pasos ?? 9.5)))), LISA = cod(0.35);
+
+  // --- estancias: caja para corregir reflejos, luz media y su entorno
+  const salas = new Map(), blanco = new THREE.DataTexture(new Uint8Array([LISA, LISA, LISA, 255]), 1, 1); blanco.needsUpdate = true;
+  let conMuebles = false;
+  const mapaDe = (atlas) => (!conLuz ? blanco : mapasLuz[atlas === 'fijo' ? (conMuebles ? 'fijo-amueblado' : 'fijo-vacio') : atlas] ?? mapasLuz['fijo-vacio']);
+  for (const e of [...datos.espacios, { id: 'exterior' }, { id: 'fuera' }]) {
+    const q = e.poligono, dentro = q && !e.exterior, xs = q?.map((p) => p[0]) ?? [0, 0], ys = q?.map((p) => p[1]) ?? [0, 0], h = e.techo?.z ?? 2.6;
+    const min = new THREE.Vector3(Math.min(...xs), 0, Math.min(...ys)), max = new THREE.Vector3(Math.max(...xs), h, Math.max(...ys)), centro = min.clone().add(max).multiplyScalar(0.5); centro.y = 1.25;
+    if (q && !piso.espacioEn(centro.x, centro.z)) centro.set(q[0][0] + 0.4, 1.25, q[0][1] + 0.4);
+    const s = luces?.salas?.vacio[e.id]; salas.set(e.id, { id: e.id, min, max, centro, caja: dentro, luz: { value: dentro ? (s ?? 0.35) : 1 }, env: null, mapa: mapaDe });
+  }
+
+  const mats = crearMateriales({ datos, texturas, medias, luces, calidad });
+  const raiz = new THREE.Group(); raiz.name = 'piso';
+  const capas = Object.fromEntries(['fijo', 'techo', 'corte', 'mueble', 'ext', 'propio'].map((k) => { const g = new THREE.Group(); g.name = k; raiz.add(g); return [k, g]; }));
+  const luzSol = new THREE.DirectionalLight(new THREE.Color().setRGB(...(luces?.sol.color ?? [1, 0.9, 0.77])), luces?.sol.fuerza ?? 11);
+  { // sol y su sombra, ajustada al piso y dibujada una sola vez por cambio
+    const M = datos.muros.map((m) => m.caja), lim = new THREE.Box3(new THREE.Vector3(Math.min(...M.map((c) => c[0])), -0.3, Math.min(...M.map((c) => c[1])) - 1.8), new THREE.Vector3(Math.max(...M.map((c) => c[2])), 2.95, Math.max(...M.map((c) => c[3]))));
+    const a = (sol.azimutPlano * Math.PI) / 180, b = (sol.altura * Math.PI) / 180, d = new THREE.Vector3(Math.sin(a) * Math.cos(b), Math.sin(b), -Math.cos(a) * Math.cos(b)), c = lim.getCenter(new THREE.Vector3());
+    luzSol.position.copy(c).addScaledVector(d, 14); luzSol.target.position.copy(c); raiz.add(luzSol, luzSol.target);
+    const cam = luzSol.shadow.camera; cam.position.copy(luzSol.position); cam.lookAt(c); cam.updateMatrixWorld(); const inv = cam.matrixWorldInverse.copy(cam.matrixWorld).invert(), v = new THREE.Vector3(), r = new THREE.Box3();
+    for (let i = 0; i < 8; i++) r.expandByPoint(v.set(i & 1 ? lim.max.x : lim.min.x, i & 2 ? lim.max.y : lim.min.y, i & 4 ? lim.max.z : lim.min.z).applyMatrix4(inv));
+    Object.assign(cam, { left: r.min.x - 0.1, right: r.max.x + 0.1, bottom: r.min.y - 0.1, top: r.max.y + 0.1, near: 0.5, far: 30 }); cam.updateProjectionMatrix();
+    luzSol.castShadow = true; luzSol.shadow.mapSize.setScalar(alta ? 4096 : 2048); luzSol.shadow.bias = -0.0004; luzSol.shadow.normalBias = 0.012; luzSol.shadow.radius = 1.6; luzSol.shadow.autoUpdate = false;
+  }
+
+  const fundidas = fundir(piezas, (p) => `${p.capa}|${['ext', 'propio'].includes(p.capa) ? 'exterior' : p.espacio}|${p.mat}`), cambian = [], medibles = [], mallas = [];
+  for (const [clave, q] of fundidas) {
+    const [capa, espacio, mat] = clave.split('|'), atlas = ATLAS[capa] ?? 'fijo', g = new THREE.BufferGeometry(), uvl = new Float32Array(q.nv * 3), luz = new Uint8Array(q.nv * 3).fill(LISA), luz2 = atlas === 'fijo' ? new Uint8Array(q.nv * 3).fill(LISA) : null;
+    for (const p of q.piezas) {
+      const n = p.pos.length / 3; if (p.emite) { luz.fill(cod(p.emite), p.base * 3, (p.base + n) * 3); luz2?.fill(cod(p.emite), p.base * 3, (p.base + n) * 3); continue; }
+      if (!p.luz || !conLuz) continue;
+      for (let i = 0; i < n; i++) {
+        const c = p.luz.carta[i], v = p.base + i;
+        if (c >= 0) { const [a, b] = uvCarta(sitio[atlas], c, p.luz.esquina[i], lado(atlas)); uvl.set([a, b, 1], v * 3); continue; }
+        const s = p.luz.suelto[i] * 3, A = vert[atlas === 'fijo' ? 'fijo-vacio' : atlas]; luz.set(A.subarray(s, s + 3), v * 3); luz2?.set(vert['fijo-amueblado'].subarray(s, s + 3), v * 3);
+      }
+    }
+    for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3], ['brillo', 2]]) g.setAttribute(k, new THREE.BufferAttribute(q[k], n));
+    g.setAttribute('uvl', new THREE.BufferAttribute(uvl, 3)); g.setAttribute('luz', new THREE.BufferAttribute(luz, 3, true)); g.setIndex(new THREE.BufferAttribute(q.index, 1));
+    if (luz2) cambian.push({ g, vacio: g.attributes.luz, amueblado: new THREE.BufferAttribute(luz2, 3, true) });
+    const m = new THREE.Mesh(g, mats.material(mat, espacio, atlas, salas.get(espacio) ?? salas.get('fuera'))); m.name = clave; m.matrixAutoUpdate = false;
+    const ext = atlas === 'ext', clara = ['vidrio', 'malla'].includes(mat); m.castShadow = !ext && !clara && capa !== 'corte'; m.receiveShadow = !ext;
+    if (mat === 'vidrio') m.renderOrder = 10; if (mat === 'malla' || mat === 'barrotes') m.renderOrder = 8;
+    capas[capa].add(m); mallas.push(m); m.userData.medible = !ext && mat !== 'vidrio' && mat !== 'malla';
+  }
+  alProgresar(0.88);
+
+  const domo = crearCielo(cielo, medias.cielo ?? 4, sol, SOL_EN_FOTO, mats.comun), verde = crearVegetacion(piso, laminas, mats.comun, sol, calidad);
+  capas.ext.add(domo); if (verde) capas.ext.add(verde);
+
+  // --- espejos: reflejo de verdad solo cuando se está en su estancia
+  const espejos = [];
+  for (const m of mallas.filter((k) => k.name.endsWith('|espejo'))) {
+    if (!alta) continue;
+    const p = m.geometry.attributes.position, n = new THREE.Vector3().fromBufferAttribute(m.geometry.attributes.normal, 0), c = new THREE.Box3().setFromBufferAttribute(p), t = c.getSize(new THREE.Vector3()), w = Math.max(t.x, t.z);
+    const r = new Reflector(new THREE.PlaneGeometry(w, t.y), { textureWidth: 768, textureHeight: Math.round((768 * t.y) / w), clipBias: 0.001, color: 0xf2f4f4, multisample: 4 });
+    c.getCenter(r.position); r.position.addScaledVector(n, 0.0005); r.lookAt(r.position.clone().add(n)); r.visible = false; r.name = 'reflejo'; m.parent.add(r); espejos.push({ r, m, p: r.position, n });
+  }
+
+  // --- dibujos auxiliares: sombra del sol y entorno de cada estancia
+  let techos = true, modo = 'dentro', pmrem = null; const objetivos = [];
+  const aparte = (fn) => { // dibuja la escena suelta, con techos y sin tocar lo que tenga puesto el visor
+    const padre = raiz.parent, s = new THREE.Scene(), antes = { t: capas.techo.visible, c: capas.corte.visible, e: capas.ext.visible, p: capas.propio.visible, rt: renderer.getRenderTarget() };
+    const M = raiz.matrix.clone(); s.add(raiz); capas.techo.visible = capas.ext.visible = capas.propio.visible = true; capas.corte.visible = false; espejos.forEach((e) => { e.r.visible = false; e.m.visible = true; });
+    try { fn(s); } finally { capas.techo.visible = antes.t; capas.corte.visible = antes.c; capas.ext.visible = antes.e; capas.propio.visible = antes.p; if (padre) padre.add(raiz); else s.remove(raiz); raiz.matrix.copy(M); renderer.setRenderTarget(antes.rt); }
+  };
+  const sombra = () => aparte((s) => { // un dibujo mínimo basta para rehacer el mapa de sombra
+    luzSol.shadow.needsUpdate = true; const rt = new THREE.WebGLRenderTarget(1, 1), c = new THREE.PerspectiveCamera(1, 1, 0.1, 0.2); c.position.set(0, 500, 0); renderer.setRenderTarget(rt); renderer.render(s, c); rt.dispose();
+  });
+  const envDe = new Map();
+  const entornos = (soloLos) => {
+    pmrem ??= new THREE.PMREMGenerator(renderer);
+    aparte((s) => {
+      const saca = (sala, y) => { const c = sala.centro.clone(); if (y) c.y = y; mats.comun.brilloExterior.value = sala.caja ? 1.6 : 1; return pmrem.fromScene(s, 0, 0.05, 700, { size: 256, position: c }); };
+      const poner = (sala, rt) => { envDe.get(sala.id)?.dispose(); envDe.set(sala.id, rt); };
+      for (const k of soloLos) { const sala = salas.get(k); poner(sala, saca(sala, k === 'exterior' ? 9 : 0)); }
+      for (const m of mats.todos.values()) { const a = m.userData.sala; m.envMap = (envDe.get(a.id) ?? envDe.get(a.caja ? 'estar' : 'exterior') ?? [...envDe.values()][0]).texture; }
+    });
+  };
+  if (salas.has('exterior')) salas.get('exterior').centro.set(4, 9, -20);
+  { // entorno provisional solo con el cielo, para que el primer dibujo ya use el programa definitivo
+    pmrem = new THREE.PMREMGenerator(renderer); const s = new THREE.Scene(); capas.ext.remove(domo); s.add(domo); const rt = pmrem.fromScene(s, 0, 0.1, 10, { size: 256 }); capas.ext.add(domo); objetivos.push(rt); for (const m of mats.todos.values()) m.envMap = rt.texture;
+  }
+  const CON_ENTORNO = [...salas.values()].filter((s) => (s.caja && s.id !== 'armario') || s.id === 'exterior' || s.id === 'terraza').map((s) => s.id);
+
+  // --- estado
+  const refrescar = () => {
+    capas.mueble.visible = conMuebles; capas.techo.visible = techos; capas.corte.visible = !techos; const fuera = modo !== 'maqueta'; capas.ext.visible = capas.propio.visible = fuera;
+    medibles.length = 0; for (const m of mallas) if (m.userData.medible && m.parent.visible) medibles.push(m);
+  };
+  const ponerLuz = () => {
+    for (const c of cambian) c.g.setAttribute('luz', conMuebles ? c.amueblado : c.vacio);
+    for (const m of mats.todos.values()) m.userData.u.mapaLuz.value = mapaDe(m.userData.atlas);
+  };
+  let pendiente = null;
+  const ponerMuebles = (si) => {
+    si = !!si; conMuebles = si; refrescar(); ponerLuz(); sombra();
+    if (si && conLuz && !mapasLuz['fijo-amueblado']) return (pendiente ??= textura(L + 'fijo-amueblado' + sufijo + '.webp', { color: false, repetir: false, mip: false }).then((t) => { mapasLuz['fijo-amueblado'] = t; if (conMuebles) { ponerLuz(); entornos(CON_ENTORNO); } }));
+    entornos(CON_ENTORNO); return Promise.resolve();
+  };
+
+  // exposición: como el ojo, se abre en las estancias oscuras y se cierra en la terraza
+  const expo = { valor: null, fuera: 1 };
+  const metaDe = (x, y) => { if (modo === 'maqueta') return [2.1, 1]; const e = piso.espacioEn(x, y); if (!e || e.exterior) return [0.95, 1]; const l = salas.get(e.id === 'armario' ? 'principal' : e.id).luz.value; return [Math.min(3.5, 0.58 / l), 0.5]; };
+  const ojo = new THREE.Vector3();
+  const actualizar = (dt, camara) => {
+    camara.getWorldPosition(ojo); const [e, b] = metaDe(ojo.x, ojo.z), k = expo.valor === null ? 1 : 1 - Math.exp(-dt * 3.2);
+    expo.valor = (expo.valor ?? e) * (1 - k) + e * k; expo.fuera = expo.fuera * (1 - k) + b * k;
+    renderer.toneMappingExposure = expo.valor; mats.comun.brilloExterior.value = expo.fuera;
+    for (const s of espejos) { const d = (ojo.x - s.p.x) * s.n.x + (ojo.z - s.p.z) * s.n.z, v = modo === 'dentro' && d > 0 && d < 3.2 && Math.hypot(ojo.x - s.p.x, ojo.z - s.p.z) < 3.5; s.r.visible = v; s.m.visible = !v; }
+  };
+
+  const alVolver = () => { sombra(); entornos(CON_ENTORNO); }; // el navegador puede soltar la GPU en segundo plano
+  renderer.domElement.addEventListener('webglcontextrestored', alVolver);
+
+  refrescar(); ponerLuz(); sombra(); entornos(CON_ENTORNO); alProgresar(1);
+
+  return {
+    raiz, medibles, actualizar, ponerMuebles,
+    verTechos(si) { techos = !!si; refrescar(); },
+    modo(m) { modo = m; expo.valor = null; refrescar(); },
+    paraExportar: ({ muebles = false } = {}) => grupoParaExportar(piso, { muebles, recursos }),
+    destruir() {
+      renderer.domElement.removeEventListener('webglcontextrestored', alVolver); raiz.removeFromParent();
+      raiz.traverse((o) => { o.geometry?.dispose(); }); espejos.forEach((e) => e.r.dispose()); domo.material.dispose(); verde?.material.dispose(); mats.destruir(); luzSol.dispose(); pmrem?.dispose();
+      for (const t of [...Object.values(texturas), ...Object.values(mapasLuz), laminas, cielo, blanco]) { t?.image?.close?.(); t?.dispose(); } for (const r of [...objetivos, ...envDe.values()]) r.dispose();
+    },
+  };
+}

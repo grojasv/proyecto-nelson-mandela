@@ -1,0 +1,93 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { crearPiso } from '../src/nucleo/piso.js';
+import { construir, repartir, fundir, empaquetar, PLANOS } from '../src/escena/malla.js';
+import { volumenes } from '../src/escena/partes/muros.js';
+import { piezasParaExportar } from '../src/escena/exportable.js';
+import { leerPlanta, huella } from '../src/escena/tintes.js';
+
+const raiz = new URL('..', import.meta.url), leer = (r) => fs.readFileSync(new URL(r, raiz));
+const datos = JSON.parse(leer('proyectos/nelson-mandela/piso.json')), piso = crearPiso(datos), TOL = 0.005;
+const b = leer('public/escena/planta.bin'), recursos = { planta: leerPlanta(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)) };
+const piezas = construir(piso, { recursos });
+const limites = (l) => { const r = [[1e9, 1e9, 1e9], [-1e9, -1e9, -1e9]]; for (const p of l) for (let i = 0; i < p.pos.length; i++) { r[0][i % 3] = Math.min(r[0][i % 3], p.pos[i]); r[1][i % 3] = Math.max(r[1][i % 3], p.pos[i]); } return r; };
+const cerca = (a, e, m) => assert.ok(Math.abs(a - e) < TOL, `${m}: ${a.toFixed(4)} frente a ${e}`);
+
+// Rayo contra los triángulos de la obra (muros, suelos y techos tal como se dibujan)
+const OBRA = new Set(['blanco', 'azulejo', 'roble', 'gres', 'techo', 'fachada', 'canto']);
+const tri = piezas.filter((p) => OBRA.has(p.id) && ['fijo', 'techo'].includes(p.capa)).flatMap((p) => { const r = []; for (let i = 0; i < p.idx.length; i += 3) r.push([0, 1, 2].map((k) => p.pos.slice(p.idx[i + k] * 3, p.idx[i + k] * 3 + 3))); return r; });
+function rayoMalla(o, d) {
+  let t = Infinity;
+  for (const [A, B, C] of tri) {
+    const e = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], f = [C[0] - A[0], C[1] - A[1], C[2] - A[2]], p = [d[1] * f[2] - d[2] * f[1], d[2] * f[0] - d[0] * f[2], d[0] * f[1] - d[1] * f[0]], det = e[0] * p[0] + e[1] * p[1] + e[2] * p[2];
+    if (Math.abs(det) < 1e-12) continue;
+    const s = [o[0] - A[0], o[1] - A[1], o[2] - A[2]], u = (s[0] * p[0] + s[1] * p[1] + s[2] * p[2]) / det; if (u < -1e-6 || u > 1 + 1e-6) continue;
+    const q = [s[1] * e[2] - s[2] * e[1], s[2] * e[0] - s[0] * e[2], s[0] * e[1] - s[1] * e[0]], v = (d[0] * q[0] + d[1] * q[1] + d[2] * q[2]) / det; if (v < -1e-6 || u + v > 1 + 1e-6) continue;
+    const k = (f[0] * q[0] + f[1] * q[1] + f[2] * q[2]) / det; if (k > 1e-6 && k < t) t = k;
+  }
+  return t;
+}
+const V = volumenes(piso), cajas = [...V.muros, ...V.falsos, ...V.suelo, ...V.cubierta];
+function rayoDatos(o, d) {
+  let t = Infinity;
+  for (const [m, M] of cajas) {
+    let a = -Infinity, z = Infinity;
+    for (let k = 0; k < 3; k++) { if (Math.abs(d[k]) < 1e-12) { if (o[k] < m[k] || o[k] > M[k]) { a = Infinity; break; } continue; } const u = (m[k] - o[k]) / d[k], v = (M[k] - o[k]) / d[k]; a = Math.max(a, Math.min(u, v)); z = Math.min(z, Math.max(u, v)); }
+    if (a <= z && a > 0 && a < t) t = a;
+  }
+  return t;
+}
+
+test('la malla coincide con las cajas de los datos a menos de 5 mm', () => {
+  let s = 5; const azar = () => (s = (s * 48271) % 2147483647) / 2147483647; let n = 0, peor = 0;
+  for (const e of datos.espacios) {
+    if (e.exterior || e.util) continue;
+    const xs = e.poligono.map((p) => p[0]), ys = e.poligono.map((p) => p[1]);
+    for (let i = 0; i < 90; i++) {
+      const o = [Math.min(...xs) + azar() * (Math.max(...xs) - Math.min(...xs)), Math.min(...ys) + azar() * (Math.max(...ys) - Math.min(...ys)), 0.05 + azar() * 2]; if (piso.espacioEn(o[0], o[1])?.id !== e.id) continue;
+      const a = azar() * 6.283, c = azar() * 2 - 1, r = Math.sqrt(1 - c * c), d = [r * Math.cos(a), r * Math.sin(a), c], x = rayoMalla(o, d), y = rayoDatos(o, d);
+      if (x === Infinity && y === Infinity) continue; n++; peor = Math.max(peor, Math.abs(x - y));
+      assert.ok(Math.abs(x - y) < TOL, `${e.id} desde ${o.map((v) => v.toFixed(3))} hacia ${d.map((v) => v.toFixed(3))}: ${x} / ${y}`);
+    }
+  }
+  assert.ok(n > 500, String(n));
+});
+
+test('alturas y huecos: medidos sobre la malla', () => {
+  for (const e of datos.espacios.filter((k) => !k.exterior && !k.util)) {
+    const [x, y] = [0.31, 0.5, 0.7].flatMap((u) => [0.31, 0.5, 0.7].map((v) => { const xs = e.poligono.map((p) => p[0]), ys = e.poligono.map((p) => p[1]); return [Math.min(...xs) + u * (Math.max(...xs) - Math.min(...xs)), Math.min(...ys) + v * (Math.max(...ys) - Math.min(...ys))]; })).find(([a, c]) => piso.espacioEn(a, c)?.id === e.id);
+    cerca(rayoMalla([x, y, 1], [0, 0, 1]) + rayoMalla([x, y, 1], [0, 0, -1]), piso.techoEn(x, y), 'altura de ' + e.id);
+  }
+  for (const h of datos.huecos) {
+    const [x0, y0, x1, y1] = h.caja, enX = x1 - x0 > y1 - y0, c = [(x0 + x1) / 2, (y0 + y1) / 2, (h.z[0] + h.z[1]) / 2], a = enX ? [1, 0, 0] : [0, 1, 0], m = a.map((v) => -v);
+    cerca(rayoMalla(c, a) + rayoMalla(c, m), enX ? x1 - x0 : y1 - y0, 'ancho de ' + h.id);
+    cerca(rayoMalla(c, [0, 0, 1]), h.z[1] - c[2], 'dintel de ' + h.id); cerca(rayoMalla(c, [0, 0, -1]), c[2] - h.z[0], 'antepecho de ' + h.id);
+    const t = rayoMalla([...c], enX ? [0, 1, 0] : [1, 0, 0]); assert.ok(t > (enX ? y1 - y0 : x1 - x0) / 2 + 0.05, h.id + ' está tapado');
+  }
+});
+
+test('la malla para exportar lleva los ids de los datos y respeta sus cajas', () => {
+  const p = piezasParaExportar(piso, { muebles: true, recursos }), de = Map.groupBy(p, (q) => q.id);
+  for (const m of datos.muros) { const [a, z] = limites(de.get(m.id)); [[a[0], m.caja[0]], [a[1], m.caja[1]], [z[0], m.caja[2]], [z[1], m.caja[3]], [a[2], m.z[0]], [z[2], m.z[1]]].forEach(([u, v]) => cerca(u, v, m.id)); }
+  for (const l of [datos.espacios, datos.equipamiento, datos.instalaciones, datos.muebles]) for (const o of l) assert.ok(de.has(o.id), 'falta ' + o.id);
+  for (const h of datos.huecos) if (h.hojas) assert.ok(de.has(h.id), 'falta ' + h.id);
+  for (const q of datos.equipamiento.filter((k) => ['muebleBajo', 'muebleAlto', 'columna', 'encimera', 'frente', 'platoDucha', 'murete', 'losa'].includes(k.tipo))) {
+    const [a, z] = limites(de.get(q.id)), m = q.tipo === 'murete' ? 0.011 : q.reparto === 'microondas' ? 0.019 : TOL; // albardilla y mando
+    [[a[0], q.caja[0]], [a[1], q.caja[1]], [z[0], q.caja[2]], [z[1], q.caja[3]], [z[2], q.z[1]]].forEach(([u, v]) => assert.ok(Math.abs(u - v) < m + 1e-6, `${q.id}: ${u} / ${v}`));
+  }
+  // los muebles no se salen de su huella (lo que se posa encima puede subir más; la tela y las hojas tienen algo de vuelo)
+  for (const q of datos.muebles) { const [a, z] = limites(de.get(q.id)), v = q.tipo === 'planta' ? 0.12 : 0.03; assert.ok(a[0] > q.caja[0] - v && a[1] > q.caja[1] - v && z[0] < q.caja[2] + v && z[1] < q.caja[3] + v, `${q.id}: ${a} ${z}`); assert.ok(z[2] > q.z[1] - 0.05, q.id + ' se queda bajo: ' + z[2]); }
+});
+
+test('nada degenerado y dentro del presupuesto', () => {
+  let t = 0; for (const p of piezas) { assert.ok(p.pos.every(Number.isFinite) && p.nor.every(Number.isFinite) && p.uv.every(Number.isFinite), p.id); if (p.capa !== 'horno') t += p.idx.length / 3; }
+  assert.ok(t < 350000, t + ' triángulos'); assert.ok(fundir(piezas, (p) => `${p.capa}|${p.espacio}|${p.mat}`).size <= 150);
+  let kb = 0; const sumar = (d) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const u = new URL(f.name + (f.isDirectory() ? '/' : ''), d); if (f.isDirectory()) sumar(u); else kb += fs.statSync(u).size / 1024; } }; sumar(new URL('public/escena/', raiz)); assert.ok(kb < 12 * 1024, kb + ' KB');
+});
+
+test('la luz horneada corresponde a esta malla', () => {
+  const l = JSON.parse(leer('public/escena/luz/nelson-mandela/luz.json')), r = repartir(piezas);
+  for (const k in PLANOS) { assert.equal(l.atlas[k].cartas, r[k].cartas.length); assert.equal(l.atlas[k].sueltos, r[k].n); assert.ok(empaquetar(r[k].cartas, PLANOS[k]).escala > 5); }
+  assert.equal(l.huella, huella(piezas), 'ha cambiado la malla: hay que volver a hornear (herramientas/LEEME.md)');
+});
