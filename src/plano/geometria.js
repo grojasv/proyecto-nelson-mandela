@@ -1,6 +1,6 @@
 // Geometría arquitectónica 2D derivada de src/nucleo/piso.js (sin DOM, sin medidas fijas).
 // Usada por el plano interactivo SVG, la miniatura de portada, el DXF y el PDF a escala 1:50.
-import { dentroPoligono } from '../nucleo/piso.js';
+import { dentroPoligono, num } from '../nucleo/piso.js';
 
 export const Z_CORTE_PLANTA = 1.2;
 
@@ -384,4 +384,434 @@ export function resumenAlturas(piso) {
     }
   }
   return [...grupos.values()].sort((a, b) => b.z - a.z);
+}
+
+// ============================================================================
+// Colocación automática de rótulos y cotas evitando equipamiento, muebles,
+// arcos de puerta, cotas y otros rótulos (sin coordenadas fijas por estancia).
+// ============================================================================
+
+const EQ_NO_BLOQUEA = new Set(['losa', 'frente', 'espejo', 'muebleAlto', 'muebleBajo', 'cuadroInstalaciones']);
+
+function areaSolapeCajas(a, b) {
+  const dx = Math.min(a[2], b[2]) - Math.max(a[0], b[0]);
+  const dy = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
+  return dx > 0 && dy > 0 ? dx * dy : 0;
+}
+
+function expandirCaja(c, m) {
+  return [c[0] - m, c[1] - m, c[2] + m, c[3] + m];
+}
+
+function solapeSegCaja(eje, pos, a, b, caja, margen = 0) {
+  if (eje === 'x') {
+    if (pos < caja[1] - margen || pos > caja[3] + margen) return 0;
+    return Math.max(0, Math.min(b, caja[2] + margen) - Math.max(a, caja[0] - margen));
+  }
+  if (pos < caja[0] - margen || pos > caja[2] + margen) return 0;
+  return Math.max(0, Math.min(b, caja[3] + margen) - Math.max(a, caja[1] - margen));
+}
+
+function puntoEnArco(arco, x, y, pad = 0) {
+  const [x0, y0, x1, y1] = arco.caja;
+  if (x < x0 - pad || x > x1 + pad || y < y0 - pad || y > y1 + pad) return false;
+  return Math.hypot(x - arco.bx, y - arco.by) <= arco.r + pad;
+}
+
+function areaSolapeCajaArco(caja, arco, pad = 0) {
+  const cArco = expandirCaja(arco.caja, pad);
+  if (areaSolapeCajas(caja, cArco) <= 0) return 0;
+  const [x0, y0, x1, y1] = caja;
+  let dentro = 0;
+  for (let i = 0; i < 3; i++) {
+    const x = x0 + ((x1 - x0) * (i + 0.5)) / 3;
+    for (let j = 0; j < 3; j++) {
+      const y = y0 + ((y1 - y0) * (j + 0.5)) / 3;
+      if (puntoEnArco(arco, x, y, pad)) dentro++;
+    }
+  }
+  return (dentro / 9) * (x1 - x0) * (y1 - y0);
+}
+
+function solapeSegArco(eje, pos, a, b, arco, pad = 0) {
+  const cArco = expandirCaja(arco.caja, pad);
+  const r = arco.r + pad;
+  if (eje === 'x') {
+    if (pos < cArco[1] || pos > cArco[3]) return 0;
+    const dy = pos - arco.by;
+    if (Math.abs(dy) >= r) return 0;
+    const dx = Math.sqrt(r * r - dy * dy);
+    const i0 = Math.max(a, cArco[0], arco.bx - dx);
+    const i1 = Math.min(b, cArco[2], arco.bx + dx);
+    return Math.max(0, i1 - i0);
+  }
+  if (pos < cArco[0] || pos > cArco[2]) return 0;
+  const dx = pos - arco.bx;
+  if (Math.abs(dx) >= r) return 0;
+  const dy = Math.sqrt(r * r - dx * dx);
+  const i0 = Math.max(a, cArco[1], arco.by - dy);
+  const i1 = Math.min(b, cArco[3], arco.by + dy);
+  return Math.max(0, i1 - i0);
+}
+
+function puntosFueraPoligono(pol, caja) {
+  const [x0, y0, x1, y1] = caja;
+  const xm = (x0 + x1) / 2, ym = (y0 + y1) / 2;
+  const pts = [
+    [x0, y0], [x1, y0], [x1, y1], [x0, y1],
+    [xm, y0], [xm, y1], [x0, ym], [x1, ym], [xm, ym],
+  ];
+  let fuera = 0;
+  for (const [x, y] of pts) {
+    if (!dentroPoligono(pol, x, y)) fuera++;
+  }
+  return fuera;
+}
+
+/** Parte un nombre de estancia en 1 o 2 líneas compactas. */
+export function lineasNombreEspacio(nombre, anchoDisp) {
+  const limpio = nombre.replace(/\s*\([^)]*\)\s*/g, '').trim();
+  if (limpio.length <= 12 || (limpio.length <= 15 && anchoDisp >= 3.2)) return [limpio];
+  const palabras = limpio.split(/\s+/);
+  if (palabras.length <= 1) return [limpio];
+  const mitad = Math.ceil(palabras.length / 2);
+  return [palabras.slice(0, mitad).join(' '), palabras.slice(mitad).join(' ')];
+}
+
+function arcosPuertas(piso) {
+  const arcos = [];
+  for (const h of piso.datos.huecos) {
+    const geo = geometriaHueco(piso, h);
+    for (const hj of geo.hojas) {
+      if (hj.tipo !== 'abatible' || !hj.dibujarArco) continue;
+      const [bx, by] = hj.bisagra;
+      const [cx, cy] = hj.cerrado;
+      const [ax, ay] = hj.abierto;
+      arcos.push({
+        bx,
+        by,
+        r: hj.len,
+        caja: [
+          Math.min(bx, cx, ax),
+          Math.min(by, cy, ay),
+          Math.max(bx, cx, ax),
+          Math.max(by, cy, ay),
+        ],
+      });
+    }
+  }
+  return arcos;
+}
+
+function franjasMaximas(pol, eje) {
+  const coords = [...new Set(pol.map((p) => p[eje === 'x' ? 1 : 0]))].sort((a, b) => a - b);
+  const todas = [];
+  let maxLen = 0;
+  for (let i = 0; i + 1 < coords.length; i++) {
+    const v0 = coords[i], v1 = coords[i + 1];
+    if (v1 - v0 < 0.08) continue;
+    const mid = (v0 + v1) / 2;
+    for (const [a, b] of segmentosEnLinea(pol, eje, mid)) {
+      const len = b - a;
+      if (len > maxLen) maxLen = len;
+      todas.push({ a, b, len, vMin: v0, vMax: v1 });
+    }
+  }
+  return { maxLen, franjas: todas.filter((f) => f.len >= maxLen - 0.015) };
+}
+
+function cajaTextoCota(eje, pos, a, b, ladoTexto, tFrac) {
+  const tw = 0.44, th = 0.20, off = 0.13;
+  if (eje === 'x') {
+    const tx = a + (b - a) * tFrac;
+    const ty = pos + ladoTexto * off;
+    return { tx, ty, caja: [tx - tw / 2, ty - th / 2, tx + tw / 2, ty + th / 2] };
+  }
+  const tx = pos + ladoTexto * off;
+  const ty = a + (b - a) * tFrac;
+  return { tx, ty, caja: [tx - th / 2, ty - tw / 2, tx + th / 2, ty + tw / 2] };
+}
+
+function generarCandidatosCota(pol, eje, franjas, obstaculos, arcos) {
+  const cands = [];
+  const tOpciones = [0.5, 0.34, 0.66, 0.20, 0.80];
+  for (const fr of franjas) {
+    const span = fr.vMax - fr.vMin;
+    const margen = Math.min(0.12, span * 0.20);
+    const vIni = fr.vMin + margen;
+    const vFin = fr.vMax - margen;
+    const pasos = Math.max(1, Math.round((vFin - vIni) / 0.08));
+    const vals = [];
+    for (let k = 0; k <= pasos; k++) {
+      vals.push(pasos === 0 ? (vIni + vFin) / 2 : vIni + ((vFin - vIni) * k) / pasos);
+    }
+    // Añadir centros de huecos libres entre obstáculos (p. ej. entre plato de ducha e inodoro)
+    const bordes = [vIni, vFin];
+    for (const ob of obstaculos) {
+      const c0 = eje === 'x' ? ob.caja[1] : ob.caja[0];
+      const c1 = eje === 'x' ? ob.caja[3] : ob.caja[2];
+      if (c0 > vIni && c0 < vFin) bordes.push(c0);
+      if (c1 > vIni && c1 < vFin) bordes.push(c1);
+    }
+    bordes.sort((a, b) => a - b);
+    for (let i = 0; i + 1 < bordes.length; i++) {
+      if (bordes[i + 1] - bordes[i] >= 0.06) vals.push((bordes[i] + bordes[i + 1]) / 2);
+    }
+
+    for (const pos of vals) {
+      let penLinea = 0;
+      for (const ob of obstaculos) {
+        const sol = solapeSegCaja(eje, pos, fr.a, fr.b, ob.caja, 0.015);
+        if (sol > 0) penLinea += sol * ob.pesoLinea + (ob.pesoLinea >= 10 ? 6 : 0.8);
+      }
+      for (const ar of arcos) {
+        const sol = solapeSegArco(eje, pos, fr.a, fr.b, ar, 0.015);
+        if (sol > 0) penLinea += sol * 5 + 1.0;
+      }
+      const distBorde = Math.min(pos - fr.vMin, fr.vMax - pos);
+      const penCentro = Math.min(1.2, distBorde) * 0.45;
+
+      // Conservar hasta 3 posiciones de texto distintas sobre cada línea limpia
+      const porLinea = [];
+      for (const tFrac of tOpciones) {
+        let mejorLado = null;
+        for (const lado of [1, -1]) {
+          const { tx, ty, caja } = cajaTextoCota(eje, pos, fr.a, fr.b, lado, tFrac);
+          const fuera = puntosFueraPoligono(pol, expandirCaja(caja, 0.02));
+          let penTxt = fuera * 35 + Math.abs(tFrac - 0.5) * 1.2;
+          for (const ob of obstaculos) {
+            const area = areaSolapeCajas(expandirCaja(caja, 0.02), ob.caja);
+            if (area > 0) penTxt += area * ob.pesoTexto * 45 + (ob.pesoTexto >= 10 ? 12 : 1.0);
+          }
+          for (const ar of arcos) {
+            const area = areaSolapeCajaArco(caja, ar, 0.02);
+            if (area > 0) penTxt += area * 450 + 9;
+          }
+          const score = penLinea + penTxt + penCentro;
+          if (!mejorLado || score < mejorLado.score) {
+            mejorLado = {
+              p0: eje === 'x' ? [fr.a, pos] : [pos, fr.a],
+              p1: eje === 'x' ? [fr.b, pos] : [pos, fr.b],
+              metros: fr.len,
+              eje,
+              pos,
+              a: fr.a,
+              b: fr.b,
+              ladoTexto: lado,
+              tFrac,
+              textoPos: [tx, ty],
+              cajaTexto: caja,
+              score,
+            };
+          }
+        }
+        if (mejorLado) porLinea.push(mejorLado);
+      }
+      porLinea.sort((a, b) => a.score - b.score);
+      for (const item of porLinea.slice(0, 3)) cands.push(item);
+    }
+  }
+
+  cands.sort((a, b) => a.score - b.score);
+  const elegidos = [];
+  for (const c of cands) {
+    if (elegidos.length >= 16) break;
+    if (elegidos.every((e) => Math.abs(e.pos - c.pos) >= 0.10 || Math.abs(e.tFrac - c.tFrac) >= 0.20)) {
+      elegidos.push(c);
+    }
+  }
+  return elegidos.length ? elegidos : cands.slice(0, 8);
+}
+
+/**
+ * Calcula una colocación conjunta libre de solapes para rótulos y cotas interiores
+ * de todas las estancias, evitando equipamiento fijo, mobiliario, arcos de puerta,
+ * cotas y otros rótulos.
+ */
+export function disponerAnotaciones(piso, { incluirMuebles = true } = {}) {
+  const arcosTodos = arcosPuertas(piso);
+  const obsTodos = [];
+
+  for (const q of piso.datos.equipamiento) {
+    if (EQ_NO_BLOQUEA.has(q.tipo)) continue;
+    const esDucha = q.tipo === 'platoDucha';
+    const esSanitario = q.tipo === 'inodoro' || q.tipo === 'lavabo' || q.tipo === 'fregadero' || q.tipo === 'placa';
+    obsTodos.push({
+      caja: q.caja,
+      tipo: 'equipamiento',
+      pesoLinea: esDucha ? 2.5 : esSanitario ? 40 : 18,
+      pesoTexto: esDucha ? 12 : esSanitario ? 45 : 22,
+    });
+  }
+  if (incluirMuebles) {
+    for (const m of piso.datos.muebles) {
+      const esAlfombra = m.tipo === 'alfombra';
+      obsTodos.push({
+        caja: m.caja,
+        tipo: esAlfombra ? 'alfombra' : 'mueble',
+        pesoLinea: esAlfombra ? 0.3 : 12,
+        pesoTexto: esAlfombra ? 0.4 : 16,
+      });
+    }
+  }
+
+  const resultado = new Map();
+  const etiquetasColocadas = [];
+
+  // Ordenar de estancias más ajustadas a más amplias para dar prioridad a baños y vestíbulo
+  const espacios = piso.datos.espacios
+    .filter((e) => !e.parteDe)
+    .sort((a, b) => piso.superficie(a.id) - piso.superficie(b.id));
+
+  for (const e of espacios) {
+    const pol = e.poligono;
+    const cajaEsp = cajaPoligono(pol);
+    const [ex0, ey0, ex1, ey1] = cajaEsp;
+    const ew = ex1 - ex0, eh = ey1 - ey0;
+    const cajaBusca = expandirCaja(cajaEsp, 0.08);
+    const obs = obsTodos.filter((o) => areaSolapeCajas(o.caja, cajaBusca) > 0);
+    const arcos = arcosTodos.filter((a) => areaSolapeCajas(a.caja, cajaBusca) > 0);
+
+    const { maxLen: maxH, franjas: franjasH } = franjasMaximas(pol, 'x');
+    const { maxLen: maxV, franjas: franjasV } = franjasMaximas(pol, 'y');
+
+    const candsH = generarCandidatosCota(pol, 'x', franjasH, obs, arcos);
+    const candsV = generarCandidatosCota(pol, 'y', franjasV, obs, arcos);
+
+    const area = piso.superficie(e.id);
+    const compacto = maxH < 1.55 || maxV < 1.25;
+    const lineas = lineasNombreEspacio(e.nombre, maxH);
+    const areaTxt = `${num(area, 2)} m²`;
+    const maxChars = Math.max(...lineas.map((l) => l.length), areaTxt.length);
+    const tieneAltura = e.techo.z !== null && e.techo.z < piso.datos.alturas.libre.valor - 0.01;
+    const wEtiq = Math.max(0.46, Math.min(1.15, maxChars * (compacto ? 0.068 : 0.082) + 0.10));
+    const hEtiq = (lineas.length > 1 ? 0.44 : 0.30) + (tieneAltura ? 0.10 : 0);
+
+    const centro = centroVisualEspacio(e);
+    const paso = Math.max(0.06, Math.min(0.14, Math.min(ew, eh) / 14));
+    const candsEtiq = [];
+    for (let x = ex0 + paso * 0.6; x <= ex1 - paso * 0.6; x += paso) {
+      for (let y = ey0 + paso * 0.6; y <= ey1 - paso * 0.6; y += paso) {
+        if (!dentroPoligono(pol, x, y)) continue;
+        const caja = [x - wEtiq / 2, y - hEtiq / 2, x + wEtiq / 2, y + hEtiq / 2];
+        const fuera = puntosFueraPoligono(pol, expandirCaja(caja, 0.05));
+        const db = distanciaABordePoligono(pol, x, y);
+        let score = fuera * 32 - Math.min(0.45, db) * 0.8 + Math.hypot(x - centro.x, y - centro.y) * 0.18;
+        let sobreMueble = false;
+
+        for (const ob of obs) {
+          const sol = areaSolapeCajas(expandirCaja(caja, 0.04), ob.caja);
+          if (sol > 0) {
+            score += sol * ob.pesoTexto * 45 + (ob.pesoTexto >= 6 ? 10 : 0.3);
+            if (ob.tipo === 'mueble') sobreMueble = true;
+          }
+        }
+        for (const ar of arcos) {
+          const sol = areaSolapeCajaArco(caja, ar, 0.04);
+          if (sol > 0) score += sol * 550 + 12;
+        }
+        for (const prev of etiquetasColocadas) {
+          const sol = areaSolapeCajas(expandirCaja(caja, 0.05), prev);
+          if (sol > 0) score += sol * 800 + 25;
+        }
+        candsEtiq.push({ x, y, caja, score, sobreMueble });
+      }
+    }
+
+    candsEtiq.sort((a, b) => a.score - b.score);
+    const topEtiq = [];
+    for (const c of candsEtiq) {
+      if (topEtiq.length >= 16) break;
+      if (topEtiq.every((p) => Math.hypot(p.x - c.x, p.y - c.y) >= 0.14)) topEtiq.push(c);
+    }
+    if (!topEtiq.length) {
+      const caja = [centro.x - wEtiq / 2, centro.y - hEtiq / 2, centro.x + wEtiq / 2, centro.y + hEtiq / 2];
+      topEtiq.push({ x: centro.x, y: centro.y, caja, score: 0, sobreMueble: false });
+    }
+
+    const fallbackH = {
+      p0: [ex0, centro.y], p1: [ex1, centro.y], metros: ew, eje: 'x', pos: centro.y, a: ex0, b: ex1,
+      ladoTexto: -1, tFrac: 0.5, textoPos: [(ex0 + ex1) / 2, centro.y - 0.13],
+      cajaTexto: [(ex0 + ex1) / 2 - 0.22, centro.y - 0.23, (ex0 + ex1) / 2 + 0.22, centro.y - 0.03],
+      score: 0,
+    };
+    const fallbackV = {
+      p0: [centro.x, ey0], p1: [centro.x, ey1], metros: eh, eje: 'y', pos: centro.x, a: ey0, b: ey1,
+      ladoTexto: -1, tFrac: 0.5, textoPos: [centro.x - 0.13, (ey0 + ey1) / 2],
+      cajaTexto: [centro.x - 0.23, (ey0 + ey1) / 2 - 0.22, centro.x - 0.03, (ey0 + ey1) / 2 + 0.22],
+      score: 0,
+    };
+    const listaH = candsH.length ? candsH : [fallbackH];
+    const listaV = candsV.length ? candsV : [fallbackV];
+
+    // Optimización conjunta: rótulo + cota horizontal + cota vertical
+    let mejor = null;
+    for (const et of topEtiq) {
+      const etExp = expandirCaja(et.caja, 0.05);
+      for (const ch of listaH) {
+        let pen = et.score + ch.score;
+        if (ch.metros >= 0.7) {
+          const solLineHEt = solapeSegCaja('x', ch.pos, ch.a, ch.b, etExp, 0.03);
+          if (solLineHEt > 0) pen += solLineHEt * 35 + 14;
+          const solTxtHEt = areaSolapeCajas(expandirCaja(ch.cajaTexto, 0.04), etExp);
+          if (solTxtHEt > 0) pen += solTxtHEt * 900 + 28;
+        }
+        for (const cv of listaV) {
+          let penTot = pen + cv.score;
+          if (cv.metros >= 0.7) {
+            const solLineVEt = solapeSegCaja('y', cv.pos, cv.a, cv.b, etExp, 0.03);
+            if (solLineVEt > 0) penTot += solLineVEt * 35 + 14;
+            const solTxtVEt = areaSolapeCajas(expandirCaja(cv.cajaTexto, 0.04), etExp);
+            if (solTxtVEt > 0) penTot += solTxtVEt * 900 + 28;
+          }
+          if (ch.metros >= 0.7 && cv.metros >= 0.7) {
+            const solTxtHV = areaSolapeCajas(expandirCaja(ch.cajaTexto, 0.04), expandirCaja(cv.cajaTexto, 0.04));
+            if (solTxtHV > 0) penTot += solTxtHV * 900 + 28;
+            if (solapeSegCaja('y', cv.pos, cv.a, cv.b, expandirCaja(ch.cajaTexto, 0.04), 0.02) > 0) penTot += 18;
+            if (solapeSegCaja('x', ch.pos, ch.a, ch.b, expandirCaja(cv.cajaTexto, 0.04), 0.02) > 0) penTot += 18;
+          }
+          if (!mejor || penTot < mejor.penTot) {
+            mejor = { et, ch, cv, penTot };
+          }
+        }
+      }
+    }
+
+    etiquetasColocadas.push(mejor.et.caja);
+    resultado.set(e.id, {
+      etiqueta: {
+        x: mejor.et.x,
+        y: mejor.et.y,
+        w: wEtiq,
+        h: hEtiq,
+        caja: mejor.et.caja,
+        compacto,
+        sobreMueble: mejor.et.sobreMueble,
+      },
+      cotas: {
+        horizontal: {
+          p0: mejor.ch.p0,
+          p1: mejor.ch.p1,
+          metros: mejor.ch.metros,
+          eje: 'x',
+          ladoTexto: mejor.ch.ladoTexto,
+          textoPos: mejor.ch.textoPos,
+          cajaTexto: mejor.ch.cajaTexto,
+        },
+        vertical: {
+          p0: mejor.cv.p0,
+          p1: mejor.cv.p1,
+          metros: mejor.cv.metros,
+          eje: 'y',
+          ladoTexto: mejor.cv.ladoTexto,
+          textoPos: mejor.cv.textoPos,
+          cajaTexto: mejor.cv.cajaTexto,
+        },
+        ancho: mejor.ch.metros,
+        largo: mejor.cv.metros,
+      },
+    });
+  }
+
+  return resultado;
 }

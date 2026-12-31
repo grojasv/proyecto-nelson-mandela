@@ -10,7 +10,7 @@ import {
   puntoEntradaEspacio,
   puntosIman2D,
 } from './geometria.js';
-import { construirCapasPlano, elSvg, u } from './dibujo.js';
+import { construirCapasPlano, elSvg, u, ESCALA_SVG } from './dibujo.js';
 
 const t = (clave, datos = {}) =>
   (textosPlano[clave] ?? clave).replace(/\{(\w+)\}/g, (_, k) => datos[k] ?? `{${k}}`);
@@ -38,7 +38,7 @@ export function crearPlano(contenedor, piso, {
     'aria-label': t('aria.plano'),
     preserveAspectRatio: 'xMidYMid meet',
   });
-  const { raiz: capas, capaMuebles, capaEtiquetas } = construirCapasPlano(piso, {
+  const { raiz: capas, capaMuebles, capaEtiquetas, capaCotas } = construirCapasPlano(piso, {
     miniatura: false,
     conMuebles: false,
     conCotas: true,
@@ -90,18 +90,18 @@ export function crearPlano(contenedor, piso, {
   controles.setAttribute('role', 'group');
   controles.setAttribute('aria-label', t('aria.controles'));
 
-  const crearBtn = (simbolo, aria, accion) => {
+  const crearBtn = (simbolo, aria, accion, extraCls = '') => {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'pl-btn';
+    b.className = extraCls ? `pl-btn ${extraCls}` : 'pl-btn';
     b.textContent = simbolo;
     b.setAttribute('aria-label', aria);
     b.addEventListener('click', accion);
     return b;
   };
   controles.append(
-    crearBtn('+', t('zoom.mas'), () => hacerZoomCentro(1.35)),
-    crearBtn('−', t('zoom.menos'), () => hacerZoomCentro(1 / 1.35)),
+    crearBtn('+', t('zoom.mas'), () => hacerZoomCentro(1.35), 'pl-btn--zoom'),
+    crearBtn('−', t('zoom.menos'), () => hacerZoomCentro(1 / 1.35), 'pl-btn--zoom'),
     crearBtn('⤢', t('zoom.ajustar'), () => ajustar()),
   );
 
@@ -130,18 +130,98 @@ export function crearPlano(contenedor, piso, {
     return { w: Math.max(1, r.width || contenedor.clientWidth || 360), h: Math.max(1, r.height || contenedor.clientHeight || 480) };
   }
 
+  function escalaPxPorU() {
+    const { w: pxW, h: pxH } = tamanoContenedor();
+    return Math.max(0.05, Math.min(pxW / (vista.w * ESCALA_SVG), pxH / (vista.h * ESCALA_SVG)));
+  }
+
+  function actualizarEscalaMedidas(pxPorU) {
+    const esc = 1 / pxPorU;
+    for (const capa of [capaMedidas, capaMira]) {
+      for (const el of capa.querySelectorAll('.pl-medida-etiqueta')) {
+        const cx = el.getAttribute('data-cx');
+        const cy = el.getAttribute('data-cy');
+        if (cx !== null && cy !== null) {
+          el.setAttribute('transform', `translate(${cx} ${cy}) scale(${f(esc)})`);
+        }
+      }
+    }
+  }
+
   function aplicarVista() {
     svg.setAttribute('viewBox', `${u(vista.x)} ${u(vista.y)} ${u(vista.w)} ${u(vista.h)}`);
-    const { w: pxW } = tamanoContenedor();
-    const pxPorMetro = pxW / vista.w;
-    // Al ampliar, suaviza el crecimiento de los rótulos para que nunca resulten desproporcionados
-    const zoom = anchoBase / vista.w;
-    const escalaTexto = zoom > 1 ? Math.max(0.45, 1 / Math.pow(zoom, 0.52)) : Math.min(1.12, 1 / Math.pow(Math.max(0.5, zoom), 0.25));
+    const pxPorU = escalaPxPorU();
+    const pxPorMetro = pxPorU * ESCALA_SVG;
+
+    // 1. Rótulos de estancias: siempre >= 11,2 px en pantalla y separados si se rozan en móvil
+    const areaPxObj = Math.min(13.2, Math.max(11.2, 10.2 + pxPorMetro * 0.028));
+    const cajasEt = [];
     for (const el of capaEtiquetas.children) {
-      const cx = el.getAttribute('data-cx');
-      const cy = el.getAttribute('data-cy');
-      el.setAttribute('transform', `translate(${cx} ${cy}) scale(${f(escalaTexto)})`);
+      const cx = Number(el.getAttribute('data-cx'));
+      const cy = Number(el.getAttribute('data-cy'));
+      const tamMin = Number(el.getAttribute('data-tam-min')) || 15;
+      const esc = areaPxObj / (tamMin * pxPorU);
+      const hw = ((Number(el.getAttribute('data-w')) || 80) * esc) / 2;
+      const hh = ((Number(el.getAttribute('data-h')) || 40) * esc) / 2;
+      cajasEt.push({ el, x: cx, y: cy, ox: cx, oy: cy, hw, hh, esc });
     }
+    const padSep = 4 / pxPorU;
+    for (let it = 0; it < 6; it++) {
+      for (let i = 0; i < cajasEt.length; i++) {
+        for (let j = i + 1; j < cajasEt.length; j++) {
+          const a = cajasEt[i], b = cajasEt[j];
+          const dx = b.x - a.x, dy = b.y - a.y;
+          const ox = a.hw + b.hw + padSep - Math.abs(dx);
+          const oy = a.hh + b.hh + padSep - Math.abs(dy);
+          if (ox > 0 && oy > 0) {
+            if (ox < oy) {
+              const s = dx >= 0 ? 1 : -1;
+              a.x -= s * ox * 0.5;
+              b.x += s * ox * 0.5;
+            } else {
+              const s = dy >= 0 ? 1 : -1;
+              a.y -= s * oy * 0.5;
+              b.y += s * oy * 0.5;
+            }
+          }
+        }
+      }
+    }
+    for (const c of cajasEt) {
+      c.el.setAttribute('transform', `translate(${f(c.x)} ${f(c.y)}) scale(${f(c.esc)})`);
+    }
+
+    // 2. Cotas interiores: ocultas a escala general pequeña (móvil); al acercar, texto siempre >= 11,2 px
+    const mostrarCotas = pxPorMetro >= 52;
+    capaCotas.style.display = mostrarCotas ? '' : 'none';
+    if (mostrarCotas) {
+      const cotaPxObj = Math.min(12.6, Math.max(11.2, 10.6 + (pxPorMetro - 52) * 0.014));
+      const escCota = cotaPxObj / (13.5 * pxPorU);
+      const padCota = 3 / pxPorU;
+      for (const gc of capaCotas.querySelectorAll('.pl-cota')) {
+        const metros = Number(gc.getAttribute('data-metros')) || 0;
+        const gt = gc.querySelector('.pl-cota-texto-g');
+        if (!gt) continue;
+        const cx = Number(gt.getAttribute('data-cx'));
+        const cy = Number(gt.getAttribute('data-cy'));
+        const rot = Number(gt.getAttribute('data-rot')) || 0;
+        const w = (Number(gt.getAttribute('data-w')) || 44) * escCota;
+        const h = (Number(gt.getAttribute('data-h')) || 18) * escCota;
+        const hw = (rot ? h : w) / 2;
+        const hh = (rot ? w : h) / 2;
+        const cabe = metros * pxPorMetro >= 66;
+        const pisaEt = cajasEt.some((et) => (
+          Math.abs(et.x - cx) < et.hw + hw + padCota && Math.abs(et.y - cy) < et.hh + hh + padCota
+        ));
+        gc.style.display = cabe && !pisaEt ? '' : 'none';
+        if (cabe && !pisaEt) {
+          gt.setAttribute('transform', `translate(${f(cx)} ${f(cy)}) scale(${f(escCota)})${rot ? ` rotate(${rot})` : ''}`);
+        }
+      }
+    }
+
+    // 3. Rótulos de medidas de usuario: tamaño fijo en píxeles (>= 11 px en cualquier zoom)
+    actualizarEscalaMedidas(pxPorU);
     actualizarEscalaGrafica(pxPorMetro);
   }
 
@@ -163,16 +243,43 @@ export function crearPlano(contenedor, piso, {
 
   function ajustar() {
     const { w: pxW, h: pxH } = tamanoContenedor();
-    const pad = 0.75;
+    const pad = 0.35;
     const bw = anchoPiso + pad * 2;
     const bh = altoPiso + pad * 2;
-    const ratio = pxW / pxH;
-    let vw = bw, vh = bh;
-    if (bw / bh > ratio) { vh = bw / ratio; } else { vw = bh * ratio; }
+
+    // Dejar todo el piso en la zona libre de barra de medida, escala gráfica y controles
+    const barraH = !barraMedir.hidden
+      ? (barraMedir.getBoundingClientRect().height || barraMedir.offsetHeight || 48) + 18
+      : 12;
+    const escRect = escalaBox.getBoundingClientRect();
+    const ctlRect = controles.getBoundingClientRect();
+    const escW = escRect.width || 110;
+    const escH = escRect.height || 38;
+    const ctlW = ctlRect.width || 44;
+    const ctlH = ctlRect.height || 44;
+
+    const candidatos = [
+      { izq: 12, der: 12, arr: barraH, ab: Math.max(escH, ctlH) + 22 },
+      { izq: escW + 24, der: ctlW + 24, arr: barraH, ab: 16 },
+    ];
+    let mejor = null;
+    for (const c of candidatos) {
+      const libreW = Math.max(60, pxW - c.izq - c.der);
+      const libreH = Math.max(60, pxH - c.arr - c.ab);
+      const escala = Math.min(libreW / bw, libreH / bh);
+      if (!mejor || escala > mejor.escala) {
+        mejor = { ...c, libreW, libreH, escala };
+      }
+    }
+
+    const vw = pxW / mejor.escala;
+    const vh = pxH / mejor.escala;
+    const fx = (mejor.izq + mejor.libreW / 2) / pxW;
+    const fy = (mejor.arr + mejor.libreH / 2) / pxH;
     vista.w = vw;
     vista.h = vh;
-    vista.x = (minX + maxX) / 2 - vw / 2;
-    vista.y = (minY + maxY) / 2 - vh / 2;
+    vista.x = (minX + maxX) / 2 - fx * vw;
+    vista.y = (minY + maxY) / 2 - fy * vh;
     anchoBase = vw;
     aplicarVista();
   }
@@ -378,24 +485,29 @@ export function crearPlano(contenedor, piso, {
 
   function crearEtiquetaMedida(x, y, res) {
     const fuenteCls = res.fuente === 'tabla' ? 'plano' : res.fuente;
-    const g = elSvg('g', { class: `pl-medida-etiqueta pl-medida--${fuenteCls}` });
+    const cx = u(x), cy = u(y);
+    const g = elSvg('g', {
+      class: `pl-medida-etiqueta pl-medida--${fuenteCls}`,
+      'data-cx': cx,
+      'data-cy': cy,
+    });
     const textoDist = `${num(res.metros, 2)} m`;
     const textoMeta = `±${Math.round(res.margen * 100)} cm · ${t(`fuente.corta.${res.fuente}`)}`;
-    const ancho = Math.max(textoDist.length * 11, textoMeta.length * 7.8) + 26;
-    const alto = 44;
-    const cx = u(x), cy = u(y);
+    // Coordenadas en píxeles CSS (escaladas por 1/pxPorU en aplicarVista para mantener >= 11 px)
+    const ancho = Math.max(textoDist.length * 8.4, textoMeta.length * 6.8) + 18;
+    const alto = 36;
     g.append(elSvg('rect', {
-      x: f(cx - ancho / 2), y: f(cy - alto / 2 - 12),
+      x: f(-ancho / 2), y: f(-alto - 8),
       width: f(ancho), height: f(alto), rx: 6,
       class: `pl-medida-etiqueta-caja pl-medida--${fuenteCls}`,
     }));
     g.append(elSvg('text', {
-      x: f(cx), y: f(cy - 14),
+      x: 0, y: f(-alto + 6),
       class: 'pl-medida-etiqueta-dist',
       'text-anchor': 'middle',
     }, textoDist));
     g.append(elSvg('text', {
-      x: f(cx), y: f(cy + 4),
+      x: 0, y: f(-15),
       class: 'pl-medida-etiqueta-meta',
       fill: `var(--${fuenteCls})`,
       'text-anchor': 'middle',
@@ -432,6 +544,7 @@ export function crearPlano(contenedor, piso, {
       elSvg('line', { x1: u(mx - r), y1: u(my), x2: u(mx + r), y2: u(my), class: 'pl-mira-cruz' }),
       elSvg('line', { x1: u(mx), y1: u(my - r), x2: u(mx), y2: u(my + r), class: 'pl-mira-cruz' }),
     );
+    actualizarEscalaMedidas(escalaPxPorU());
   }
 
   function renderMedidas() {
@@ -454,6 +567,7 @@ export function crearPlano(contenedor, piso, {
       );
       capaMedidas.append(g);
     }
+    actualizarEscalaMedidas(escalaPxPorU());
   }
 
   function renderPosicion() {
@@ -672,6 +786,7 @@ export function crearPlano(contenedor, piso, {
       renderPosicion();
     },
     midiendo(bool) {
+      const cambio = modoMedir !== Boolean(bool);
       modoMedir = Boolean(bool);
       puntoA = null;
       ultimoPuntoMira = null;
@@ -679,6 +794,9 @@ export function crearPlano(contenedor, piso, {
       if (modoMedir) limpiarSeleccion();
       actualizarBarraMedir();
       dibujarMira(null, null);
+      if (cambio && Math.abs(vista.w - anchoBase) / Math.max(0.1, anchoBase) < 0.08) {
+        ajustar();
+      }
     },
     ajustar,
     destruir() {

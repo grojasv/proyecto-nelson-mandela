@@ -46,10 +46,7 @@ export function montarPortada(contenedor) {
   const txtMarca = document.createElement('span');
   txtMarca.textContent = t('marca');
   marcaIzq.append(imgIcono, txtMarca);
-
-  const marcaDer = document.createElement('span');
-  marcaDer.textContent = t('proyecto.escala');
-  marca.append(marcaIzq, marcaDer);
+  marca.append(marcaIzq);
 
   const h1 = document.createElement('h1');
   h1.className = 'pt-titulo';
@@ -97,10 +94,7 @@ export function montarPortada(contenedor) {
       lamina.href = proj.ruta;
       lamina.setAttribute('aria-label', `${proj.nombre} — ${t('proyecto.abrir')}`);
       const svgMini = crearMiniaturaPlano(proj.piso, { ariaLabel: proj.nombre });
-      const pieLam = document.createElement('span');
-      pieLam.className = 'pt-lamina-pie';
-      pieLam.textContent = t('proyecto.escala');
-      lamina.append(svgMini, pieLam);
+      lamina.append(svgMini);
 
       // Ficha editorial del proyecto
       const info = document.createElement('div');

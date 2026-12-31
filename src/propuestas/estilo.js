@@ -95,6 +95,11 @@ export const CSS_PROPUESTAS = `
   background: #fdf3f2;
   color: #7d2018;
 }
+.pr-aviso--alerta {
+  border-color: #e2c9a6;
+  background: #fcf7ef;
+  color: #6b430e;
+}
 .pr-aviso[hidden] { display: none; }
 .pr-enlace-copia {
   width: 100%;

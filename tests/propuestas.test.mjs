@@ -11,6 +11,7 @@ import { comprimirTexto, descomprimirTexto } from '../src/propuestas/compresion.
 function crearStorageMemoria({ lleno = false, bloqueado = false } = {}) {
   const mapa = new Map();
   return {
+    _mapa: mapa,
     getItem(k) {
       if (bloqueado) throw new Error('SecurityError');
       return mapa.has(k) ? mapa.get(k) : null;
@@ -166,4 +167,109 @@ test('compresión LZSS preserva tildes, ñ, m² y cadenas repetitivas con fideli
   const cod = comprimirTexto(texto);
   assert.ok(cod.length < texto.length * 0.5);
   assert.equal(descomprimirTexto(cod), texto);
+});
+
+test('conserva intactas entradas propuesta/2 al guardar y borrar, e informa en estado()', () => {
+  const storage = crearStorageMemoria();
+  const alm = crearAlmacen('nelson-mandela', storage);
+  const futura = {
+    formato: 'propuesta/2',
+    proyecto: 'nelson-mandela',
+    id: 'prop-v2',
+    nombre: 'Reforma con tabiques v2',
+    reforma: { demoliciones: ['tabique-salon-cocina'], presupuesto: { moneda: 'EUR' } },
+  };
+  storage.setItem(alm.claveStorage, JSON.stringify({ 'prop-v2': futura }));
+
+  assert.equal(alm.lista().length, 0);
+  assert.equal(alm.estado().noCompatibles, 1);
+  assert.equal(alm.estado().ilegible, false);
+
+  // Guardar otra propuesta v1 no debe eliminar ni alterar propuesta/2
+  const guardada = alm.guardar(ejemplo);
+  assert.equal(alm.lista().length, 1);
+  assert.equal(alm.estado().noCompatibles, 1);
+  const crudo1 = JSON.parse(storage.getItem(alm.claveStorage));
+  assert.deepEqual(crudo1['prop-v2'], futura);
+  assert.ok(crudo1[guardada.id]);
+
+  // Borrar la propuesta v1 tampoco debe eliminar propuesta/2
+  assert.equal(alm.borrar(guardada.id), true);
+  assert.equal(alm.borrar('prop-v2'), false);
+  const crudo2 = JSON.parse(storage.getItem(alm.claveStorage));
+  assert.deepEqual(crudo2['prop-v2'], futura);
+  assert.equal(crudo2[guardada.id], undefined);
+
+  // Incluso si alguien intenta guardar con el mismo id que propuesta/2, no sobrescribe propuesta/2
+  const colision = alm.guardar({ ...ejemplo, id: 'prop-v2', nombre: 'Intento colisión' });
+  assert.notEqual(colision.id, 'prop-v2');
+  const crudo3 = JSON.parse(storage.getItem(alm.claveStorage));
+  assert.deepEqual(crudo3['prop-v2'], futura);
+  assert.equal(crudo3[colision.id].nombre, 'Intento colisión');
+});
+
+test('con JSON ilegible o no-objeto en localStorage, aparta copia en otra clave antes de escribir', () => {
+  const storage = crearStorageMemoria();
+  const alm = crearAlmacen('nelson-mandela', storage);
+  const basura = '{"prop-rota": [sin cerrar';
+  storage.setItem(alm.claveStorage, basura);
+
+  assert.equal(alm.lista().length, 0);
+  assert.equal(alm.estado().ilegible, true);
+
+  // Al guardar, aparta una copia exacta antes de escribir el nuevo mapa
+  const guardada = alm.guardar(ejemplo);
+  assert.equal(alm.lista().length, 1);
+  assert.equal(alm.estado().ilegible, false);
+  const claveRespaldo = alm.estado().respaldo;
+  assert.ok(claveRespaldo && claveRespaldo !== alm.claveStorage);
+  assert.equal(storage.getItem(claveRespaldo), basura);
+  assert.equal(alm.leer(guardada.id).nombre, ejemplo.nombre);
+
+  // Un segundo JSON ilegible distinto no debe sobrescribir el primer respaldo
+  const basura2 = '[1, 2, 3]';
+  storage.setItem(alm.claveStorage, basura2);
+  assert.equal(alm.estado().ilegible, true);
+  alm.guardar({ ...ejemplo, id: 'p-otra', nombre: 'Segunda' });
+  const claveRespaldo2 = alm.estado().respaldo;
+  assert.notEqual(claveRespaldo2, claveRespaldo);
+  assert.equal(storage.getItem(claveRespaldo), basura);
+  assert.equal(storage.getItem(claveRespaldo2), basura2);
+  // Si falla el respaldo (storage lleno), NO debe sobrescribir la clave principal ilegible
+  const storageLleno = crearStorageMemoria();
+  storageLleno.setItem(alm.claveStorage, basura);
+  const storageFallaEscritura = {
+    getItem: (k) => storageLleno.getItem(k),
+    setItem: () => { throw new Error('QuotaExceededError'); },
+    removeItem: (k) => storageLleno.removeItem(k),
+  };
+  const almLleno = crearAlmacen('nelson-mandela', storageFallaEscritura);
+  assert.throws(() => almLleno.guardar(ejemplo), /lleno o bloqueado/);
+  assert.equal(storageLleno.getItem(alm.claveStorage), basura);
+});
+
+test('dos pestañas abiertas guardando a la vez no pierden datos ni sobrescriben en silencio', () => {
+  const storage = crearStorageMemoria();
+  const pestanaA = crearAlmacen('nelson-mandela', storage);
+  const pestanaB = crearAlmacen('nelson-mandela', storage);
+
+  // Caso 1: guardan propuestas distintas sobre el mismo almacenamiento
+  const pA = pestanaA.guardar({ ...ejemplo, id: 'p-a', nombre: 'Desde pestaña A' });
+  const pB = pestanaB.guardar({ ...ejemplo, id: 'p-b', nombre: 'Desde pestaña B' });
+  assert.equal(pestanaA.lista().length, 2);
+  assert.equal(pestanaB.leer(pA.id).nombre, 'Desde pestaña A');
+  assert.equal(pestanaA.leer(pB.id).nombre, 'Desde pestaña B');
+
+  // Caso 2: ambas pestañas leen la misma propuesta y guardan cambios concurrentes
+  const copiaA = pestanaA.leer('p-a');
+  const copiaB = pestanaB.leer('p-a');
+  const guardadaA = pestanaA.guardar({ ...copiaA, nombre: 'Editada en A', notas: 'Nota A' });
+  assert.equal(guardadaA.id, 'p-a');
+
+  // Pestaña B intenta guardar usando su copia antigua (cambiada anterior a la de A)
+  const guardadaB = pestanaB.guardar({ ...copiaB, nombre: 'Editada en B', notas: 'Nota B' });
+  assert.notEqual(guardadaB.id, 'p-a', 'debe guardar una copia aparte para no pisar la edición de pestaña A');
+  assert.equal(pestanaA.leer('p-a').notas, 'Nota A');
+  assert.equal(pestanaA.leer(guardadaB.id).notas, 'Nota B');
+  assert.equal(pestanaA.lista().length, 3);
 });

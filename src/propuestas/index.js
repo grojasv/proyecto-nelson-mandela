@@ -53,12 +53,19 @@ export function montarPanelPropuestas(contenedor, {
   asegurarEstilo('pr-estilos', CSS_PROPUESTAS);
 
   let activaId = null;
+  let activaCambiada = null;
   let vistasBorrador = [];
   let ultimaBorrada = null;
   let renombrandoId = null;
 
   const panel = document.createElement('div');
   panel.className = 'pr-panel';
+
+  // Aviso persistente si hay propuestas que esta versión no puede abrir o datos ilegibles
+  const avisoCompat = document.createElement('div');
+  avisoCompat.className = 'pr-aviso pr-aviso--alerta';
+  avisoCompat.setAttribute('role', 'status');
+  avisoCompat.hidden = true;
 
   // Zona de avisos y deshacer
   const aviso = document.createElement('div');
@@ -212,6 +219,7 @@ export function montarPanelPropuestas(contenedor, {
       const aGuardar = existente ? { ...imp, id: generarId('p') } : imp;
       const guardada = almacen.guardar(aGuardar);
       activaId = guardada.id;
+      activaCambiada = guardada.cambiada;
       inpNombre.value = guardada.nombre;
       txtNotas.value = guardada.notas || '';
       vistasBorrador = Array.isArray(guardada.vistas) ? [...guardada.vistas] : [];
@@ -237,7 +245,7 @@ export function montarPanelPropuestas(contenedor, {
   const listaUl = document.createElement('ul');
   listaUl.className = 'pr-lista';
 
-  panel.append(aviso, form, listaUl);
+  panel.append(avisoCompat, aviso, form, listaUl);
   contenedor.append(panel);
 
   function guardarPropuesta(comoNueva) {
@@ -247,6 +255,7 @@ export function montarPanelPropuestas(contenedor, {
     const base = existente
       ? {
           ...existente,
+          cambiada: activaCambiada ?? existente.cambiada,
           nombre: inpNombre.value.trim() || existente.nombre,
           notas: txtNotas.value,
           medidas: estado.medidas ?? [],
@@ -264,12 +273,14 @@ export function montarPanelPropuestas(contenedor, {
         };
     try {
       const guardada = almacen.guardar(base);
+      const huboConflicto = Boolean(existente && guardada.id !== existente.id);
       activaId = guardada.id;
+      activaCambiada = guardada.cambiada;
       inpNombre.value = guardada.nombre;
       txtNotas.value = guardada.notas || '';
       vistasBorrador = [...guardada.vistas];
       pintarVistasBorrador();
-      mostrarAviso(t('aviso.guardada'));
+      mostrarAviso(huboConflicto ? t('aviso.conflicto') : t('aviso.guardada'));
       refrescar();
     } catch (err) {
       mostrarAviso(err.message || t('error.almacenamiento'), { error: true });
@@ -308,7 +319,28 @@ export function montarPanelPropuestas(contenedor, {
     mostrarAviso(t('aviso.enlaceListo'), { enlaceTexto: url });
   }
 
+  function actualizarAvisoCompat() {
+    const est = almacen.estado?.();
+    if (!est || est.error) {
+      avisoCompat.hidden = true;
+      return;
+    }
+    if (est.ilegible) {
+      avisoCompat.textContent = t('aviso.datosIlegibles');
+      avisoCompat.hidden = false;
+    } else if (est.noCompatibles === 1) {
+      avisoCompat.textContent = t('aviso.noCompatibleUna');
+      avisoCompat.hidden = false;
+    } else if (est.noCompatibles > 1) {
+      avisoCompat.textContent = t('aviso.noCompatibles', { n: est.noCompatibles });
+      avisoCompat.hidden = false;
+    } else {
+      avisoCompat.hidden = true;
+    }
+  }
+
   function refrescar() {
+    actualizarAvisoCompat();
     const items = almacen.lista();
     btnGuardar.textContent = activaId && items.some((x) => x.id === activaId)
       ? t('nueva.actualizar')
@@ -353,8 +385,13 @@ export function montarPanelPropuestas(contenedor, {
 
         ok.addEventListener('click', () => {
           try {
-            almacen.guardar({ ...p, nombre: inp.value.trim() || p.nombre });
-            if (activaId === p.id) inpNombre.value = inp.value.trim() || p.nombre;
+            const actual = almacen.leer(p.id) ?? p;
+            const nuevoNombre = inp.value.trim() || actual.nombre;
+            const guardada = almacen.guardar({ ...actual, nombre: nuevoNombre });
+            if (activaId === guardada.id) {
+              activaCambiada = guardada.cambiada;
+              inpNombre.value = guardada.nombre;
+            }
             renombrandoId = null;
             mostrarAviso(t('aviso.renombrada'));
             refrescar();
@@ -414,6 +451,7 @@ export function montarPanelPropuestas(contenedor, {
       acciones.append(
         crearAcc(t('accion.abrir'), 'pr-btn--acento', () => {
           activaId = p.id;
+          activaCambiada = p.cambiada;
           inpNombre.value = p.nombre;
           txtNotas.value = p.notas || '';
           vistasBorrador = [...p.vistas];
@@ -454,7 +492,10 @@ export function montarPanelPropuestas(contenedor, {
           try {
             ultimaBorrada = p;
             almacen.borrar(p.id);
-            if (activaId === p.id) activaId = null;
+            if (activaId === p.id) {
+              activaId = null;
+              activaCambiada = null;
+            }
             mostrarAviso(t('aviso.borrada', { nombre: p.nombre }), { deshacer: true });
             refrescar();
           } catch (err) {
@@ -468,11 +509,23 @@ export function montarPanelPropuestas(contenedor, {
     }
   }
 
+  const alCambiarStorage = (ev) => {
+    if (!ev.key || !almacen.claveStorage || ev.key === almacen.claveStorage) {
+      refrescar();
+    }
+  };
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('storage', alCambiarStorage);
+  }
+
   refrescar();
 
   return {
     refrescar,
     destruir() {
+      if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('storage', alCambiarStorage);
+      }
       panel.remove();
     },
   };

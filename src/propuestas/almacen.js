@@ -20,7 +20,7 @@ const esNumFinito = (v, lim = 1000) => typeof v === 'number' && Number.isFinite(
 
 /** Clona de forma segura valores JSON descartando claves peligrosas y funciones/símbolos. */
 function clonarSeguro(val, profundidad = 0) {
-  if (profundidad > 12) return null;
+  if (profundidad > 32) return null;
   if (val === null || typeof val === 'boolean' || typeof val === 'string') return val;
   if (typeof val === 'number') return Number.isFinite(val) ? val : null;
   if (Array.isArray(val)) return val.map((x) => clonarSeguro(x, profundidad + 1));
@@ -221,37 +221,103 @@ function expandirDesdeEnlace(obj) {
  */
 export function crearAlmacen(idProyecto, storage = globalThis.localStorage) {
   const claveStorage = `arq:propuestas:v1:${idProyecto}`;
+  const prefijoRespaldo = `arq:propuestas:respaldo:${idProyecto}`;
+  let ultimoRespaldo = null;
 
   function leerMapaSeguro() {
-    if (!storage) return { mapa: {}, error: t('error.almacenamiento') };
-    try {
-      const texto = storage.getItem(claveStorage);
-      if (!texto) return { mapa: {}, error: null };
-      const crudo = JSON.parse(texto);
-      if (!esObjetoPlano(crudo)) return { mapa: {}, error: null };
-      const mapa = {};
-      for (const [id, item] of Object.entries(crudo)) {
-        if (CLAVES_PROHIBIDAS.has(id)) continue;
-        try {
-          const validada = validarPropuesta(item, idProyecto);
-          mapa[validada.id] = validada;
-        } catch {
-          // Ignorar entradas dañadas individuales sin romper las demás
-        }
-      }
-      return { mapa, error: null };
-    } catch {
-      return { mapa: {}, error: t('error.almacenamiento') };
+    if (!storage) {
+      return { mapa: {}, preservadas: {}, noCompatibles: 0, ilegible: false, textoCrudo: null, error: t('error.almacenamiento') };
     }
+    let texto;
+    try {
+      texto = storage.getItem(claveStorage);
+    } catch {
+      return { mapa: {}, preservadas: {}, noCompatibles: 0, ilegible: false, textoCrudo: null, error: t('error.almacenamiento') };
+    }
+    if (!texto) {
+      return { mapa: {}, preservadas: {}, noCompatibles: 0, ilegible: false, textoCrudo: null, error: null };
+    }
+    let crudo;
+    try {
+      crudo = JSON.parse(texto);
+    } catch {
+      return { mapa: {}, preservadas: {}, noCompatibles: 0, ilegible: true, textoCrudo: texto, error: null };
+    }
+    if (!esObjetoPlano(crudo)) {
+      return { mapa: {}, preservadas: {}, noCompatibles: 0, ilegible: true, textoCrudo: texto, error: null };
+    }
+    const mapa = {};
+    const preservadas = {};
+    for (const [clave, item] of Object.entries(crudo)) {
+      if (CLAVES_PROHIBIDAS.has(clave)) continue;
+      try {
+        const validada = validarPropuesta(item, idProyecto);
+        mapa[validada.id] = validada;
+      } catch {
+        // Conservar intacta toda entrada que esta versión no entienda (p. ej. propuesta/2)
+        preservadas[clave] = clonarSeguro(item);
+      }
+    }
+    return {
+      mapa,
+      preservadas,
+      noCompatibles: Object.keys(preservadas).length,
+      ilegible: false,
+      textoCrudo: texto,
+      error: null,
+    };
   }
 
-  function escribirMapa(mapa) {
+  function apartarRespaldo(textoCrudo) {
     if (!storage) throw new Error(t('error.almacenamiento'));
     try {
-      storage.setItem(claveStorage, JSON.stringify(mapa));
+      let clave = prefijoRespaldo;
+      const previo = storage.getItem(clave);
+      if (previo !== null && previo !== textoCrudo) {
+        let seq = 0;
+        const marca = Date.now();
+        do {
+          clave = seq === 0 ? `${prefijoRespaldo}:${marca}` : `${prefijoRespaldo}:${marca}-${seq}`;
+          seq += 1;
+        } while (storage.getItem(clave) !== null && storage.getItem(clave) !== textoCrudo);
+      }
+      storage.setItem(clave, textoCrudo);
+      ultimoRespaldo = clave;
+      return clave;
     } catch {
       throw new Error(t('error.almacenamiento'));
     }
+  }
+
+  function escribirMapa(mapa, preservadas = {}) {
+    if (!storage) throw new Error(t('error.almacenamiento'));
+    const combinado = { ...preservadas, ...mapa };
+    try {
+      storage.setItem(claveStorage, JSON.stringify(combinado));
+    } catch {
+      throw new Error(t('error.almacenamiento'));
+    }
+  }
+
+  function idLibre(mapa, preservadas) {
+    let cand;
+    do {
+      cand = generarId('p');
+    } while (
+      Object.prototype.hasOwnProperty.call(mapa, cand)
+      || Object.prototype.hasOwnProperty.call(preservadas, cand)
+    );
+    return cand;
+  }
+
+  function estado() {
+    const res = leerMapaSeguro();
+    return {
+      noCompatibles: res.noCompatibles,
+      ilegible: res.ilegible,
+      respaldo: ultimoRespaldo,
+      error: res.error,
+    };
   }
 
   function lista() {
@@ -266,31 +332,70 @@ export function crearAlmacen(idProyecto, storage = globalThis.localStorage) {
   }
 
   function guardar(propuesta) {
-    const ahora = new Date().toISOString();
+    const { mapa, preservadas, ilegible, textoCrudo, error } = leerMapaSeguro();
+    if (error) throw new Error(error);
+
+    const idSolicitado = esObjetoPlano(propuesta) && typeof propuesta.id === 'string' && propuesta.id.trim()
+      ? propuesta.id.slice(0, 64)
+      : null;
+    const existente = idSolicitado && Object.prototype.hasOwnProperty.call(mapa, idSolicitado)
+      ? mapa[idSolicitado]
+      : null;
+
+    // Detectar conflicto si otra pestaña modificó la misma propuesta después de leerla
+    let esConflicto = false;
+    if (existente && esObjetoPlano(propuesta) && typeof propuesta.cambiada === 'string') {
+      const baseMs = Date.parse(propuesta.cambiada);
+      const extMs = Date.parse(existente.cambiada);
+      if (!Number.isNaN(baseMs) && !Number.isNaN(extMs) && extMs > baseMs) {
+        esConflicto = true;
+      }
+    }
+
+    let ahoraMs = Date.now();
+    if (existente?.cambiada) {
+      const extMs = Date.parse(existente.cambiada);
+      if (!Number.isNaN(extMs) && ahoraMs <= extMs) ahoraMs = extMs + 1;
+    }
+    const ahora = new Date(ahoraMs).toISOString();
+
+    let idFinal = idSolicitado || idLibre(mapa, preservadas);
+    if (esConflicto || Object.prototype.hasOwnProperty.call(preservadas, idFinal)) {
+      idFinal = idLibre(mapa, preservadas);
+    }
+
     const base = esObjetoPlano(propuesta)
       ? {
           formato: FORMATO_ACTUAL,
           proyecto: idProyecto,
-          id: propuesta.id || generarId('p'),
-          creada: propuesta.creada || ahora,
+          creada: esConflicto ? ahora : (propuesta.creada || ahora),
           ...propuesta,
+          id: idFinal,
+          nombre: esConflicto && typeof propuesta.nombre === 'string' && propuesta.nombre.trim()
+            ? t('conflicto.sufijo', { nombre: propuesta.nombre.trim() }).slice(0, MAX_TEXTO_CORTO)
+            : propuesta.nombre,
           cambiada: ahora,
         }
       : propuesta;
     const validada = validarPropuesta(base, idProyecto);
-    const { mapa, error } = leerMapaSeguro();
-    if (error && !storage) throw new Error(error);
+
+    // Si el almacenamiento estaba ilegible, apartar copia antes de sobrescribir
+    if (ilegible && textoCrudo !== null) {
+      apartarRespaldo(textoCrudo);
+    }
+
     mapa[validada.id] = validada;
-    escribirMapa(mapa);
+    escribirMapa(mapa, preservadas);
     return clonarSeguro(validada);
   }
 
   function borrar(id) {
     if (typeof id !== 'string') return false;
-    const { mapa } = leerMapaSeguro();
+    const { mapa, preservadas, error } = leerMapaSeguro();
+    if (error) return false;
     if (!Object.prototype.hasOwnProperty.call(mapa, id)) return false;
     delete mapa[id];
-    escribirMapa(mapa);
+    escribirMapa(mapa, preservadas);
     return true;
   }
 
@@ -342,6 +447,8 @@ export function crearAlmacen(idProyecto, storage = globalThis.localStorage) {
 
   return {
     idProyecto,
+    claveStorage,
+    estado,
     lista,
     leer,
     guardar,

@@ -11,7 +11,9 @@ import {
   puntoEntradaEspacio,
   puntosIman2D,
   resumenAlturas,
+  disponerAnotaciones,
 } from '../src/plano/geometria.js';
+import { ordenarEquipamiento, trazosMueble } from '../src/plano/simbolos.js';
 
 const datos = JSON.parse(fs.readFileSync(new URL('../proyectos/nelson-mandela/piso.json', import.meta.url), 'utf8'));
 const piso = crearPiso(datos);
@@ -100,4 +102,37 @@ test('cajaPiso, cotasExteriores, puntosIman2D y resumenAlturas son coherentes', 
   assert.ok(alturas.some((a) => Math.abs(a.z - 2.6) < 1e-3));
   assert.ok(alturas.some((a) => Math.abs(a.z - 2.3) < 1e-3));
   assert.ok(alturas.some((a) => Math.abs(a.z - 2.16) < 1e-3));
+});
+
+test('disponerAnotaciones coloca rótulos y cotas evitando sanitarios, muebles y arcos de puerta', () => {
+  const anot = disponerAnotaciones(piso, { incluirMuebles: true });
+  const solapa = (a, b) => Math.min(a[2], b[2]) > Math.max(a[0], b[0]) && Math.min(a[3], b[3]) > Math.max(a[1], b[1]);
+  const sanitarios = datos.equipamiento.filter((q) => ['inodoro', 'lavabo', 'fregadero', 'placa'].includes(q.tipo));
+  const sillas = datos.muebles.filter((m) => m.tipo === 'silla' || m.tipo === 'sillaTerraza');
+
+  for (const e of datos.espacios) {
+    if (e.parteDe) continue;
+    const info = anot.get(e.id);
+    assert.ok(info, `falta anotación de ${e.id}`);
+    assert.ok(dentroPoligono(e.poligono, info.etiqueta.x, info.etiqueta.y), `${e.id}: rótulo fuera`);
+    assert.equal(info.etiqueta.sobreMueble, false, `${e.id}: rótulo sobre mueble`);
+
+    for (const q of sanitarios) {
+      assert.equal(solapa(info.etiqueta.caja, q.caja), false, `${e.id}: rótulo pisa ${q.id}`);
+      for (const c of [info.cotas.horizontal, info.cotas.vertical]) {
+        assert.equal(solapa(c.cajaTexto, q.caja), false, `${e.id}: texto cota pisa ${q.id}`);
+      }
+    }
+    for (const s of sillas) {
+      assert.equal(solapa(info.etiqueta.caja, s.caja), false, `${e.id}: rótulo pisa ${s.id}`);
+    }
+  }
+
+  // Verificar que los símbolos compartidos ordenan losa antes que murete y detallan camas y sofás
+  const eqOrd = ordenarEquipamiento(datos.equipamiento);
+  assert.ok(eqOrd.findIndex((q) => q.tipo === 'losa') < eqOrd.findIndex((q) => q.tipo === 'murete'));
+  const cama = datos.muebles.find((m) => m.tipo === 'cama');
+  const sofa = datos.muebles.find((m) => m.tipo === 'sofa');
+  assert.ok(trazosMueble(cama).filter((p) => p.estilo === 'muebleDetalle').length >= 1, 'cama debe llevar almohadas');
+  assert.ok(trazosMueble(sofa).filter((p) => p.estilo === 'muebleTrazo').length >= 1, 'sofá debe llevar división de cojines');
 });

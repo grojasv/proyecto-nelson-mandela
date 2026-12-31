@@ -43,6 +43,9 @@ test('exportarPDF genera PDF vectorial A3 apaisado a escala exacta 1:50 con fuen
   assert.ok(texto1.includes('/FontFile2'));
   assert.ok(texto1.includes('/HankenGrotesk-Regular'));
   assert.ok(texto1.includes('/IBMPlexMono-Regular'));
+  assert.ok(texto1.includes('/ToUnicode'), 'debe incluir CMap ToUnicode para el signo menos «−»');
+  assert.ok(texto1.includes('\\201'), 'debe usar el signo menos tipográfico en las diferencias negativas');
+  assert.ok(texto1.includes('intercambiadas'), 'debe incluir las notas de piso.superficies() bajo el cuadro');
   assert.ok(texto1.includes('/Count 1'));
   assert.equal(texto1.includes('/Author'), false);
   assert.equal(texto1.includes('/Creator'), false);

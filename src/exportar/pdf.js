@@ -1,5 +1,5 @@
 // Exportador PDF 1.4 vectorial A3 apaisado (420 × 297 mm) a escala exacta 1:50 (1 m = 20 mm).
-// Tipografía TrueType incrustada (Hanken Grotesk + IBM Plex Mono) con tildes y m².
+// Tipografía TrueType incrustada (Hanken Grotesk + IBM Plex Mono) con tildes, m² y signo menos «−».
 // Síncrono, sin DOM, sin peticiones externas, sin autor ni datos personales.
 import { num } from '../nucleo/piso.js';
 import textosExp from '../i18n/es/exportar.js';
@@ -7,11 +7,17 @@ import {
   cajaPiso,
   solidosEnCorte,
   geometriaHueco,
-  cotasInterioresEspacio,
+  disponerAnotaciones,
+  lineasNombreEspacio,
   cotasExteriores,
   resumenAlturas,
 } from '../plano/geometria.js';
-import { puntoEtiquetaEspacio } from '../plano/dibujo.js';
+import {
+  ordenarEquipamiento,
+  ordenarMuebles,
+  trazosEquipamiento,
+  trazosMueble,
+} from '../plano/simbolos.js';
 import { FUENTES_PDF } from './fuentes-pdf.js';
 
 export const PT_POR_MM = 72 / 25.4;
@@ -24,16 +30,14 @@ export const PT_POR_METRO = MM_POR_METRO * PT_POR_MM; // 56.69291338582677 pt
 const t = (clave, datos = {}) =>
   (textosExp[clave] ?? clave).replace(/\{(\w+)\}/g, (_, k) => datos[k] ?? `{${k}}`);
 
-// Tabla inversa Unicode → byte WinAnsi (CP1252)
+// Tabla inversa Unicode → byte WinAnsi (CP1252) + hueco 0x81 reservado para signo menos «−» (U+2212)
 const UNI_A_WINANSI = new Map([
-  [0x20AC, 0x80], [0x201A, 0x82], [0x0192, 0x83], [0x201E, 0x84], [0x2026, 0x85],
+  [0x20AC, 0x80], [0x2212, 0x81], [0x201A, 0x82], [0x0192, 0x83], [0x201E, 0x84], [0x2026, 0x85],
   [0x2020, 0x86], [0x2021, 0x87], [0x02C6, 0x88], [0x2030, 0x89], [0x0160, 0x8A],
   [0x2039, 0x8B], [0x0152, 0x8C], [0x017D, 0x8E], [0x2018, 0x91], [0x2019, 0x92],
   [0x201C, 0x93], [0x201D, 0x94], [0x2022, 0x95], [0x2013, 0x96], [0x2014, 0x97],
   [0x02DC, 0x98], [0x2122, 0x99], [0x0161, 0x9A], [0x203A, 0x9B], [0x0153, 0x9C],
   [0x017E, 0x9E], [0x0178, 0x9F],
-  // Símbolos comunes mapeados a equivalentes WinAnsi limpios
-  [0x2212, 0x2D], // signo menos → '-'
   [0x2248, 0x7E], // ≈ → '~'
 ]);
 
@@ -41,6 +45,38 @@ function codigoWinAnsi(cp) {
   if (cp >= 0x20 && cp <= 0x7E) return cp;
   if (cp >= 0xA0 && cp <= 0xFF) return cp;
   return UNI_A_WINANSI.get(cp) ?? 0x3F; // '?'
+}
+
+/** CMap ToUnicode para que lectores y extractores recuperen «−» (U+2212) y todo WinAnsi. */
+function generarToUnicodeCmap() {
+  const pares = [];
+  for (const [uni, byte] of UNI_A_WINANSI.entries()) {
+    if (byte >= 0x80 && byte <= 0x9F) {
+      pares.push(`<${byte.toString(16).toUpperCase().padStart(2, '0')}> <${uni.toString(16).toUpperCase().padStart(4, '0')}>`);
+    }
+  }
+  return [
+    '/CIDInit /ProcSet findresource begin',
+    '12 dict begin',
+    'begincmap',
+    '/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def',
+    '/CMapName /WinAnsiMinus def',
+    '/CMapType 2 def',
+    '1 begincodespacerange',
+    '<20> <FF>',
+    'endcodespacerange',
+    '2 beginbfrange',
+    '<20> <7E> <0020>',
+    '<A0> <FF> <00A0>',
+    'endbfrange',
+    `${pares.length} beginbfchar`,
+    ...pares,
+    'endbfchar',
+    'endcmap',
+    'CMapName currentdict /CMap defineresource pop',
+    'end',
+    'end',
+  ].join('\n');
 }
 
 /** Codifica texto Unicode en cadena hexadecimal UTF-16BE con BOM para metadatos /Info. */
@@ -72,16 +108,30 @@ function pdfTexto(str) {
   return out + ')';
 }
 
+function anchosFuente(claveFuente) {
+  const f = FUENTES_PDF[claveFuente];
+  const arr = [...f.anchos];
+  // 0x81 usa el glifo endash (0x96) para el signo menos «−»
+  arr[0x81 - 32] = f.anchos[0x96 - 32];
+  return arr;
+}
+
 /** Ancho exacto de una cadena en mm usando la tabla de métricas de la fuente incrustada. */
 function anchoTextoMm(str, claveFuente, tamPt) {
-  const f = FUENTES_PDF[claveFuente];
+  const anchos = anchosFuente(claveFuente);
   let suma = 0;
   for (const ch of String(str ?? '')) {
     const b = codigoWinAnsi(ch.codePointAt(0));
     const idx = b - 32;
-    suma += idx >= 0 && idx < f.anchos.length ? f.anchos[idx] : 500;
+    suma += idx >= 0 && idx < anchos.length ? anchos[idx] : 500;
   }
   return ((suma / 1000) * tamPt) / PT_POR_MM;
+}
+
+/** Formatea una diferencia numérica usando «+» y el signo menos tipográfico «−». */
+function formatearDiferencia(v) {
+  if (Math.abs(v) < 0.005) return '0,00';
+  return (v > 0 ? '+' : '−') + num(Math.abs(v), 2);
 }
 
 /** Parte texto en líneas que caben en `maxAnchoMm`. */
@@ -143,9 +193,25 @@ class HojaPdf {
     this.ops.push(`${this.px(x0)} ${this.py(y0)} m ${this.px(x1)} ${this.py(y1)} l S`);
   }
 
-  rect(x, y, w, h, modo = 'S') {
-    // En PDF el rectángulo parte de la esquina inferior izquierda (x, y + h en coords top-down)
-    this.ops.push(`${this.px(x)} ${this.py(y + h)} ${r(w * PT_POR_MM)} ${r(h * PT_POR_MM)} re ${modo}`);
+  rect(x, y, w, h, modo = 'S', rx = 0) {
+    const rad = Math.min(rx, w / 2, h / 2);
+    if (rad <= 0.05) {
+      this.ops.push(`${this.px(x)} ${this.py(y + h)} ${r(w * PT_POR_MM)} ${r(h * PT_POR_MM)} re ${modo}`);
+      return;
+    }
+    const k = 0.5522847498 * rad;
+    const p = (mx, my) => `${this.px(mx)} ${this.py(my)}`;
+    this.ops.push(
+      `${p(x + rad, y)} m `
+      + `${p(x + w - rad, y)} l `
+      + `${p(x + w - rad + k, y)} ${p(x + w, y + rad - k)} ${p(x + w, y + rad)} c `
+      + `${p(x + w, y + h - rad)} l `
+      + `${p(x + w, y + h - rad + k)} ${p(x + w - rad + k, y + h)} ${p(x + w - rad, y + h)} c `
+      + `${p(x + rad, y + h)} l `
+      + `${p(x + rad - k, y + h)} ${p(x, y + h - rad + k)} ${p(x, y + h - rad)} c `
+      + `${p(x, y + rad)} l `
+      + `${p(x, y + rad - k)} ${p(x + rad - k, y)} ${p(x + rad, y)} c h ${modo}`
+    );
   }
 
   poligono(ptsMm, modo = 'S') {
@@ -157,16 +223,7 @@ class HojaPdf {
   }
 
   circulo(cx, cy, radMm, modo = 'S') {
-    const k = 0.5522847498 * radMm;
-    const x = cx, y = cy, a = radMm;
-    const p = (mx, my) => `${this.px(mx)} ${this.py(my)}`;
-    this.ops.push(
-      `${p(x + a, y)} m `
-      + `${p(x + a, y + k)} ${p(x + k, y + a)} ${p(x, y + a)} c `
-      + `${p(x - k, y + a)} ${p(x - a, y + k)} ${p(x - a, y)} c `
-      + `${p(x - a, y - k)} ${p(x - k, y - a)} ${p(x, y - a)} c `
-      + `${p(x + k, y - a)} ${p(x + a, y - k)} ${p(x + a, y)} c ${modo}`
-    );
+    this.elipse(cx, cy, radMm, radMm, modo);
   }
 
   elipse(cx, cy, rx, ry, modo = 'S') {
@@ -215,7 +272,6 @@ class HojaPdf {
     if (!rot90) {
       this.ops.push(`BT ${ref} ${r(tam)} Tf 1 0 0 1 ${this.px(xMm + dx)} ${this.py(yMm)} Tm ${pdfTexto(str)} Tj ET`);
     } else {
-      // Rotado +90° (leído de abajo hacia arriba)
       const px = this.px(xMm);
       const py = this.py(yMm - dx);
       this.ops.push(`BT ${ref} ${r(tam)} Tf 0 1 -1 0 ${px} ${py} Tm ${pdfTexto(str)} Tj ET`);
@@ -227,11 +283,65 @@ class HojaPdf {
   }
 }
 
+// Estilos gráficos PDF para las primitivas compartidas de src/plano/simbolos.js
+const ESTILO_PDF = {
+  lineaFina:        { relleno: '#d9d5cd', trazo: null },
+  losa:             { relleno: '#efede7', trazo: '#b8b2a8', grosor: 0.16 },
+  murete:           { relleno: '#9e9890', trazo: '#3a3632', grosor: 0.18 },
+  barandilla:       { relleno: '#e8e5de', trazo: '#524d47', grosor: 0.16 },
+  barandillaVidrio: { trazo: '#6e838f', grosor: 0.18 },
+  encimera:         { relleno: '#faf9f6', trazo: '#524d47', grosor: 0.24 },
+  moduloBajo:       { trazo: '#c5bfb6', grosor: 0.12 },
+  muebleAlto:       { trazo: '#9a948b', grosor: 0.14, discontinua: [1.2, 0.9] },
+  equipoLleno:      { relleno: '#ebe8e1', trazo: '#524d47', grosor: 0.18 },
+  equipoContorno:   { relleno: '#ffffff', trazo: '#3a3632', grosor: 0.18 },
+  equipoTrazo:      { trazo: '#66615b', grosor: 0.15 },
+  equipoPunto:      { relleno: '#524d47', trazo: null },
+  huecoAparato:     { trazo: '#8c867e', grosor: 0.14, discontinua: [1.0, 0.8] },
+  sanitario:        { relleno: '#ffffff', trazo: '#47433e', grosor: 0.18 },
+  duchaPendiente:   { trazo: '#b8b2a8', grosor: 0.12 },
+  armario:          { relleno: '#f4f2ec', trazo: '#66615b', grosor: 0.18 },
+  armarioBarra:     { trazo: '#7a746c', grosor: 0.15, discontinua: [1.2, 0.8] },
+  alfombra:         { relleno: '#f3f0e8', trazo: '#c5bfb6', grosor: 0.14 },
+  alfombraBorde:    { trazo: '#d8d3c9', grosor: 0.12, discontinua: [0.9, 0.7] },
+  muebleRelleno:    { relleno: '#f7f5f0', trazo: '#827c74', grosor: 0.16 },
+  muebleDetalle:    { relleno: '#edeae3', trazo: '#827c74', grosor: 0.14 },
+  muebleCabecero:   { relleno: '#827c74', trazo: '#66615b', grosor: 0.12 },
+  muebleTrazo:      { trazo: '#827c74', grosor: 0.14 },
+  muebleTrazoSuave: { trazo: '#aba59c', grosor: 0.12 },
+  planta:           { relleno: '#edf2eb', trazo: '#6b7d67', grosor: 0.16 },
+  plantaHoja:       { trazo: '#6b7d67', grosor: 0.14 },
+};
+
+function dibujarTrazosPdf(hoja, trazos, mx, my, mm) {
+  for (const p of trazos) {
+    const st = ESTILO_PDF[p.estilo] ?? ESTILO_PDF.equipoTrazo;
+    hoja.discontinua(st.discontinua ?? []);
+    if (st.trazo) {
+      hoja.colorTrazo(st.trazo);
+      hoja.grosor(st.grosor ?? 0.16);
+    }
+    if (st.relleno) hoja.colorRelleno(st.relleno);
+    const modo = st.relleno && st.trazo ? 'B' : st.relleno ? 'f' : 'S';
+
+    if (p.tipo === 'rect') {
+      hoja.rect(mx(p.x), my(p.y), mm(p.w), mm(p.h), modo, p.rx ? mm(p.rx) : 0);
+    } else if (p.tipo === 'linea') {
+      hoja.linea(mx(p.x1), my(p.y1), mx(p.x2), my(p.y2));
+    } else if (p.tipo === 'circulo') {
+      hoja.circulo(mx(p.cx), my(p.cy), mm(p.r), modo);
+    } else if (p.tipo === 'elipse') {
+      hoja.elipse(mx(p.cx), my(p.cy), mm(p.rx), mm(p.ry), modo);
+    }
+  }
+}
+
 /** Dibuja el plano arquitectónico en `hoja` a escala EXACTA 1:50 (1 m = 20 mm). */
 function dibujarPlantaEnPdf(hoja, piso, { origX, origY, muebles, medidas }) {
   const mx = (x) => origX + x * MM_POR_METRO;
   const my = (y) => origY + y * MM_POR_METRO;
   const mm = (v) => v * MM_POR_METRO;
+  const anotaciones = disponerAnotaciones(piso, { incluirMuebles: muebles });
 
   // 1. Suelos de estancias
   for (const e of piso.datos.espacios) {
@@ -239,169 +349,18 @@ function dibujarPlantaEnPdf(hoja, piso, { origX, origY, muebles, medidas }) {
     hoja.poligono(e.poligono.map(([x, y]) => [mx(x), my(y)]), 'f');
   }
 
-  // 2. Equipamiento fijo con símbolos reconocibles
+  // 2. Equipamiento fijo (símbolos compartidos; losa antes que murete y barandilla)
   hoja.guardar();
-  for (const q of [...piso.datos.equipamiento].sort((a, b) => (b.tipo === 'losa') - (a.tipo === 'losa'))) {
-    const [x0, y0, x1, y1] = q.caja;
-    const x = mx(x0), y = my(y0), w = mm(x1 - x0), h = mm(y1 - y0);
-    const cx = x + w / 2, cy = y + h / 2;
-    if (q.tipo === 'frente' || q.tipo === 'espejo' || q.tipo === 'muebleBajo') continue;
-
-    hoja.discontinua([]);
-    hoja.grosor(0.18);
-    hoja.colorTrazo('#66615b');
-    hoja.colorRelleno('#ffffff');
-
-    if (q.tipo === 'losa') {
-      hoja.colorRelleno('#efede7');
-      hoja.colorTrazo('#b8b2a8');
-      hoja.rect(x, y, w, h, 'B');
-    } else if (q.tipo === 'murete') {
-      hoja.colorRelleno('#9e9890');
-      hoja.colorTrazo('#3a3632');
-      hoja.rect(x, y, w, h, 'B');
-    } else if (q.tipo === 'barandilla') {
-      hoja.colorRelleno('#e8e5de');
-      hoja.colorTrazo('#524d47');
-      hoja.rect(x, y, w, h, 'B');
-    } else if (q.tipo === 'encimera') {
-      hoja.colorRelleno('#faf9f6');
-      hoja.colorTrazo('#524d47');
-      hoja.grosor(0.24);
-      hoja.rect(x, y, w, h, 'B');
-    } else if (q.tipo === 'muebleAlto') {
-      hoja.colorTrazo('#9a948b');
-      hoja.grosor(0.14);
-      hoja.discontinua([1.2, 0.9]);
-      hoja.rect(x, y, w, h, 'S');
-    } else if (q.tipo === 'columna') {
-      hoja.colorRelleno('#ebe8e1');
-      hoja.colorTrazo('#524d47');
-      hoja.rect(x, y, w, h, 'B');
-      hoja.grosor(0.14);
-      hoja.linea(x, y, x + w, y + h);
-      hoja.linea(x + w, y, x, y + h);
-    } else if (q.tipo === 'huecoAparato') {
-      hoja.discontinua([1.0, 0.8]);
-      hoja.rect(x + 0.4, y + 0.4, w - 0.8, h - 0.8, 'S');
-    } else if (q.tipo === 'placa') {
-      hoja.rect(x, y, w, h, 'B');
-      const rG = Math.min(w, h) * 0.17, rP = Math.min(w, h) * 0.13;
-      hoja.circulo(x + w * 0.28, y + h * 0.30, rG, 'S');
-      hoja.circulo(x + w * 0.72, y + h * 0.30, rP, 'S');
-      hoja.circulo(x + w * 0.28, y + h * 0.70, rP, 'S');
-      hoja.circulo(x + w * 0.72, y + h * 0.70, rG, 'S');
-    } else if (q.tipo === 'fregadero') {
-      hoja.rect(x, y, w, h, 'B');
-      hoja.rect(x + 0.8, y + 0.8, Math.max(1, w - 1.6), Math.max(1, h - 1.6), 'S');
-      hoja.circulo(cx, cy, 0.55, 'S');
-    } else if (q.tipo === 'grifo') {
-      hoja.colorRelleno('#524d47');
-      hoja.circulo(cx, y + h - 0.4, 0.4, 'f');
-      hoja.linea(cx, y + h - 0.4, cx, y - 0.8);
-    } else if (q.tipo === 'lavabo') {
-      hoja.rect(x, y, w, h, 'B');
-      hoja.elipse(cx, cy, w * 0.32, h * 0.32, 'S');
-      hoja.circulo(cx, cy, 0.45, 'S');
-    } else if (q.tipo === 'inodoro') {
-      const fDir = q.frente ?? 'norte';
-      if (fDir === 'oeste' || fDir === 'este') {
-        const cisW = Math.min(3.6, w * 0.28);
-        const cisX = fDir === 'oeste' ? x + w - cisW : x;
-        const tX = fDir === 'oeste' ? x + (w - cisW) * 0.52 : x + cisW + (w - cisW) * 0.48;
-        hoja.rect(cisX, y + 0.4, cisW, h - 0.8, 'B');
-        hoja.elipse(tX, cy, (w - cisW) * 0.48, h * 0.44, 'B');
-      } else {
-        const cisH = Math.min(3.6, h * 0.28);
-        const cisY = fDir === 'norte' ? y + h - cisH : y;
-        const tY = fDir === 'norte' ? y + (h - cisH) * 0.52 : y + cisH + (h - cisH) * 0.48;
-        hoja.rect(x + 0.4, cisY, w - 0.8, cisH, 'B');
-        hoja.elipse(cx, tY, w * 0.44, (h - cisH) * 0.48, 'B');
-      }
-    } else if (q.tipo === 'platoDucha') {
-      hoja.rect(x, y, w, h, 'B');
-      const ins = 0.8;
-      hoja.rect(x + ins, y + ins, w - ins * 2, h - ins * 2, 'S');
-      const dx = q.desague === 'este' ? x + w - 4.0 : q.desague === 'oeste' ? x + 4.0 : cx;
-      const dy = q.desague === 'sur' ? y + h - 4.0 : q.desague === 'norte' ? y + 4.0 : cy;
-      hoja.colorTrazo('#b8b2a8');
-      hoja.grosor(0.12);
-      hoja.linea(x + ins, y + ins, dx, dy);
-      hoja.linea(x + w - ins, y + ins, dx, dy);
-      hoja.linea(x + w - ins, y + h - ins, dx, dy);
-      hoja.linea(x + ins, y + h - ins, dx, dy);
-      hoja.colorTrazo('#524d47');
-      hoja.circulo(dx, dy, 0.8, 'B');
-    } else if (q.tipo === 'armarioEmpotrado') {
-      hoja.colorRelleno('#f4f2ec');
-      hoja.rect(x, y, w, h, 'B');
-      hoja.discontinua([1.2, 0.8]);
-      if (w >= h) hoja.linea(x + 1.2, cy, x + w - 1.2, cy);
-      else hoja.linea(cx, y + 1.2, cx, y + h - 1.2);
-    } else if (q.tipo === 'cuadroInstalaciones') {
-      hoja.rect(x, y, Math.max(w, 0.8), h, 'B');
-    }
+  for (const q of ordenarEquipamiento(piso.datos.equipamiento)) {
+    dibujarTrazosPdf(hoja, trazosEquipamiento(q, { omitirSecundarios: true }), mx, my, mm);
   }
   hoja.restaurar();
 
-  // 3. Mobiliario (opcional)
+  // 3. Mobiliario opcional (mismos símbolos detallados que en pantalla)
   if (muebles) {
     hoja.guardar();
-    const ord = [...piso.datos.muebles].sort((a, b) => (a.tipo === 'alfombra' ? -1 : b.tipo === 'alfombra' ? 1 : 0));
-    for (const m of ord) {
-      const [x0, y0, x1, y1] = m.caja;
-      const x = mx(x0), y = my(y0), w = mm(x1 - x0), h = mm(y1 - y0);
-      const cx = x + w / 2, cy = y + h / 2;
-      const dir = m.frente ?? 'norte';
-      hoja.discontinua([]);
-      hoja.grosor(0.16);
-      hoja.colorTrazo('#8a837a');
-      hoja.colorRelleno('#f7f5f0');
-
-      if (m.tipo === 'alfombra') {
-        hoja.colorRelleno('#f3f0e8');
-        hoja.colorTrazo('#c5bfb6');
-        hoja.rect(x, y, w, h, 'B');
-        hoja.discontinua([0.9, 0.7]);
-        hoja.rect(x + 1.4, y + 1.4, Math.max(1, w - 2.8), Math.max(1, h - 2.8), 'S');
-      } else if (m.tipo === 'planta') {
-        const rad = Math.min(w, h) * 0.45;
-        hoja.colorRelleno('#edf2eb');
-        hoja.colorTrazo('#6b7d67');
-        hoja.circulo(cx, cy, rad, 'B');
-        for (let i = 0; i < 6; i++) {
-          const a = (i * Math.PI) / 3;
-          hoja.linea(cx, cy, cx + Math.cos(a) * rad * 0.82, cy + Math.sin(a) * rad * 0.82);
-        }
-      } else {
-        hoja.rect(x, y, w, h, 'B');
-        if (m.tipo === 'cama') {
-          const cab = 1.6;
-          if (dir === 'oeste' || dir === 'este') {
-            const xC = dir === 'oeste' ? x + w - cab : x;
-            hoja.colorRelleno('#8a837a');
-            hoja.rect(xC, y, cab, h, 'f');
-            const xDob = dir === 'oeste' ? x + w * 0.66 : x + w * 0.34;
-            hoja.linea(xDob, y, xDob, y + h);
-          } else {
-            const yC = dir === 'norte' ? y + h - cab : y;
-            hoja.colorRelleno('#8a837a');
-            hoja.rect(x, yC, w, cab, 'f');
-          }
-        } else if (m.tipo === 'sofa') {
-          const resp = 3.5;
-          if (dir === 'este' || dir === 'oeste') {
-            const xR = dir === 'este' ? x + resp : x + w - resp;
-            hoja.linea(xR, y, xR, y + h);
-          } else {
-            const yR = dir === 'sur' ? y + resp : y + h - resp;
-            hoja.linea(x, yR, x + w, yR);
-          }
-        } else if (m.tipo === 'armario') {
-          hoja.linea(x, y, x + w, y + h);
-          hoja.linea(x + w, y, x, y + h);
-        }
-      }
+    for (const m of ordenarMuebles(piso.datos.muebles)) {
+      dibujarTrazosPdf(hoja, trazosMueble(m), mx, my, mm);
     }
     hoja.restaurar();
   }
@@ -480,18 +439,18 @@ function dibujarPlantaEnPdf(hoja, piso, { origX, origY, muebles, medidas }) {
   }
   hoja.restaurar();
 
-  // 7. Cotas interiores por estancia (ancho y largo, alejadas de la etiqueta y del muro)
+  // 7. Cotas interiores por estancia (evitando obstáculos, arcos y rótulos)
   hoja.guardar();
   const tk = 1.0;
   for (const e of piso.datos.espacios) {
     if (e.parteDe) continue;
-    const ptRef = puntoEtiquetaEspacio(piso, e);
-    const ci = cotasInterioresEspacio(e, ptRef);
-    for (const c of [ci.horizontal, ci.vertical]) {
+    const info = anotaciones.get(e.id);
+    if (!info) continue;
+    for (const c of [info.cotas.horizontal, info.cotas.vertical]) {
       if (c.metros < 0.7) continue;
       const x0 = mx(c.p0[0]), y0 = my(c.p0[1]);
       const x1 = mx(c.p1[0]), y1 = my(c.p1[1]);
-      const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+      const tx = mx(c.textoPos[0]), ty = my(c.textoPos[1]);
       hoja.colorTrazo('#948d84');
       hoja.grosor(0.14);
       hoja.linea(x0, y0, x1, y1);
@@ -500,22 +459,15 @@ function dibujarPlantaEnPdf(hoja, piso, { origX, origY, muebles, medidas }) {
       hoja.linea(x0 - tk, y0 + tk, x0 + tk, y0 - tk);
       hoja.linea(x1 - tk, y1 + tk, x1 + tk, y1 - tk);
       const txt = num(c.metros, 2);
+      const tw = anchoTextoMm(txt, 'mono', 6.4) + 1.4;
       if (c.eje === 'x') {
-        const tw = anchoTextoMm(txt, 'mono', 6.5) + 1.4;
-        const haciaAbajo = c.ladoTexto > 0;
-        const yCaja = haciaAbajo ? y0 + 0.6 : y0 - 3.3;
-        const yTxt = haciaAbajo ? y0 + 2.8 : y0 - 1.1;
         hoja.colorRelleno('#ffffff');
-        hoja.rect(cx - tw / 2, yCaja, tw, 2.7, 'f');
-        hoja.texto(txt, cx, yTxt, { fuente: 'mono', tam: 6.5, color: '#4f4a44', alinear: 'centro' });
+        hoja.rect(tx - tw / 2, ty - 1.35, tw, 2.7, 'f', 0.4);
+        hoja.texto(txt, tx, ty + 0.85, { fuente: 'mono', tam: 6.4, color: '#4f4a44', alinear: 'centro' });
       } else {
-        const tw = anchoTextoMm(txt, 'mono', 6.5) + 1.4;
-        const haciaDer = c.ladoTexto > 0;
-        const xCaja = haciaDer ? x0 + 0.7 : x0 - 3.4;
-        const xTxt = haciaDer ? x0 + 2.9 : x0 - 1.2;
         hoja.colorRelleno('#ffffff');
-        hoja.rect(xCaja, cy - tw / 2, 2.7, tw, 'f');
-        hoja.texto(txt, xTxt, cy, { fuente: 'mono', tam: 6.5, color: '#4f4a44', alinear: 'centro', rot90: true });
+        hoja.rect(tx - 1.35, ty - tw / 2, 2.7, tw, 'f', 0.4);
+        hoja.texto(txt, tx + 0.85, ty, { fuente: 'mono', tam: 6.4, color: '#4f4a44', alinear: 'centro', rot90: true });
       }
     }
   }
@@ -567,28 +519,40 @@ function dibujarPlantaEnPdf(hoja, piso, { origX, origY, muebles, medidas }) {
   }
   hoja.restaurar();
 
-  // 9. Rótulos de estancias (nombre + m² + altura si hay falso techo)
+  // 9. Rótulos de estancias (colocación automática + fondo limpio)
   for (const e of piso.datos.espacios) {
     const area = piso.superficie(e.id);
     if (e.parteDe || area < 1.0) continue;
-    const pt = puntoEtiquetaEspacio(piso, e);
-    const ci = cotasInterioresEspacio(e);
-    const compacto = ci.ancho < 1.55 || ci.largo < 1.25;
-    const limpio = e.nombre.replace(/\s*\([^)]*\)\s*/g, '').trim();
-    const tamNom = compacto ? 6.6 : 7.8;
-    const tamNum = compacto ? 6.0 : 6.8;
+    const info = anotaciones.get(e.id);
+    if (!info) continue;
+    const pt = info.etiqueta;
+    const compacto = pt.compacto;
+    const lineas = lineasNombreEspacio(e.nombre, info.cotas.ancho);
+    const tamNom = compacto ? 6.4 : 7.4;
+    const tamNum = compacto ? 5.8 : 6.5;
     const px = mx(pt.x), py = my(pt.y);
 
-    const wCaja = Math.max(anchoTextoMm(limpio, 'negrita', tamNom), anchoTextoMm(`${num(area, 2)} m²`, 'mono', tamNum)) + 2.4;
+    const areaTxt = `${num(area, 2)} m²`;
     const tieneAltura = e.techo.z !== null && e.techo.z < piso.datos.alturas.libre.valor - 0.01;
-    const hCaja = tieneAltura ? 8.2 : 6.0;
+    const altTxt = tieneAltura ? `h ${num(e.techo.z, 2)} m` : '';
+    const wCaja = Math.max(
+      ...lineas.map((l) => anchoTextoMm(l, 'negrita', tamNom)),
+      anchoTextoMm(areaTxt, 'mono', tamNum),
+      altTxt ? anchoTextoMm(altTxt, 'mono', 5.2) : 0,
+    ) + 2.4;
+    const interNom = compacto ? 2.4 : 2.8;
+    const hCaja = lineas.length * interNom + 2.6 + (tieneAltura ? 2.1 : 0) + 1.4;
     hoja.colorRelleno('#ffffff');
-    hoja.rect(px - wCaja / 2, py - hCaja / 2, wCaja, hCaja, 'f');
+    hoja.rect(px - wCaja / 2, py - hCaja / 2, wCaja, hCaja, 'f', 0.6);
 
-    hoja.texto(limpio, px, py - (tieneAltura ? 1.0 : 0.2), { fuente: 'negrita', tam: tamNom, color: '#1f1d1b', alinear: 'centro' });
-    hoja.texto(`${num(area, 2)} m²`, px, py + (tieneAltura ? 1.6 : 2.3), { fuente: 'mono', tam: tamNum, color: '#66615b', alinear: 'centro' });
+    let yCur = py - hCaja / 2 + 2.5;
+    for (const lin of lineas) {
+      hoja.texto(lin, px, yCur, { fuente: 'negrita', tam: tamNom, color: '#1f1d1b', alinear: 'centro' });
+      yCur += interNom;
+    }
+    hoja.texto(areaTxt, px, yCur, { fuente: 'mono', tam: tamNum, color: '#66615b', alinear: 'centro' });
     if (tieneAltura) {
-      hoja.texto(`h ${num(e.techo.z, 2)} m`, px, py + 3.8, { fuente: 'mono', tam: 5.4, color: '#66615b', alinear: 'centro' });
+      hoja.texto(altTxt, px, yCur + 2.1, { fuente: 'mono', tam: 5.2, color: '#66615b', alinear: 'centro' });
     }
   }
 
@@ -622,7 +586,7 @@ function dibujarPlantaEnPdf(hoja, piso, { origX, origY, muebles, medidas }) {
     cajasMed.push({ cx, cy, bw });
     hoja.colorRelleno('#ffffff');
     hoja.grosor(0.22);
-    hoja.rect(cx - bw / 2, cy - 2.3, bw, bh, 'B');
+    hoja.rect(cx - bw / 2, cy - 2.3, bw, bh, 'B', 0.5);
     hoja.texto(etiq, cx, cy + 0.3, { fuente: 'mono', tam: 6.4, color: col, alinear: 'centro' });
     hoja.restaurar();
   });
@@ -669,11 +633,11 @@ function dibujarTablaMedidas(hoja, piso, medidas, x, y, ancho) {
   hoja.texto(t('pdf.medidaColMargen'), colMarg, cy + 0.6, { fuente: 'negrita', tam: 6.8, color: '#66615b' });
   hoja.texto(t('pdf.medidaColFuente'), colFuen, cy + 0.6, { fuente: 'negrita', tam: 6.8, color: '#66615b' });
   hoja.texto(t('pdf.medidaColNota'), colNota, cy + 0.6, { fuente: 'negrita', tam: 6.8, color: '#66615b' });
-  cy += 4.6;
+  cy += 4.8;
 
   const hexFuente = { foto: '#2f6b4f', plano: '#2c5b86', tabla: '#2c5b86', supuesto: '#a5620c' };
-  medidas.forEach((med, idx) => {
-    if (!med?.a || !med?.b) return;
+  const validas = medidas.filter((med) => med?.a && med?.b);
+  validas.forEach((med, idx) => {
     const res = piso.medir(med.a, med.b);
     const col = hexFuente[res.fuente] ?? '#1f1d1b';
     hoja.texto(`#${idx + 1}`, colNum + 1, cy, { fuente: 'mono', tam: 7.0, color: col });
@@ -682,10 +646,12 @@ function dibujarTablaMedidas(hoja, piso, medidas, x, y, ancho) {
     hoja.texto(t(`pdf.fuente.corta.${res.fuente}`), colFuen, cy, { fuente: 'negrita', tam: 6.8, color: col });
     const notaLin = envolverTexto(med.nota || '—', 'regular', 6.8, Math.max(20, x + ancho - colNota - 1));
     hoja.texto(notaLin[0] ?? '—', colNota, cy, { fuente: 'regular', tam: 6.8, color: '#1f1d1b' });
-    cy += 3.6;
-    hoja.colorTrazo('#ebe8e1');
-    hoja.grosor(0.12);
-    hoja.linea(x, cy - 1.5, x + ancho, cy - 1.5);
+    if (idx < validas.length - 1) {
+      hoja.colorTrazo('#ebe8e1');
+      hoja.grosor(0.12);
+      hoja.linea(x, cy + 1.25, x + ancho, cy + 1.25);
+    }
+    cy += 3.9;
   });
   return cy + 2;
 }
@@ -708,6 +674,15 @@ function compilarDocumentoPdf(hojas, titulo) {
     return out;
   };
 
+  // Codificación WinAnsi + signo menos tipográfico en 0x81 (/endash) con ToUnicode a U+2212
+  const idEnc = anadirObj(strBytes('<< /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [129 /endash] >>'));
+  const cmapBytes = strBytes(generarToUnicodeCmap());
+  const idToUni = anadirObj(concatenar([
+    strBytes(`<< /Length ${cmapBytes.length} >>\nstream\n`),
+    cmapBytes,
+    strBytes('\nendstream'),
+  ]));
+
   // 1. Crear objetos de las 3 fuentes TrueType incrustadas (/F1 regular, /F2 negrita, /F3 mono)
   const idsFuentes = {};
   for (const [clave, tag] of [['regular', 'F1'], ['negrita', 'F2'], ['mono', 'F3']]) {
@@ -726,13 +701,12 @@ function compilarDocumentoPdf(hojas, titulo) {
     ));
     const idFont = anadirObj(strBytes(
       `<< /Type /Font /Subtype /TrueType /BaseFont /${fd.nombre} `
-      + `/FirstChar 32 /LastChar 255 /Widths [${fd.anchos.join(' ')}] `
-      + `/FontDescriptor ${idDesc} 0 R /Encoding /WinAnsiEncoding >>`
+      + `/FirstChar 32 /LastChar 255 /Widths [${anchosFuente(clave).join(' ')}] `
+      + `/FontDescriptor ${idDesc} 0 R /Encoding ${idEnc} 0 R /ToUnicode ${idToUni} 0 R >>`
     ));
     idsFuentes[tag] = idFont;
   }
 
-  // Reservar objeto Pages
   const idPages = anadirObj(strBytes(''));
   const idsPage = [];
 
@@ -764,7 +738,6 @@ function compilarDocumentoPdf(hojas, titulo) {
   // Sin /Author, /Creator ni /Producer personales
   const idInfo = anadirObj(strBytes(`<< /Title ${pdfTextoInfo(titulo)} /CreationDate (${fechaPdf}) >>`));
 
-  // Escribir cabecera, cuerpo, tabla xref y trailer
   const partes = [strBytes('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n')];
   let offset = partes[0].length;
   const offsets = [0];
@@ -798,7 +771,6 @@ export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '' }
   const altoPlanoMm = (maxY - minY) * MM_POR_METRO;
   const medidasValidas = (medidas ?? []).filter((m) => m?.a && m?.b);
 
-  // Comprobar si la planta + cotas exteriores caben junto a la columna derecha en Hoja 1
   const zonaPlantaW = 264;
   const zonaPlantaH = 266;
   const cabeConCartela = anchoPlanoMm + 30 <= zonaPlantaW && altoPlanoMm + 38 <= zonaPlantaH;
@@ -810,35 +782,29 @@ export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '' }
   const alturas = resumenAlturas(piso);
 
   const hoja1 = new HojaPdf();
-  // Marco exterior de lámina A3
   hoja1.colorTrazo('#1f1d1b');
   hoja1.grosor(0.35);
   hoja1.rect(10, 10, 400, 277, 'S');
 
-  // Zona de dibujo (escala exacta 1:50)
   const dibujoX0 = 12;
   const dibujoY0 = 12;
   const dibujoW = cabeConCartela ? 264 : 396;
   const dibujoH = 273;
 
-  // Centrar el plano dentro de la zona de dibujo dejando espacio a las cotas norte y oeste y a la escala inferior
   const origX = dibujoX0 + (dibujoW - anchoPlanoMm) / 2 - minX * MM_POR_METRO + 6;
   const origY = dibujoY0 + (dibujoH - 20 - altoPlanoMm) / 2 - minY * MM_POR_METRO + 8;
 
   dibujarPlantaEnPdf(hoja1, piso, { origX, origY, muebles, medidas: medidasValidas });
 
-  // Escala gráfica (100 mm = 5 m exactos) y nota de orientación al pie de la planta
   dibujarEscalaGrafica(hoja1, 18, 272);
   hoja1.texto(t('pdf.norteNota'), 128, 276.5, { fuente: 'regular', tam: 6.8, color: '#66615b' });
 
-  // Columna derecha (cartela) si cabe en Hoja 1; si no, en Hoja 2
   const hojaInfo = cabeConCartela ? hoja1 : new HojaPdf();
   if (!cabeConCartela) {
     hojaInfo.colorTrazo('#1f1d1b');
     hojaInfo.grosor(0.35);
     hojaInfo.rect(10, 10, 400, 277, 'S');
   } else {
-    // Separador vertical entre zona de dibujo y cartela
     hoja1.colorTrazo('#d9d5cd');
     hoja1.grosor(0.28);
     hoja1.linea(278, 10, 278, 287);
@@ -846,106 +812,128 @@ export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '' }
 
   const cx = cabeConCartela ? 282 : 18;
   const cw = cabeConCartela ? 124 : 180;
-  let y = 18;
+  let y = 17.5;
 
   // 1. Cabecera del proyecto
   hojaInfo.texto(piso.datos.proyecto.nombre, cx, y, { fuente: 'negrita', tam: 14, color: '#1f1d1b' });
-  y += 5.2;
+  y += 5.0;
   hojaInfo.texto(piso.datos.proyecto.subtitulo || t('pdf.subtitulo'), cx, y, { fuente: 'regular', tam: 8.2, color: '#66615b' });
-  y += 4.6;
+  y += 4.4;
   const lineaMeta = `${t('pdf.fecha')}: ${fechaTexto}  ·  ${muebles ? t('pdf.conMuebles') : t('pdf.sinMuebles')}  ·  ${t('pdf.hoja', { actual: cabeConCartela ? 1 : 2, total: totalHojas })}`;
   hojaInfo.texto(lineaMeta, cx, y, { fuente: 'mono', tam: 6.8, color: '#66615b' });
-  y += 4.2;
+  y += 4.0;
   if (nombre) {
     hojaInfo.texto(`${t('pdf.propuesta')}: ${nombre}`, cx, y, { fuente: 'negrita', tam: 7.8, color: '#9c4a2b' });
-    y += 4.2;
+    y += 4.0;
   }
   hojaInfo.texto(t('pdf.escala'), cx, y, { fuente: 'negrita', tam: 7.0, color: '#1f1d1b' });
-  y += 3.5;
+  y += 3.2;
   hojaInfo.colorTrazo('#1f1d1b');
   hojaInfo.grosor(0.35);
   hojaInfo.linea(cx, y, cx + cw, y);
-  y += 4.2;
+  y += 3.8;
 
   // 2. Aviso destacado de fiabilidad / comprobar en obra
-  const lineasAviso = envolverTexto(t('aviso.cuerpo'), 'regular', 6.9, cw - 6);
-  const altoAviso = 6.2 + lineasAviso.length * 3.1;
+  const lineasAviso = envolverTexto(t('aviso.cuerpo'), 'regular', 6.8, cw - 6);
+  const altoAviso = 5.8 + lineasAviso.length * 3.0;
   hojaInfo.colorRelleno('#f8f4ef');
   hojaInfo.rect(cx, y, cw, altoAviso, 'f');
   hojaInfo.colorRelleno('#9c4a2b');
   hojaInfo.rect(cx, y, 1.4, altoAviso, 'f');
-  hojaInfo.texto(t('aviso.titulo'), cx + 3.4, y + 4.0, { fuente: 'negrita', tam: 7.2, color: '#9c4a2b' });
-  let ya = y + 7.4;
+  hojaInfo.texto(t('aviso.titulo'), cx + 3.4, y + 3.8, { fuente: 'negrita', tam: 7.1, color: '#9c4a2b' });
+  let ya = y + 7.1;
   for (const lin of lineasAviso) {
-    hojaInfo.texto(lin, cx + 3.4, ya, { fuente: 'regular', tam: 6.9, color: '#1f1d1b' });
-    ya += 3.1;
+    hojaInfo.texto(lin, cx + 3.4, ya, { fuente: 'regular', tam: 6.8, color: '#1f1d1b' });
+    ya += 3.0;
   }
-  y += altoAviso + 5.5;
+  y += altoAviso + 4.8;
 
   // 3. Cuadro de superficies útiles junto a la tabla del promotor
   hojaInfo.texto(t('pdf.cuadroSuperficies'), cx, y, { fuente: 'negrita', tam: 8.5, color: '#1f1d1b' });
-  y += 4.2;
+  y += 4.0;
   const xEst = cx + 1;
   const xMod = cx + cw - 36;
   const xPro = cx + cw - 17;
   const xDif = cx + cw - 1;
 
   hojaInfo.colorRelleno('#f5f4f0');
-  hojaInfo.rect(cx, y - 3.0, cw, 4.6, 'f');
+  hojaInfo.rect(cx, y - 2.8, cw, 4.4, 'f');
   hojaInfo.texto(t('pdf.colEstancia'), xEst, y + 0.3, { fuente: 'negrita', tam: 6.8, color: '#66615b' });
   hojaInfo.texto(t('pdf.colModelo'), xMod, y + 0.3, { fuente: 'negrita', tam: 6.8, color: '#66615b', alinear: 'der' });
   hojaInfo.texto(t('pdf.colPromotor'), xPro, y + 0.3, { fuente: 'negrita', tam: 6.8, color: '#66615b', alinear: 'der' });
   hojaInfo.texto(t('pdf.colDif'), xDif, y + 0.3, { fuente: 'negrita', tam: 6.8, color: '#66615b', alinear: 'der' });
   y += 4.8;
 
-  for (const fila of sup.filas) {
+  const pasoFila = 3.9;
+  const offsetSep = 1.25; // centrado entre la línea base (y) y el techo de mayúsculas de la siguiente fila (y + 3.9 - 1.72)
+  sup.filas.forEach((fila, idx) => {
     const etiq = `${fila.numero}. ${fila.nombre}`;
     hojaInfo.texto(etiq, xEst, y, { fuente: 'regular', tam: 7.0, color: '#1f1d1b' });
     hojaInfo.texto(num(fila.modelo, 2), xMod, y, { fuente: 'mono', tam: 7.0, color: '#1f1d1b', alinear: 'der' });
     hojaInfo.texto(num(fila.m2, 2), xPro, y, { fuente: 'mono', tam: 7.0, color: '#66615b', alinear: 'der' });
-    const difTxt = (fila.diferencia >= 0 ? '+' : '') + num(fila.diferencia, 2);
+    const difTxt = formatearDiferencia(fila.diferencia);
     hojaInfo.texto(difTxt, xDif, y, { fuente: 'mono', tam: 6.8, color: Math.abs(fila.diferencia) > 0.15 ? '#9c4a2b' : '#66615b', alinear: 'der' });
-    y += 3.8;
-    hojaInfo.colorTrazo('#ebe8e1');
-    hojaInfo.grosor(0.12);
-    hojaInfo.linea(cx, y - 1.6, cx + cw, y - 1.6);
-  }
+    if (idx < sup.filas.length - 1) {
+      hojaInfo.colorTrazo('#ebe8e1');
+      hojaInfo.grosor(0.12);
+      hojaInfo.linea(cx, y + offsetSep, cx + cw, y + offsetSep);
+    }
+    y += pasoFila;
+  });
 
-  // Totales
+  // Totales (línea gruesa centrada entre la última fila y la fila de totales)
+  const ySepTotal = y - pasoFila + offsetSep;
   hojaInfo.colorTrazo('#1f1d1b');
   hojaInfo.grosor(0.24);
-  hojaInfo.linea(cx, y - 1.6, cx + cw, y - 1.6);
-  y += 0.6;
+  hojaInfo.linea(cx, ySepTotal, cx + cw, ySepTotal);
+  y = ySepTotal + 3.1;
   hojaInfo.texto(t('pdf.totalInterior'), xEst, y, { fuente: 'negrita', tam: 7.2, color: '#1f1d1b' });
   hojaInfo.texto(num(sup.totalInterior, 2), xMod, y, { fuente: 'mono', tam: 7.2, color: '#1f1d1b', alinear: 'der' });
   hojaInfo.texto(num(sup.totalTabla, 2), xPro, y, { fuente: 'mono', tam: 7.2, color: '#1f1d1b', alinear: 'der' });
   const difTot = sup.totalInterior - sup.totalTabla;
-  hojaInfo.texto((difTot >= 0 ? '+' : '') + num(difTot, 2), xDif, y, { fuente: 'mono', tam: 7.0, color: '#1f1d1b', alinear: 'der' });
-  y += 4.2;
+  hojaInfo.texto(formatearDiferencia(difTot), xDif, y, { fuente: 'mono', tam: 7.0, color: '#1f1d1b', alinear: 'der' });
+  y += 3.9;
 
   if (piso.datos.tabla?.construida) {
     hojaInfo.texto(t('pdf.construida'), xEst, y, { fuente: 'regular', tam: 6.8, color: '#66615b' });
     hojaInfo.texto(`${num(piso.datos.tabla.construida, 2)} m²`, xPro, y, { fuente: 'mono', tam: 6.8, color: '#66615b', alinear: 'der' });
-    y += 4.8;
+    y += 3.8;
+  }
+
+  // Notas del cuadro de superficies procedentes de piso.superficies()
+  const notasSup = sup.filas.filter((fila) => fila.nota);
+  if (notasSup.length) {
+    y += 0.6;
+    for (const fila of notasSup) {
+      const lins = envolverTexto(`${fila.numero}. ${fila.nota}`, 'regular', 6.0, cw - 2);
+      for (const lin of lins) {
+        hojaInfo.texto(lin, cx + 1, y, { fuente: 'regular', tam: 6.0, color: '#66615b' });
+        y += 2.65;
+      }
+      y += 0.45;
+    }
+    y += 2.2;
+  } else {
+    y += 1.6;
   }
 
   // 4. Alturas libres
   hojaInfo.texto(t('pdf.alturas'), cx, y, { fuente: 'negrita', tam: 8.5, color: '#1f1d1b' });
-  y += 4.2;
+  y += 3.9;
   for (const a of alturas) {
-    const desc = envolverTexto(a.espacios.join(', '), 'regular', 6.8, cw - 24);
-    hojaInfo.texto(`${num(a.z, 2)} m`, cx + 1, y, { fuente: 'mono', tam: 7.2, color: '#1f1d1b' });
-    hojaInfo.texto(`±${Math.round(a.margen * 100)} cm`, cx + 13.5, y, { fuente: 'mono', tam: 6.4, color: '#66615b' });
+    const desc = envolverTexto(a.espacios.join(', '), 'regular', 6.7, cw - 24);
+    hojaInfo.texto(`${num(a.z, 2)} m`, cx + 1, y, { fuente: 'mono', tam: 7.1, color: '#1f1d1b' });
+    hojaInfo.texto(`±${Math.round(a.margen * 100)} cm`, cx + 13.5, y, { fuente: 'mono', tam: 6.3, color: '#66615b' });
     for (let i = 0; i < desc.length; i++) {
-      hojaInfo.texto(desc[i], cx + 24, y + i * 3.1, { fuente: 'regular', tam: 6.8, color: '#1f1d1b' });
+      hojaInfo.texto(desc[i], cx + 24, y + i * 2.95, { fuente: 'regular', tam: 6.7, color: '#1f1d1b' });
     }
-    y += Math.max(3.8, desc.length * 3.1 + 1.0);
+    y += Math.max(3.6, desc.length * 2.95 + 0.9);
   }
-  y += 2.5;
+  y += 2.0;
 
   // 5. Leyenda de fiabilidad y grafismo
   hojaInfo.texto(t('pdf.fiabilidad'), cx, y, { fuente: 'negrita', tam: 8.5, color: '#1f1d1b' });
-  y += 4.2;
+  y += 3.9;
   const leyFuentes = [
     ['foto', '#2f6b4f', piso.datos.fuentes.foto?.margen ?? 0.03],
     ['plano', '#2c5b86', piso.datos.fuentes.plano?.margen ?? 0.04],
@@ -953,28 +941,27 @@ export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '' }
   ];
   for (const [clave, hex, mrg] of leyFuentes) {
     hojaInfo.colorRelleno(hex);
-    hojaInfo.rect(cx + 1, y - 2.3, 3.0, 2.4, 'f');
-    hojaInfo.texto(t(`pdf.fuente.${clave}`), cx + 6, y, { fuente: 'negrita', tam: 7.0, color: '#1f1d1b' });
-    hojaInfo.texto(`±${Math.round(mrg * 100)} cm`, cx + cw - 1, y, { fuente: 'mono', tam: 6.8, color: hex, alinear: 'der' });
-    y += 3.8;
+    hojaInfo.rect(cx + 1, y - 2.2, 3.0, 2.3, 'f');
+    hojaInfo.texto(t(`pdf.fuente.${clave}`), cx + 6, y, { fuente: 'negrita', tam: 6.9, color: '#1f1d1b' });
+    hojaInfo.texto(`±${Math.round(mrg * 100)} cm`, cx + cw - 1, y, { fuente: 'mono', tam: 6.7, color: hex, alinear: 'der' });
+    y += 3.6;
   }
 
-  // Leyenda gráfica rápida (muros, tabiques, falso techo)
-  y += 1.5;
+  y += 1.2;
   hojaInfo.colorRelleno('#2a2724');
-  hojaInfo.rect(cx + 1, y - 2.1, 6, 2.0, 'f');
-  hojaInfo.texto(t('pdf.leyendaMuro'), cx + 8.5, y, { fuente: 'regular', tam: 6.8, color: '#66615b' });
+  hojaInfo.rect(cx + 1, y - 2.0, 6, 1.9, 'f');
+  hojaInfo.texto(t('pdf.leyendaMuro'), cx + 8.5, y, { fuente: 'regular', tam: 6.7, color: '#66615b' });
   hojaInfo.colorRelleno('#57524b');
-  hojaInfo.rect(cx + 38, y - 2.1, 6, 2.0, 'f');
-  hojaInfo.texto(t('pdf.leyendaTabique'), cx + 45.5, y, { fuente: 'regular', tam: 6.8, color: '#66615b' });
+  hojaInfo.rect(cx + 38, y - 2.0, 6, 1.9, 'f');
+  hojaInfo.texto(t('pdf.leyendaTabique'), cx + 45.5, y, { fuente: 'regular', tam: 6.7, color: '#66615b' });
   hojaInfo.guardar();
   hojaInfo.colorTrazo('#8c867e');
   hojaInfo.grosor(0.28);
   hojaInfo.discontinua([1.6, 1.0]);
-  hojaInfo.linea(cx + 72, y - 1.1, cx + 80, y - 1.1);
+  hojaInfo.linea(cx + 72, y - 1.0, cx + 80, y - 1.0);
   hojaInfo.restaurar();
-  hojaInfo.texto(t('pdf.leyendaFalsoTecho'), cx + 81.5, y, { fuente: 'regular', tam: 6.8, color: '#66615b' });
-  y += 6.2;
+  hojaInfo.texto(t('pdf.leyendaFalsoTecho'), cx + 81.5, y, { fuente: 'regular', tam: 6.7, color: '#66615b' });
+  y += 5.4;
 
   // 6. Medidas de la propuesta (en Hoja 1 si caben; si no, en Hoja 2)
   const hojas = [hoja1];
@@ -990,7 +977,6 @@ export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '' }
       hoja2.grosor(0.3);
       hoja2.linea(18, 26, 402, 26);
       dibujarTablaMedidas(hoja2, piso, medidasValidas, 18, 35, 384);
-      // Repetir aviso de obra al pie de hoja 2
       hoja2.texto(`${t('aviso.titulo')} — ${t('aviso.corto')}`, 18, 280, { fuente: 'negrita', tam: 7.5, color: '#9c4a2b' });
     } else {
       dibujarTablaMedidas(hoja2, piso, medidasValidas, 212, 18, 190);

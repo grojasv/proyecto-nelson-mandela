@@ -11,6 +11,5 @@ export default {
   'proyecto.util': 'Útil interior',
   'proyecto.terraza': 'Terraza',
   'proyecto.estancias': 'Estancias',
-  'proyecto.escala': 'En metros · 1:1',
   'pie.nota': 'Base métrica obtenida de planos y fotografías calibradas. Comprobar siempre en obra antes de encargar o construir.',
 };

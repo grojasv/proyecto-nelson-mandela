@@ -7,10 +7,15 @@ import {
   cajaPiso,
   solidosEnCorte,
   geometriaHueco,
-  cotasInterioresEspacio,
+  disponerAnotaciones,
   cotasExteriores,
 } from '../plano/geometria.js';
-import { puntoEtiquetaEspacio } from '../plano/dibujo.js';
+import {
+  ordenarEquipamiento,
+  ordenarMuebles,
+  trazosEquipamiento,
+  trazosMueble,
+} from '../plano/simbolos.js';
 
 const t = (clave, datos = {}) =>
   (textosExp[clave] ?? clave).replace(/\{(\w+)\}/g, (_, k) => datos[k] ?? `{${k}}`);
@@ -129,148 +134,31 @@ function emitirTexto(w, capa, x, y, altura, contenido, handlePropietario, {
   if (vAlign !== 0) w.par(73, vAlign);
 }
 
-/** Emite las entidades de equipamiento en CAD (x, -y) con símbolos reconocibles. */
-function emitirEquipamientoCad(w, q, hMS) {
-  const [x0, y0, x1, y1] = q.caja;
-  const cy0 = cadY(y1), cy1 = cadY(y0); // cy0 < cy1
-  const cx = (x0 + x1) / 2, cy = (cy0 + cy1) / 2;
-  const ancho = x1 - x0, alto = cy1 - cy0;
-  const capa = (q.tipo === 'murete' || q.tipo === 'barandilla' || q.tipo === 'losa') ? 'HUECOS' : 'COCINA_Y_BANOS';
+const ESTILOS_DISCONTINUOS_CAD = new Set(['muebleAlto', 'huecoAparato', 'armarioBarra', 'alfombraBorde']);
 
-  if (q.tipo === 'frente' || q.tipo === 'espejo' || q.tipo === 'muebleBajo') return;
-
-  if (q.tipo === 'muebleAlto') {
-    emitirRectangulo(w, capa, x0, cy0, x1, cy1, hMS, { tipoLinea: 'DASHED' });
-    return;
+function emitirElipsePoli(w, capa, cx, cy, rx, ry, handlePropietario, opts = {}) {
+  const pasos = 24;
+  const pts = [];
+  for (let i = 0; i < pasos; i++) {
+    const a = (i * 2 * Math.PI) / pasos;
+    pts.push([cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]);
   }
-  if (q.tipo === 'columna') {
-    emitirRectangulo(w, capa, x0, cy0, x1, cy1, hMS);
-    emitirLinea(w, capa, x0, cy0, x1, cy1, hMS);
-    emitirLinea(w, capa, x1, cy0, x0, cy1, hMS);
-    return;
-  }
-  if (q.tipo === 'huecoAparato') {
-    emitirRectangulo(w, capa, x0 + 0.02, cy0 + 0.02, x1 - 0.02, cy1 - 0.02, hMS, { tipoLinea: 'DASHED' });
-    return;
-  }
-  if (q.tipo === 'placa') {
-    emitirRectangulo(w, capa, x0, cy0, x1, cy1, hMS);
-    const rx1 = x0 + ancho * 0.28, rx2 = x0 + ancho * 0.72;
-    const ry1 = cy0 + alto * 0.30, ry2 = cy0 + alto * 0.70;
-    const rG = Math.min(ancho, alto) * 0.17, rP = Math.min(ancho, alto) * 0.13;
-    emitirCirculo(w, capa, rx1, ry1, rG, hMS);
-    emitirCirculo(w, capa, rx2, ry1, rP, hMS);
-    emitirCirculo(w, capa, rx1, ry2, rP, hMS);
-    emitirCirculo(w, capa, rx2, ry2, rG, hMS);
-    return;
-  }
-  if (q.tipo === 'fregadero') {
-    emitirRectangulo(w, capa, x0, cy0, x1, cy1, hMS);
-    emitirRectangulo(w, capa, x0 + 0.04, cy0 + 0.04, x1 - 0.04, cy1 - 0.04, hMS);
-    emitirCirculo(w, capa, cx, cy, 0.026, hMS);
-    return;
-  }
-  if (q.tipo === 'grifo') {
-    emitirCirculo(w, capa, cx, cy0 + 0.02, 0.02, hMS);
-    emitirLinea(w, capa, cx, cy0 + 0.02, cx, cy1 + 0.04, hMS);
-    return;
-  }
-  if (q.tipo === 'lavabo') {
-    emitirRectangulo(w, capa, x0, cy0, x1, cy1, hMS);
-    const r = Math.min(ancho, alto) * 0.32;
-    emitirCirculo(w, capa, cx, cy, r, hMS);
-    emitirCirculo(w, capa, cx, cy, 0.022, hMS);
-    return;
-  }
-  if (q.tipo === 'inodoro') {
-    const fDir = q.frente ?? 'norte';
-    if (fDir === 'oeste' || fDir === 'este') {
-      const cisW = Math.min(0.18, ancho * 0.28);
-      const cisX = fDir === 'oeste' ? x1 - cisW : x0;
-      const tazaX = fDir === 'oeste' ? x0 + (ancho - cisW) * 0.5 : x0 + cisW + (ancho - cisW) * 0.5;
-      emitirRectangulo(w, capa, cisX, cy0 + 0.02, cisX + cisW, cy1 - 0.02, hMS);
-      emitirCirculo(w, capa, tazaX, cy, Math.min(alto * 0.44, (ancho - cisW) * 0.48), hMS);
-    } else {
-      const cisH = Math.min(0.18, alto * 0.28);
-      // En CAD, norte (-y plano) = +Y CAD (arriba); sur (+y plano) = -Y CAD (abajo)
-      const cisY = fDir === 'norte' ? cy0 : cy1 - cisH;
-      const tazaY = fDir === 'norte' ? cy0 + cisH + (alto - cisH) * 0.5 : cy0 + (alto - cisH) * 0.5;
-      emitirRectangulo(w, capa, x0 + 0.02, cisY, x1 - 0.02, cisY + cisH, hMS);
-      emitirCirculo(w, capa, cx, tazaY, Math.min(ancho * 0.44, (alto - cisH) * 0.48), hMS);
-    }
-    return;
-  }
-  if (q.tipo === 'platoDucha') {
-    emitirRectangulo(w, capa, x0, cy0, x1, cy1, hMS);
-    const ins = 0.04;
-    emitirRectangulo(w, capa, x0 + ins, cy0 + ins, x1 - ins, cy1 - ins, hMS);
-    const dx = q.desague === 'este' ? x1 - 0.20 : q.desague === 'oeste' ? x0 + 0.20 : cx;
-    const dy = q.desague === 'sur' ? cy0 + 0.20 : q.desague === 'norte' ? cy1 - 0.20 : cy;
-    emitirLinea(w, capa, x0 + ins, cy0 + ins, dx, dy, hMS);
-    emitirLinea(w, capa, x1 - ins, cy0 + ins, dx, dy, hMS);
-    emitirLinea(w, capa, x1 - ins, cy1 - ins, dx, dy, hMS);
-    emitirLinea(w, capa, x0 + ins, cy1 - ins, dx, dy, hMS);
-    emitirCirculo(w, capa, dx, dy, 0.04, hMS);
-    return;
-  }
-  if (q.tipo === 'columnaDucha') {
-    emitirCirculo(w, capa, cx, cy, 0.05, hMS);
-    return;
-  }
-  if (q.tipo === 'armarioEmpotrado') {
-    emitirRectangulo(w, capa, x0, cy0, x1, cy1, hMS);
-    if (ancho >= alto) emitirLinea(w, capa, x0 + 0.06, cy, x1 - 0.06, cy, hMS, { tipoLinea: 'DASHED' });
-    else emitirLinea(w, capa, cx, cy0 + 0.06, cx, cy1 - 0.06, hMS, { tipoLinea: 'DASHED' });
-    return;
-  }
-  emitirRectangulo(w, capa, x0, cy0, x1, cy1, hMS);
+  emitirPolilinea(w, capa, pts, handlePropietario, { cerrada: true, ...opts });
 }
 
-/** Emite un mueble en CAD (x, -y) con símbolo reconocible. */
-function emitirMuebleCad(w, m, hMS) {
-  const [x0, y0, x1, y1] = m.caja;
-  const cy0 = cadY(y1), cy1 = cadY(y0);
-  const cx = (x0 + x1) / 2, cy = (cy0 + cy1) / 2;
-  const ancho = x1 - x0, alto = cy1 - cy0;
-  const dir = m.frente ?? 'norte';
-
-  if (m.tipo === 'planta') {
-    const r = Math.min(ancho, alto) * 0.46;
-    emitirCirculo(w, 'MUEBLES', cx, cy, r, hMS);
-    for (let i = 0; i < 6; i++) {
-      const a = (i * Math.PI) / 3;
-      emitirLinea(w, 'MUEBLES', cx, cy, cx + Math.cos(a) * r * 0.85, cy + Math.sin(a) * r * 0.85, hMS);
+/** Emite las primitivas compartidas de src/plano/simbolos.js en coordenadas CAD (x, -y). */
+function emitirTrazosCad(w, capa, trazos, hMS) {
+  for (const p of trazos) {
+    const tipoLinea = ESTILOS_DISCONTINUOS_CAD.has(p.estilo) ? 'DASHED' : null;
+    if (p.tipo === 'rect') {
+      emitirRectangulo(w, capa, p.x, cadY(p.y + p.h), p.x + p.w, cadY(p.y), hMS, { tipoLinea });
+    } else if (p.tipo === 'linea') {
+      emitirLinea(w, capa, p.x1, cadY(p.y1), p.x2, cadY(p.y2), hMS, { tipoLinea });
+    } else if (p.tipo === 'circulo') {
+      emitirCirculo(w, capa, p.cx, cadY(p.cy), p.r, hMS);
+    } else if (p.tipo === 'elipse') {
+      emitirElipsePoli(w, capa, p.cx, cadY(p.cy), p.rx, p.ry, hMS, { tipoLinea });
     }
-    return;
-  }
-
-  emitirRectangulo(w, 'MUEBLES', x0, cy0, x1, cy1, hMS);
-
-  if (m.tipo === 'cama') {
-    const cab = 0.08;
-    if (dir === 'oeste' || dir === 'este') {
-      const xCab = dir === 'oeste' ? x1 - cab : x0 + cab;
-      emitirLinea(w, 'MUEBLES', xCab, cy0, xCab, cy1, hMS);
-      const xDob = dir === 'oeste' ? x1 - ancho * 0.34 : x0 + ancho * 0.34;
-      emitirLinea(w, 'MUEBLES', xDob, cy0, xDob, cy1, hMS);
-    } else {
-      const yCab = dir === 'norte' ? cy0 + cab : cy1 - cab;
-      emitirLinea(w, 'MUEBLES', x0, yCab, x1, yCab, hMS);
-    }
-  } else if (m.tipo === 'sofa') {
-    const resp = 0.18;
-    if (dir === 'este' || dir === 'oeste') {
-      const xR = dir === 'este' ? x0 + resp : x1 - resp;
-      emitirLinea(w, 'MUEBLES', xR, cy0, xR, cy1, hMS);
-    } else {
-      const yR = dir === 'sur' ? cy1 - resp : cy0 + resp;
-      emitirLinea(w, 'MUEBLES', x0, yR, x1, yR, hMS);
-    }
-  } else if (m.tipo === 'armario') {
-    emitirLinea(w, 'MUEBLES', x0, cy0, x1, cy1, hMS);
-    emitirLinea(w, 'MUEBLES', x1, cy0, x0, cy1, hMS);
-  } else if (m.tipo === 'alfombra') {
-    emitirRectangulo(w, 'MUEBLES', x0 + 0.07, cy0 + 0.07, x1 - 0.07, cy1 - 0.07, hMS, { tipoLinea: 'DASHED' });
   }
 }
 
@@ -278,21 +166,21 @@ function emitirMuebleCad(w, m, hMS) {
  * Recolecta las cotas DIMENSION (interiores + exteriores) en coordenadas CAD (x, -y)
  * para construir sus bloques *D1..*Dn y las entidades DIMENSION reales en COTAS.
  */
-function construirCotasDxf(piso) {
+function construirCotasDxf(piso, anotaciones) {
   const cotas = [];
 
-  // Cotas interiores por estancia
+  // Cotas interiores por estancia (evitando obstáculos, arcos y rótulos)
   for (const e of piso.datos.espacios) {
     if (e.parteDe) continue;
-    const ci = cotasInterioresEspacio(e);
-    for (const c of [ci.horizontal, ci.vertical]) {
+    const info = anotaciones.get(e.id);
+    if (!info) continue;
+    for (const c of [info.cotas.horizontal, info.cotas.vertical]) {
       if (c.metros < 0.7) continue;
       cotas.push({
         p1: [c.p0[0], cadY(c.p0[1])],
         p2: [c.p1[0], cadY(c.p1[1])],
-        pos: c.eje === 'x'
-          ? [(c.p0[0] + c.p1[0]) / 2, cadY(c.p0[1])]
-          : [c.p0[0], (cadY(c.p0[1]) + cadY(c.p1[1])) / 2],
+        pos: [c.textoPos[0], cadY(c.textoPos[1])],
+        lineaPos: c.eje === 'x' ? cadY(c.p0[1]) : c.p0[0],
         metros: c.metros,
         eje: c.eje,
         interior: true,
@@ -365,7 +253,7 @@ function emitirContenidoBloqueCota(w, c, handleBloque) {
   const textoCota = num(c.metros, 2);
 
   if (c.eje === 'x') {
-    const yl = py;
+    const yl = c.lineaPos ?? py;
     if (!c.interior) {
       const signo = yl >= y1 ? 1 : -1;
       emitirLinea(w, 'COTAS', x1, y1 + signo * 0.06, x1, yl + signo * 0.08, handleBloque);
@@ -374,9 +262,9 @@ function emitirContenidoBloqueCota(w, c, handleBloque) {
     emitirLinea(w, 'COTAS', x1, yl, x2, yl, handleBloque);
     emitirLinea(w, 'COTAS', x1 - tk, yl - tk, x1 + tk, yl + tk, handleBloque);
     emitirLinea(w, 'COTAS', x2 - tk, yl - tk, x2 + tk, yl + tk, handleBloque);
-    emitirTexto(w, 'COTAS', (x1 + x2) / 2, yl + 0.06, 0.13, textoCota, handleBloque, { hAlign: 1 });
+    emitirTexto(w, 'COTAS', c.interior ? px : (x1 + x2) / 2, c.interior ? py : yl + 0.06, 0.13, textoCota, handleBloque, { hAlign: 1, vAlign: c.interior ? 2 : 0 });
   } else {
-    const xl = px;
+    const xl = c.lineaPos ?? px;
     if (!c.interior) {
       const signo = xl <= x1 ? -1 : 1;
       emitirLinea(w, 'COTAS', x1 + signo * 0.06, y1, xl + signo * 0.08, y1, handleBloque);
@@ -385,7 +273,7 @@ function emitirContenidoBloqueCota(w, c, handleBloque) {
     emitirLinea(w, 'COTAS', xl, y1, xl, y2, handleBloque);
     emitirLinea(w, 'COTAS', xl - tk, y1 - tk, xl + tk, y1 + tk, handleBloque);
     emitirLinea(w, 'COTAS', xl - tk, y2 - tk, xl + tk, y2 + tk, handleBloque);
-    emitirTexto(w, 'COTAS', xl - 0.06, (y1 + y2) / 2, 0.13, textoCota, handleBloque, { rotacion: 90, hAlign: 1 });
+    emitirTexto(w, 'COTAS', c.interior ? px : xl - 0.06, c.interior ? py : (y1 + y2) / 2, 0.13, textoCota, handleBloque, { rotacion: 90, hAlign: 1, vAlign: c.interior ? 2 : 0 });
   }
 }
 
@@ -396,7 +284,8 @@ function emitirContenidoBloqueCota(w, c, handleBloque) {
 export function exportarDXF(piso, { muebles = false, medidas = [] } = {}) {
   const w = new EscritorDxf();
   const [minX, minY, maxX, maxY] = cajaPiso(piso, { incluirMuebles: muebles });
-  const cotas = construirCotasDxf(piso);
+  const anotaciones = disponerAnotaciones(piso, { incluirMuebles: muebles });
+  const cotas = construirCotasDxf(piso, anotaciones);
 
   // Reservar handles fijos para tablas, diccionario raíz y espacios
   const hDictRaiz = 'C';
@@ -667,22 +556,26 @@ export function exportarDXF(piso, { muebles = false, medidas = [] } = {}) {
     emitirPolilinea(w, 'FALSO_TECHO', pts, hRecMS, { cerrada: true, tipoLinea: 'DASHED' });
   }
 
-  // 4. Cocina, baños y equipamiento fijo
-  for (const q of piso.datos.equipamiento) {
-    emitirEquipamientoCad(w, q, hRecMS);
+  // 4. Cocina, baños y equipamiento fijo (símbolos compartidos)
+  for (const q of ordenarEquipamiento(piso.datos.equipamiento)) {
+    const capa = (q.tipo === 'murete' || q.tipo === 'barandilla' || q.tipo === 'losa') ? 'HUECOS' : 'COCINA_Y_BANOS';
+    emitirTrazosCad(w, capa, trazosEquipamiento(q, { omitirSecundarios: true }), hRecMS);
   }
 
-  // 5. Mobiliario (opcional)
+  // 5. Mobiliario opcional (símbolos compartidos)
   if (muebles) {
-    for (const m of piso.datos.muebles) emitirMuebleCad(w, m, hRecMS);
+    for (const m of ordenarMuebles(piso.datos.muebles)) {
+      emitirTrazosCad(w, 'MUEBLES', trazosMueble(m), hRecMS);
+    }
   }
 
-  // 6. Textos de estancias (nombre, superficie y altura)
+  // 6. Textos de estancias (nombre, superficie y altura en posición automática libre)
   for (const e of piso.datos.espacios) {
     const area = piso.superficie(e.id);
     if (e.parteDe || area < 1.0) continue;
-    const pt = puntoEtiquetaEspacio(piso, e);
-    const tx = pt.x, ty = cadY(pt.y);
+    const info = anotaciones.get(e.id);
+    if (!info) continue;
+    const tx = info.etiqueta.x, ty = cadY(info.etiqueta.y);
     const nombreLimpio = e.nombre.replace(/\s*\([^)]*\)\s*/g, '').trim();
     emitirTexto(w, 'TEXTOS', tx, ty + 0.08, 0.16, nombreLimpio, hRecMS, { hAlign: 1 });
     emitirTexto(w, 'TEXTOS', tx, ty - 0.12, 0.13, `${num(area, 2)} m²`, hRecMS, { hAlign: 1 });
@@ -695,8 +588,10 @@ export function exportarDXF(piso, { muebles = false, medidas = [] } = {}) {
   for (const bc of bloquesCota) {
     const c = bc.cota;
     const rot = c.eje === 'x' ? 0 : 90;
-    const mx = c.eje === 'x' ? (c.p1[0] + c.p2[0]) / 2 : c.pos[0] - 0.06;
-    const my = c.eje === 'x' ? c.pos[1] + 0.06 : (c.p1[1] + c.p2[1]) / 2;
+    const lineaX = c.eje === 'x' ? c.p2[0] : (c.lineaPos ?? c.pos[0]);
+    const lineaY = c.eje === 'x' ? (c.lineaPos ?? c.pos[1]) : c.p2[1];
+    const mx = c.interior ? c.pos[0] : (c.eje === 'x' ? (c.p1[0] + c.p2[0]) / 2 : c.pos[0] - 0.06);
+    const my = c.interior ? c.pos[1] : (c.eje === 'x' ? c.pos[1] + 0.06 : (c.p1[1] + c.p2[1]) / 2);
 
     w.par(0, 'DIMENSION');
     w.par(5, w.handle());
@@ -706,8 +601,8 @@ export function exportarDXF(piso, { muebles = false, medidas = [] } = {}) {
     w.par(100, 'AcDbDimension');
     w.par(2, bc.nombre);
     // 10/20: punto en la línea de cota
-    w.par(10, n(c.eje === 'x' ? c.p2[0] : c.pos[0]));
-    w.par(20, n(c.eje === 'x' ? c.pos[1] : c.p2[1]));
+    w.par(10, n(lineaX));
+    w.par(20, n(lineaY));
     w.par(30, 0);
     // 11/21: punto medio del texto
     w.par(11, n(mx)); w.par(21, n(my)); w.par(31, 0);

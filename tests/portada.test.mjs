@@ -32,4 +32,7 @@ test('portada tiene noindex, icono SVG propio y robots.txt bloqueando rastreo', 
 
   const icono = fs.readFileSync(new URL('../public/icono.svg', import.meta.url), 'utf8');
   assert.ok(icono.trim().startsWith('<svg') && icono.includes('viewBox'));
+
+  const textosPortada = fs.readFileSync(new URL('../src/i18n/es/portada.js', import.meta.url), 'utf8');
+  assert.equal(textosPortada.includes('1:1'), false, 'la portada no debe mostrar 1:1');
 });
