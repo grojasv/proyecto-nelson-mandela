@@ -14,7 +14,7 @@ En Three.js: `(X, Y, Z) = (x, z, y)`. Es una terna a derechas, sin espejos. En D
 - `fuente` (`foto`, `plano`, `tabla`, `supuesto`) y `margen` (m): de dónde sale cada medida.
 
 ## Núcleo (`src/nucleo/piso.js`)
-`crearPiso(datos)` → `solidos` (muros con huecos restados), `falsosTechos`, `superficies()`, `areaEspacio(id)`, `espacioEn(x,y)`, `techoEn(x,y)`, `obstaculos({muebles})`, `mover(desde, hasta, radio, obstaculos)` (colisión), `puntosIman`, `origenDePunto([x,y,z])`, `medir(a,b)` → `{metros, horizontal, vertical, fuente, margen, extremos}`. `num(v, decimales)` da formato español.
+`crearPiso(datos)` → `solidos` (muros con huecos restados), `falsosTechos`, `superficies()`, `areaEspacio(id)`, `superficie(id)` (la que se rotula: suma lo que tenga `parteDe: id`, como el armario empotrado, que no lleva rótulo propio), `espacioEn(x,y)`, `techoEn(x,y)`, `obstaculos({muebles})`, `mover(desde, hasta, radio, obstaculos)` (colisión), `puntosIman`, `origenDePunto([x,y,z])`, `medir(a,b)` → `{metros, horizontal, vertical, fuente, margen, extremos}`. `num(v, decimales)` da formato español.
 
 ## Escena (`src/escena/index.js`)
 ```js

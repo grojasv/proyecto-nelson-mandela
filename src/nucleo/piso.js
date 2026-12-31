@@ -68,6 +68,8 @@ export function crearPiso(datos) {
   });
 
   const areaEspacio = (id) => areaPoligono(espacio.get(id).poligono);
+  /** Superficie para rótulos y fichas: incluye lo que forma parte del espacio (p. ej. su armario empotrado). */
+  const superficie = (id) => areaEspacio(id) + datos.espacios.filter((e) => e.parteDe === id).reduce((a, e) => a + areaEspacio(e.id), 0);
 
   /** Tabla de comparación con el promotor. */
   const superficies = () => {
@@ -167,7 +169,7 @@ export function crearPiso(datos) {
     };
   };
 
-  return { datos, espacio, muro, hueco, solidos, falsosTechos, areaEspacio, superficies, espacioEn, techoEn, obstaculos, mover, puntosIman, origenDePunto, medir };
+  return { datos, espacio, muro, hueco, solidos, falsosTechos, areaEspacio, superficie, superficies, espacioEn, techoEn, obstaculos, mover, puntosIman, origenDePunto, medir };
 }
 
 /** 12.3456 → "12,35" */
