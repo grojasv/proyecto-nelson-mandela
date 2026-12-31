@@ -241,7 +241,7 @@ function dibujarPlantaEnPdf(hoja, piso, { origX, origY, muebles, medidas }) {
 
   // 2. Equipamiento fijo con símbolos reconocibles
   hoja.guardar();
-  for (const q of piso.datos.equipamiento) {
+  for (const q of [...piso.datos.equipamiento].sort((a, b) => (b.tipo === 'losa') - (a.tipo === 'losa'))) {
     const [x0, y0, x1, y1] = q.caja;
     const x = mx(x0), y = my(y0), w = mm(x1 - x0), h = mm(y1 - y0);
     const cx = x + w / 2, cy = y + h / 2;
@@ -412,7 +412,7 @@ function dibujarPlantaEnPdf(hoja, piso, { origX, origY, muebles, medidas }) {
   hoja.grosor(0.22);
   hoja.discontinua([2.2, 1.4]);
   for (const ft of piso.falsosTechos) {
-    if (piso.espacio.get(ft.espacio)?.util) continue;
+    if (piso.espacio.get(ft.espacio)?.parteDe) continue;
     hoja.poligono(ft.poligono.map(([x, y]) => [mx(x), my(y)]), 'S');
   }
   hoja.restaurar();
@@ -484,7 +484,7 @@ function dibujarPlantaEnPdf(hoja, piso, { origX, origY, muebles, medidas }) {
   hoja.guardar();
   const tk = 1.0;
   for (const e of piso.datos.espacios) {
-    if (e.util) continue;
+    if (e.parteDe) continue;
     const ptRef = puntoEtiquetaEspacio(piso, e);
     const ci = cotasInterioresEspacio(e, ptRef);
     for (const c of [ci.horizontal, ci.vertical]) {
@@ -569,8 +569,8 @@ function dibujarPlantaEnPdf(hoja, piso, { origX, origY, muebles, medidas }) {
 
   // 9. Rótulos de estancias (nombre + m² + altura si hay falso techo)
   for (const e of piso.datos.espacios) {
-    const area = piso.areaEspacio(e.id);
-    if (e.util || area < 1.0) continue;
+    const area = piso.superficie(e.id);
+    if (e.parteDe || area < 1.0) continue;
     const pt = puntoEtiquetaEspacio(piso, e);
     const ci = cotasInterioresEspacio(e);
     const compacto = ci.ancho < 1.55 || ci.largo < 1.25;

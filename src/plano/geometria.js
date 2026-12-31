@@ -373,7 +373,7 @@ export function cotasExteriores(piso) {
 export function resumenAlturas(piso) {
   const grupos = new Map();
   for (const e of piso.datos.espacios) {
-    if (e.techo.z === null || e.exterior || e.util) continue;
+    if (e.techo.z === null || e.exterior || e.parteDe) continue;
     const clave = e.techo.z.toFixed(2);
     if (!grupos.has(clave)) grupos.set(clave, { z: e.techo.z, fuente: e.techo.fuente, margen: e.techo.margen, espacios: [] });
     grupos.get(clave).espacios.push(e.nombre);

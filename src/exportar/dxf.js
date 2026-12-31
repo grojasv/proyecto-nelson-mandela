@@ -283,7 +283,7 @@ function construirCotasDxf(piso) {
 
   // Cotas interiores por estancia
   for (const e of piso.datos.espacios) {
-    if (e.util) continue;
+    if (e.parteDe) continue;
     const ci = cotasInterioresEspacio(e);
     for (const c of [ci.horizontal, ci.vertical]) {
       if (c.metros < 0.7) continue;
@@ -662,7 +662,7 @@ export function exportarDXF(piso, { muebles = false, medidas = [] } = {}) {
 
   // 3. Falsos techos en capa FALSO_TECHO (discontinua)
   for (const ft of piso.falsosTechos) {
-    if (piso.espacio.get(ft.espacio)?.util) continue;
+    if (piso.espacio.get(ft.espacio)?.parteDe) continue;
     const pts = ft.poligono.map(([x, y]) => [x, cadY(y)]);
     emitirPolilinea(w, 'FALSO_TECHO', pts, hRecMS, { cerrada: true, tipoLinea: 'DASHED' });
   }
@@ -679,8 +679,8 @@ export function exportarDXF(piso, { muebles = false, medidas = [] } = {}) {
 
   // 6. Textos de estancias (nombre, superficie y altura)
   for (const e of piso.datos.espacios) {
-    const area = piso.areaEspacio(e.id);
-    if (e.util || area < 1.0) continue;
+    const area = piso.superficie(e.id);
+    if (e.parteDe || area < 1.0) continue;
     const pt = puntoEtiquetaEspacio(piso, e);
     const tx = pt.x, ty = cadY(pt.y);
     const nombreLimpio = e.nombre.replace(/\s*\([^)]*\)\s*/g, '').trim();

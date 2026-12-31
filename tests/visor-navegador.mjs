@@ -61,10 +61,10 @@ try {
     await pulsar('#muebles'); assert.equal((await estado()).muebles,true);
     await pulsar('#maqueta'); await foto('maqueta');
     assert.equal((await estado()).modo,'maqueta');
-    assert.equal(await pagina.locator('#rotulos button:visible').count(),datos.espacios.filter(e=>!e.util).length);
+    assert.equal(await pagina.locator('#rotulos button:visible').count(),datos.espacios.filter(e=>!e.parteDe).length);
     await pulsar('#rotulos button:visible >> nth=0');
     assert.equal((await estado()).modo,'paseo');
-    for (const e of datos.espacios.filter(e=>!e.util)) {
+    for (const e of datos.espacios.filter(e=>!e.parteDe)) {
       await pulsar('#maqueta'); await pulsar('#lugar'); await pulsar('#contenido [data-espacio="'+e.id+'"]');
       const s=await estado(); assert.equal(s.modo,'paseo'); assert.equal(s.espacio,e.id);
       if (e.exterior) await foto('terraza');

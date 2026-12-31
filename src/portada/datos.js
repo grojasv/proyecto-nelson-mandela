@@ -7,7 +7,7 @@ export function resumirProyecto(entrada, datosPiso) {
   const sup = piso.superficies();
   const terrazas = datosPiso.espacios.filter((e) => e.exterior);
   const m2Terraza = terrazas.reduce((acc, e) => acc + piso.areaEspacio(e.id), 0);
-  const numEstancias = datosPiso.espacios.filter((e) => !e.util && !e.exterior).length;
+  const numEstancias = datosPiso.espacios.filter((e) => !e.parteDe && !e.exterior).length;
 
   return {
     id: entrada.id,

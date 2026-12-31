@@ -74,7 +74,7 @@ test('cotasInterioresEspacio obtiene luces reales sin depender de constantes fij
 test('puntoEntradaEspacio cae dentro de cada estancia y despejado de obstáculos', () => {
   const obs = piso.obstaculos({ muebles: false });
   for (const e of datos.espacios) {
-    if (e.util) continue;
+    if (e.parteDe) continue;
     const pt = puntoEntradaEspacio(piso, e);
     assert.ok(dentroPoligono(e.poligono, pt[0], pt[1]), `${e.id}: fuera del polígono`);
     for (const { caja: [x0, y0, x1, y1] } of obs) {

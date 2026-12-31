@@ -57,7 +57,7 @@ export async function crearPaneles({piso,visita,escena,medidas,entrar,estancias,
     if (id==='habitaciones') {
       for (const e of estancias) {
         const b=boton(e.nombre,null,()=>{panel.close();entrar(e);});
-        const s=document.createElement('span'); s.className='cifra'; s.textContent=num(piso.areaEspacio(e.id))+' m²';
+        const s=document.createElement('span'); s.className='cifra'; s.textContent=num(piso.superficie(e.id))+' m²';
         b.dataset.espacio=e.id; b.append(s); contenido.append(b);
       }
     }

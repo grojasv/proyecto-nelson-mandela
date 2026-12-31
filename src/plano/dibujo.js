@@ -543,7 +543,7 @@ export function construirCapasPlano(piso, {
   const capaTechos = elSvg('g', { class: 'pl-capa-falsos-techos' });
   if (conFalsosTechos) {
     for (const ft of piso.falsosTechos) {
-      if (piso.espacio.get(ft.espacio)?.util) continue;
+      if (piso.espacio.get(ft.espacio)?.parteDe) continue;
       capaTechos.append(elSvg('polygon', {
         points: puntosSvg(ft.poligono),
         class: 'pl-falso-techo',
@@ -577,7 +577,7 @@ export function construirCapasPlano(piso, {
   const capaCotas = elSvg('g', { class: 'pl-capa-cotas' });
   if (conCotas) {
     for (const e of piso.datos.espacios) {
-      if (e.util) continue;
+      if (e.parteDe) continue;
       const ptRef = puntoEtiquetaEspacio(piso, e);
       const cotas = cotasInterioresEspacio(e, ptRef);
       const ge = elSvg('g', { class: 'pl-cotas-espacio', 'data-espacio': e.id });
@@ -610,8 +610,8 @@ export function construirCapasPlano(piso, {
   const capaEtiquetas = elSvg('g', { class: 'pl-capa-etiquetas' });
   if (conEtiquetas) {
     for (const e of piso.datos.espacios) {
-      const area = piso.areaEspacio(e.id);
-      if (e.util || area < 1.0) continue;
+      const area = piso.superficie(e.id);
+      if (e.parteDe || area < 1.0) continue;
       const pt = puntoEtiquetaEspacio(piso, e);
       const cotas = cotasInterioresEspacio(e);
       const lineas = lineasNombre(e.nombre, cotas.ancho);

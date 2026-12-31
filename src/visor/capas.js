@@ -4,14 +4,14 @@ import { $, boton } from './interfaz.js';
 
 export function capas(piso,camara,entrar) {
   const {espacios,recorrido} = piso.datos;
-  const estancias = espacios.filter(e=>!e.util);
+  const estancias = espacios.filter(e=>!e.parteDe);
   const caja = limites(espacios.flatMap(e=>e.poligono));
   const etiquetas = estancias.map(e=>{
     const centro = limites(e.poligono).centro;
     const p = piso.espacioEn(...centro)?.id===e.id ? centro : recorrido.find(s=>s.espacio===e.id)?.en ?? centro;
     const b = boton(e.nombre,null,()=>entrar(e));
     const s = document.createElement('span');
-    s.className='cifra'; s.textContent=num(piso.areaEspacio(e.id))+' m²'; b.append(s);
+    s.className='cifra'; s.textContent=num(piso.superficie(e.id))+' m²'; b.append(s);
     const linea=document.createElement('i');
     $('rotulos').append(linea,b);
     return {p:[...p,0],b,linea};

@@ -231,7 +231,7 @@ export function crearPlano(contenedor, piso, {
     activoEspacio = id;
     svg.querySelector(`.pl-espacio[data-espacio="${id}"]`)?.classList.add('pl-espacio--activo');
 
-    const area = piso.areaEspacio(id);
+    const area = piso.superficie(id);
     const cotas = cotasInterioresEspacio(e);
     const fuente = e.exterior ? e.techo.fuente : 'plano';
     const margen = e.exterior ? e.techo.margen : (piso.datos.fuentes.plano?.margen ?? 0.04);
