@@ -24,9 +24,21 @@ def validos(m, sitio):
         ok[y0:y0 + h, x0:x0 + w] = b
     return ok
 
-def completar(m, sitio, ok=None):
+def sin_trazos(m, crudo, ok, sitio, parte=0.35):
+    """El filtro de ruido mancha de luz lo enterrado y ya no se distingue de lo que ve poca: junto a lo que en crudo da cero sobra lo mucho más oscuro que
+    su alrededor (trazos al pie de los muebles). Lo demás se queda: es la sombra de contacto."""
+    ok = ok.copy(); y, c = m.mean(2), crudo.mean(2)
+    for x, y0, w, h in sitio:
+        z = (slice(y0, y0 + h), slice(x, x + w)); nulo = c[z] <= 1e-5
+        if min(w, h) <= 12 or not nulo.any(): continue
+        cerca = cv2.dilate(nulo.astype('u1'), np.ones((5, 5), 'u1')).astype(bool)
+        p = (ok[z] & ~cerca).astype('f4'); n = cv2.blur(p, (7, 7), borderType=cv2.BORDER_CONSTANT)  # solo con los de al lado: al otro lado del marco de una ventana ya es la calle
+        ok[z] &= ~(cerca & (n > 1e-3) & (y[z] * n < parte * cv2.blur(y[z] * p, (7, 7), borderType=cv2.BORDER_CONSTANT)))
+    return ok
+
+def completar(m, sitio, ok):
     """Quita los texeles enterrados y rodea cada carta con su propio borde; el fondo queda parecido a lo de alrededor."""
-    ok = validos(m, sitio) if ok is None else ok; r = m.copy(); hecho = np.zeros(ok.shape, bool); H, W = ok.shape
+    r = m.copy(); hecho = np.zeros(ok.shape, bool); H, W = ok.shape
     for x, y, w, h in sitio:
         q = _rellenar(m[y:y + h, x:x + w], ok[y:y + h, x:x + w]); r[y:y + h, x:x + w] = q
         a, b, c, d = min(2, y), min(2, H - y - h), min(2, x), min(2, W - x - w)
@@ -44,7 +56,7 @@ def alisar_franjas(crudo, limpio, sitio, fina=6, media=28):
     return r
 
 def pulir(m, sitio, paso, umbral=0.05):
-    """Quita las manchas suaves que deja el horno: alisa cada carta en escala logarítmica, solo donde el brillo casi no cambia, para no borrar sombras."""
+    """Quita las manchas suaves que deja el horno: alisa cada carta en escala logarítmica, solo donde el brillo casi no cambia o lo que cambia es grano, para no borrar sombras."""
     if not paso: return m
     r = np.log2(np.maximum(m, 1e-6)).astype('f4')
     for x, y, w, h in sitio:
@@ -52,7 +64,9 @@ def pulir(m, sitio, paso, umbral=0.05):
         q = r[y:y + h, x:x + w].copy()
         for s in (paso, paso * 2, paso * 4):
             n = min(int(3 * s), min(w, h) - 1); b = cv2.GaussianBlur(np.pad(q, ((n, n), (n, n), (0, 0)), 'reflect', reflect_type='odd'), (0, 0), s)[n:-n, n:-n];  # bordes que siguen la pendiente: así dos cartas de la misma pared casan
-            d = np.abs(b - q).max(2, keepdims=True); d = cv2.GaussianBlur(d, (0, 0), s)[..., None]; q += (b - q) * np.exp(-(d / umbral) ** 2)
+            d = np.abs(b - q).max(2, keepdims=True); d = cv2.GaussianBlur(d, (0, 0), s)
+            f = b.mean(2); e = np.hypot(*np.gradient(f)) * s; e = cv2.dilate(e, np.ones((2 * int(s) + 1,) * 2, 'u1'), borderType=cv2.BORDER_REPLICATE)  # una sombra sigue ahí tras alisar; el grano, no
+            q += (b - q) * np.exp(-(np.minimum(d, e) / umbral) ** 2)[..., None]
         a, b, c, d = min(2, y), min(2, m.shape[0] - y - h), min(2, x), min(2, m.shape[1] - x - w); r[y - a:y + h + b, x - c:x + w + d] = np.pad(q, ((a, b), (c, d), (0, 0)), 'edge')
     return np.exp2(r)
 

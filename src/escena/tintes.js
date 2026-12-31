@@ -2,8 +2,10 @@
 import { color } from './obra.js';
 
 export const TINTES = { madera: '#c9ab85', lino: '#ffffff', punto: '#ffffff', lana: '#ffffff', cesped: '#76804f', senda: '#a8a298', hoja: '#5b7440', tronco: '#8b7a62' };
+/** Retoque (lineal) sobre el color de los datos: el revelado aclara y enfría el suelo, y así se ve del pardo que tiene. */
+const RETOQUE = { roble: [0.92, 0.85, 0.765] };
 /** Color lineal medio de un material con textura, o null si no lleva. */
-export const tinte = (mat, acabados) => (acabados[mat] ? color(acabados[mat].color) : TINTES[mat] ? color(TINTES[mat]) : null);
+export const tinte = (mat, acabados) => (acabados[mat] ? color(acabados[mat].color).map((v, k) => v * (RETOQUE[mat]?.[k] ?? 1)) : TINTES[mat] ? color(TINTES[mat]) : null);
 /** Planta guardada en planta.bin → { alto, tronco, hojas } en metros, z hacia arriba. */
 export function leerPlanta(buffer) {
   const c = new Uint32Array(buffer, 0, 5), r = { alto: c[4] / 1000 }; let b = 20; const alinea = () => { b += -b & 3; };

@@ -17,12 +17,14 @@ export function construir(piso, { recursos = {}, detalle = 1, muebles = true, ex
 /** Qué mapa de luz usa cada capa. 'corte' y 'horno' no llevan. */
 export const ATLAS = { fijo: 'fijo', techo: 'fijo', mueble: 'mueble', ext: 'ext', propio: 'ext' };
 export const PLANOS = { fijo: { lado: 2048, dens: 64 }, mueble: { lado: 1024, dens: 64 }, ext: { lado: 1024, dens: 6 } };
-const SIN_LUZ = new Set(['vidrio', 'espejo', 'junta', 'lamas']);
+/** Juntas, lamas y sombras de contacto: rayas pintadas sobre una cara. Ni reciben luz horneada, ni tapan, ni se miden, ni se exportan. */
+export const DIBUJOS = new Set(['junta', 'lamas', 'sombra']);
+const SIN_LUZ = new Set(['vidrio', 'espejo', ...DIBUJOS]), DE_PLANTA = new Set(['tronco', 'hoja']);
 
 /** Lista, en orden fijo, las cartas (caras grandes) y los vértices sueltos de cada mapa. */
 export function repartir(piezas) {
   const r = Object.fromEntries(Object.keys(PLANOS).map((k) => [k, { cartas: [], sueltos: [], n: 0 }]));
-  for (const p of piezas) {
+  for (const p of [...piezas.filter((q) => !DE_PLANTA.has(q.mat)), ...piezas.filter((q) => DE_PLANTA.has(q.mat))]) { // la planta, al final: si no se descarga, los demás no cambian de número
     const a = r[ATLAS[p.capa]]; p.luz = null;
     if (!a || p.emite || SIN_LUZ.has(p.mat)) continue;
     const n = p.pos.length / 3, libre = new Uint8Array(n).fill(1);

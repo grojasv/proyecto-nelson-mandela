@@ -10,11 +10,11 @@ function edificio(o, d, suelo) {
     o.quad([pt(s0, z0), pt(s1, z0), pt(s1, z1), pt(s0, z1)], e === 0 ? [sig, 0, 0] : [0, sig, 0], [[s0, z0], [s1, z0], [s1, z1], [s0, z1]], { dens });
   };
   const ventana = (e, p, sig, s0, s1, z0, z1, hojas = 2) => { // marco oscuro algo saliente y vidrio que refleja
-    const g = 0.05 * sig, c = (a0, a1, h0, h1, k0, k1) => { const [k, m] = [Math.min(p + k0, p + k1), Math.max(p + k0, p + k1)]; e === 0 ? o.caja([k, a0, h0], [m, a1, h1]) : o.caja([a0, k, h0], [a1, m, h1]); };
+    const g = 0.1 * sig, c = (a0, a1, h0, h1, k0, k1) => { const [k, m] = [Math.min(p + k0, p + k1), Math.max(p + k0, p + k1)]; e === 0 ? o.caja([k, a0, h0], [m, a1, h1]) : o.caja([a0, k, h0], [a1, m, h1]); };
     o.con('ext', OSCURO, 0.6); const m = 0.09;
     c(s0, s1, z1 - 0.22, z1, 0, g); c(s0, s1, z0, z0 + m, 0, g); c(s0, s0 + m, z0, z1, 0, g); c(s1 - m, s1, z0, z1, 0, g);
     for (let k = 1; k < hojas; k++) { const a = s0 + ((s1 - s0) * k) / hojas; c(a - 0.06, a + 0.06, z0, z1, 0, g); }
-    o.con('ext', CRISTAL, 0.04); q(e, p + g * 0.4, s0 + m, s1 - m, z0 + m, z1 - 0.22, sig, 0.5);
+    o.con('ext', CRISTAL, 0.04); q(e, p + g * 0.7, s0 + m, s1 - m, z0 + m, z1 - 0.22, sig, 0.5);
   };
   o.en({ id: 'edificio', espacio: 'exterior', capa: 'ext' });
   // cuerpo por módulos: bandas blancas y paños topo detrás de los balcones, en planos que no se pisan

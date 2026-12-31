@@ -1,27 +1,31 @@
 // Malla ligera para exportar: una parte por objeto de los datos, con su id por nombre, en metros y sin mapas de luz.
 import * as THREE from 'three';
 import { Obra } from './obra.js';
-import { fundir } from './malla.js';
-import { rectangulos } from './partes/muros.js';
+import { fundir, DIBUJOS } from './malla.js';
+import { rectangulos, carasVistas, clasePared, pintarCara } from './partes/muros.js';
 import { ponerHuecos } from './partes/huecos.js';
 import { ponerEquipamiento, ponerInstalaciones } from './partes/equipo.js';
 import { ponerMuebles } from './partes/muebles.js';
 import { tinte } from './tintes.js';
 import { medidaTextura } from './materiales.js';
 
-const CON_TEXTURA = new Set(['roble', 'gres', 'gresExterior', 'madera']);
+const CON_TEXTURA = new Set(['roble', 'gres', 'gresExterior', 'azulejo', 'madera']);
 
 /** Piezas ligeras con id de los datos. Sin Three.js, para poder comprobarlas en los tests. */
 export function piezasParaExportar(piso, { muebles = false, recursos = {} } = {}) {
   const { datos } = piso, o = new Obra({ detalle: 0, recursos }), ac = datos.acabados;
-  for (const s of piso.solidos) { o.en({ id: s.muro, capa: 'fijo' }).con('liso', ac.blanco.color, 0.9); o.caja([s.caja[0], s.caja[1], s.z[0]], [s.caja[2], s.caja[3], s.z[1]]); }
+  const cortes = [0, 1, 2].map((k) => datos.espacios.filter((e) => e.paredes === 'azulejo').flatMap((e) => (k < 2 ? e.poligono.map((p) => p[k]) : [e.techo.z])));
+  for (const s of piso.solidos) { // cada muro, una caja cerrada; lo que da a un baño lleva su azulejo
+    o.en({ id: s.muro, capa: 'fijo' }); const [x0, y0, x1, y1] = s.caja;
+    for (const c of carasVistas([[[x0, y0, s.z[0]], [x1, y1, s.z[1]]]], [], (p, n) => (n[2] ? 'blanco' : clasePared(piso, p)), cortes)) pintarCara(o, c, c.clase, ac);
+  }
   for (const e of datos.espacios) { // suelo de cada espacio, como losa fina bajo la cota 0
     o.en({ id: e.id, capa: 'fijo' }).con(e.suelo, '#ffffff', 0.5);
     for (const [x0, y0, x1, y1] of rectangulos(e.poligono)) o.caja([x0, y0, -0.02], [x1, y1, 0]);
   }
   piso.falsosTechos.forEach((f, i) => { o.en({ id: `techo-${f.espacio}-${i}`, capa: 'techo' }).con('liso', ac.blanco.color, 0.9); for (const [x0, y0, x1, y1] of rectangulos(f.poligono)) o.caja([x0, y0, f.z[0]], [x1, y1, f.z[1]]); });
   ponerHuecos(o, piso); ponerEquipamiento(o, piso); ponerInstalaciones(o, piso); if (muebles) ponerMuebles(o, piso);
-  return o.piezas.filter((p) => p.idx.length && !['malla', 'junta', 'lamas'].includes(p.mat));
+  return o.piezas.filter((p) => p.idx.length && p.mat !== 'malla' && !DIBUJOS.has(p.mat));
 }
 
 export function grupoParaExportar(piso, { texturas = {}, medias = {}, ...opciones } = {}) {

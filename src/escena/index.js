@@ -1,7 +1,8 @@
 // Escena 3D del piso. Contrato en docs/CONTRATOS.md. La malla sale de los datos; la luz, del horno (herramientas/).
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
-import { construir, repartir, uvCarta, fundir, ATLAS } from './malla.js';
+import { construir, repartir, uvCarta, fundir, ATLAS, DIBUJOS } from './malla.js';
+import { crearDescarga } from './descarga.js';
 import { crearMateriales, ARCHIVOS } from './materiales.js';
 import { crearCielo, crearVegetacion } from './cielo.js';
 import { leerPlanta, huella } from './tintes.js';
@@ -11,12 +12,18 @@ import { grupoParaExportar } from './exportable.js';
 const RAIZ = `${import.meta.env?.BASE_URL ?? '/'}escena/`;
 const SOL_EN_FOTO = 0.5947; // columna del sol en la foto del cielo
 
-const pedir = async (ruta, tipo) => { const r = await fetch(RAIZ + ruta); if (!r.ok || r.headers.get('content-type')?.includes('text/html')) throw new Error('No se pudo cargar ' + ruta); return r[tipo](); };
+const traer = crearDescarga(RAIZ), json = (r) => r.json(), bytes = (T) => async (r) => new T(await r.arrayBuffer());
 
 async function textura(ruta, { color = true, repetir = true, anisotropia = 1, mip = true } = {}) {
-  const b = await createImageBitmap(await pedir(ruta, 'blob'), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  const b = await traer(ruta, async (r) => createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })); if (!b) return null;
   const t = new THREE.Texture(b); t.flipY = false; t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = repetir ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
   t.generateMipmaps = mip; t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.anisotropy = anisotropia; t.needsUpdate = true; t.name = ruta; return t;
+}
+
+/** Color lineal medio de una imagen, por si falta texturas.json. */
+function mediaDe(imagen) {
+  const c = new OffscreenCanvas(16, 16).getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(imagen, 0, 0, 16, 16); const d = c.getImageData(0, 0, 16, 16).data;
+  return [0, 1, 2].map((k) => { let s = 0; for (let i = k; i < d.length; i += 4) s += (d[i] / 255) ** 2.2; return Math.max(0.01, s / 256); });
 }
 
 export async function crearEscena(piso, { renderer, calidad = 'alta', alProgresar = () => {} }) {
@@ -26,30 +33,36 @@ export async function crearEscena(piso, { renderer, calidad = 'alta', alProgresa
   // --- descarga
   let hechas = 0, total = 0; const cuenta = (p) => { total++; return p.then((v) => { alProgresar(Math.min(0.8, (0.8 * ++hechas) / total)); return v; }); };
   const aniso = Math.min(alta ? 8 : 4, renderer.capabilities.getMaxAnisotropy());
-  const luces = await cuenta(pedir(`luz/${id}/luz.json`, 'json')).catch(() => null), L = `luz/${id}/`, mapa = (n) => cuenta(textura(L + n + '.webp', { color: false, repetir: false, mip: false })), bin = (n) => cuenta(pedir(L + n + '.bin', 'arrayBuffer'));
-  const nombres = ARCHIVOS.filter((n) => alta || !n.endsWith('_n')), sufijo = alta ? '' : '-media';
-  const [medias, plantaBin, laminas, cielo, texs, mapas, sueltos, sitios] = await Promise.all([
-    cuenta(pedir('texturas.json', 'json')), cuenta(pedir('planta.bin', 'arrayBuffer')), cuenta(textura('laminas.webp', { repetir: false })), cuenta(textura('cielo.webp')),
+  const L = `luz/${id}/`, luces = await cuenta(traer(L + 'luz.json', json)), mapa = (n) => cuenta(textura(L + n + '.webp', { color: false, repetir: false, mip: false })),
+    delPiso = async (n) => (await mapa(n + (alta ? '' : '-media'))) ?? mapa(n + (alta ? '-media' : '')), // si no llega, la misma luz en la otra resolución
+    bin = (n, T = Uint8Array) => cuenta(traer(L + n + '.bin', bytes(T)));
+  const nombres = ARCHIVOS.filter((n) => alta || !n.endsWith('_n'));
+  const [mediasJson, planta, laminas, foto, texs, mapas, sueltos, sitios] = await Promise.all([
+    cuenta(traer('texturas.json', json)), cuenta(traer('planta.bin', async (r) => leerPlanta(await r.arrayBuffer()))), cuenta(textura('laminas.webp', { repetir: false })), cuenta(textura('cielo.webp')),
     Promise.all(nombres.map((n) => cuenta(textura(n + '.webp', { color: !n.endsWith('_n'), anisotropia: aniso })))),
-    luces ? Promise.all(['fijo-vacio' + sufijo, 'mueble', 'ext'].map(mapa)) : [], luces ? Promise.all(['fijo-vacio', 'fijo-amueblado', 'mueble', 'ext'].map(bin)) : [], luces ? Promise.all(['fijo', 'mueble', 'ext'].map((k) => bin(k + '-sitio'))) : [],
+    luces ? Promise.all([delPiso('fijo-vacio'), mapa('mueble'), mapa('ext')]) : [], luces ? Promise.all(['fijo-vacio', 'fijo-amueblado', 'mueble', 'ext'].map((k) => bin(k))) : [], luces ? Promise.all(['fijo', 'mueble', 'ext'].map((k) => bin(k + '-sitio', Uint16Array))) : [],
   ]);
-  cielo.wrapT = THREE.ClampToEdgeWrapping;
-  const texturas = Object.fromEntries(nombres.map((n, i) => [n, texs[i]]));
+  const liso = (...c) => { const t = new THREE.DataTexture(new Uint8Array([...c, 255]), 1, 1); t.needsUpdate = true; return t; }, blanco = liso(128, 128, 128);
+  const cielo = foto ?? liso(118, 132, 146); cielo.colorSpace = THREE.SRGBColorSpace; cielo.wrapT = THREE.ClampToEdgeWrapping;
+  const texturas = Object.fromEntries(nombres.map((n, i) => [n, texs[i]]).filter(([, t]) => t)); // lo que falte se pinta de su color liso
+  const medias = mediasJson ?? Object.fromEntries(Object.entries(texturas).map(([n, t]) => [n, mediaDe(t.image)]));
   const mapasLuz = { 'fijo-vacio': mapas[0], mueble: mapas[1], ext: mapas[2] }, vert = { 'fijo-vacio': sueltos[0], 'fijo-amueblado': sueltos[1], mueble: sueltos[2], ext: sueltos[3] }, sitio = { fijo: sitios[0], mueble: sitios[1], ext: sitios[2] };
-  for (const o of [vert, sitio]) for (const k in o) if (o[k]) o[k] = o === vert ? new Uint8Array(o[k]) : new Uint16Array(o[k]);
+  vert['fijo-vacio'] ??= vert['fijo-amueblado']; vert['fijo-amueblado'] ??= vert['fijo-vacio'];
 
   // --- malla
-  const recursos = { planta: leerPlanta(plantaBin) }, piezas = construir(piso, { recursos }).filter((p) => p.capa !== 'horno'), partes = repartir(piezas);
-  const casa = (k) => luces && luces.atlas[k].cartas === partes[k].cartas.length && luces.atlas[k].sueltos === partes[k].n;
+  const recursos = { planta }, piezas = construir(piso, { recursos }).filter((p) => p.capa !== 'horno'), partes = repartir(piezas);
+  const casa = (k) => luces && luces.atlas[k].cartas === partes[k].cartas.length && (luces.atlas[k].sueltos === partes[k].n || (!planta && k === 'mueble')); // la planta va la última: sin ella, lo demás sigue en su sitio
   const conLuz = ['fijo', 'mueble', 'ext'].every(casa);
-  if (!conLuz) console.warn('La luz horneada no corresponde a estos datos: se usa una luz de ambiente aproximada. Hay que volver a hornear (herramientas/).');
-  else if (luces.huella !== huella(piezas)) console.warn('La malla ha cambiado algo desde que se horneó la luz: puede haber sombras fuera de sitio. Conviene volver a hornear (herramientas/).');
+  if (!luces) console.warn('Sin luz horneada: se usa una luz de ambiente aproximada.');
+  else if (!conLuz) console.warn('La luz horneada no corresponde a estos datos: se usa una luz de ambiente aproximada. Hay que volver a hornear (herramientas/).');
+  else if (planta && luces.huella !== huella(piezas)) console.warn('La malla ha cambiado algo desde que se horneó la luz: puede haber sombras fuera de sitio. Conviene volver a hornear (herramientas/).');
+  const conMapa = (k) => conLuz && sitio[k] && mapasLuz[k === 'fijo' ? 'fijo-vacio' : k], conVert = (k) => conLuz && vert[k === 'fijo' ? 'fijo-vacio' : k]; // lo que no llegó usa la luz de repuesto
   const lado = (k) => luces.atlas[k].lado, cod = (v) => Math.round(255 * Math.min(1, Math.max(0, (Math.log2(v) - (luces?.bajo ?? -7)) / (luces?.pasos ?? 9.5))));
 
   // --- estancias: caja para corregir reflejos, luz media y su entorno
-  const salas = new Map(), blanco = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); blanco.needsUpdate = true;
+  const salas = new Map();
   let conMuebles = false;
-  const mapaDe = (atlas) => (!conLuz ? blanco : mapasLuz[atlas === 'fijo' ? (conMuebles ? 'fijo-amueblado' : 'fijo-vacio') : atlas] ?? mapasLuz['fijo-vacio']);
+  const mapaDe = (atlas) => (atlas !== 'fijo' ? mapasLuz[atlas] : (conMuebles && mapasLuz['fijo-amueblado']) || mapasLuz['fijo-vacio']) ?? blanco;
   for (const e of [...datos.espacios, { id: 'exterior' }, { id: 'fuera' }]) {
     const q = e.poligono, dentro = q && !e.exterior, xs = q?.map((p) => p[0]) ?? [0, 0], ys = q?.map((p) => p[1]) ?? [0, 0], h = e.techo?.z ?? 2.6;
     const min = new THREE.Vector3(Math.min(...xs), 0, Math.min(...ys)), max = new THREE.Vector3(Math.max(...xs), h, Math.max(...ys)), centro = min.clone().add(max).multiplyScalar(0.5); centro.y = 1.25;
@@ -57,7 +70,7 @@ export async function crearEscena(piso, { renderer, calidad = 'alta', alProgresa
     // de dónde viene la luz si no hay mapa: la lámpara de las estancias interiores o la ventana
     const v = datos.huecos.find((h) => h.cajon !== undefined && h.une.includes(e.id)), f = datos.instalaciones.find((p) => p.espacio === e.id && ['foco', 'plafon'].includes(p.tipo)), foco = new THREE.Vector4();
     if (v) foco.set((v.caja[0] + v.caja[2]) / 2, (v.z[0] + v.z[1]) / 2, (v.caja[1] + v.caja[3]) / 2, 1.6); else if (f) foco.set(f.x, f.z - 0.25, f.y, 0.9);
-    const s = conLuz ? luces.salas.vacio[e.id] : null; salas.set(e.id, { id: e.id, min, max, centro, foco, caja: dentro, luz: { value: dentro ? (s ?? 0.35) : 1 }, env: null, mapa: mapaDe });
+    const s = conLuz ? luces.salas.vacio[e.id] : null; salas.set(e.id, { id: e.id, min, max, centro, foco, caja: dentro, artificial: dentro && !v, luz: { value: dentro ? (s ?? 0.35) : 1 }, env: null, mapa: mapaDe });
   }
 
   const mats = crearMateriales({ datos, texturas, medias, luces, calidad });
@@ -82,7 +95,8 @@ export async function crearEscena(piso, { renderer, calidad = 'alta', alProgresa
       if (!p.luz || !conLuz) { for (let i = 0; i < n; i++) uvl[(p.base + i) * 3 + 2] = -1; continue; }
       for (let i = 0; i < n; i++) {
         const c = p.luz.carta[i], v = p.base + i;
-        if (c >= 0) { const [a, b] = uvCarta(sitio[atlas], c, p.luz.esquina[i], lado(atlas)); uvl.set([a, b, 1], v * 3); continue; }
+        if (c >= 0) { if (!conMapa(atlas)) { uvl[v * 3 + 2] = -1; continue; } const [a, b] = uvCarta(sitio[atlas], c, p.luz.esquina[i], lado(atlas)); uvl.set([a, b, 1], v * 3); continue; }
+        if (!conVert(atlas)) { uvl[v * 3 + 2] = -1; continue; }
         const s = p.luz.suelto[i] * 3, A = vert[atlas === 'fijo' ? 'fijo-vacio' : atlas]; luz.set(A.subarray(s, s + 3), v * 3); luz2?.set(vert['fijo-amueblado'].subarray(s, s + 3), v * 3);
       }
     }
@@ -90,13 +104,13 @@ export async function crearEscena(piso, { renderer, calidad = 'alta', alProgresa
     g.setAttribute('uvl', new THREE.BufferAttribute(uvl, 3)); g.setAttribute('luz', new THREE.BufferAttribute(luz, 3, true)); g.setIndex(new THREE.BufferAttribute(q.index, 1));
     if (luz2) cambian.push({ g, vacio: g.attributes.luz, amueblado: new THREE.BufferAttribute(luz2, 3, true) });
     const m = new THREE.Mesh(g, mats.material(mat, espacio, atlas, salas.get(espacio) ?? salas.get('fuera'))); m.name = clave; m.matrixAutoUpdate = false;
-    const ext = atlas === 'ext', clara = ['vidrio', 'malla', 'junta', 'lamas'].includes(mat); m.castShadow = !ext && !clara && capa !== 'corte'; m.receiveShadow = !ext;
-    if (mat === 'vidrio') m.renderOrder = 10; if (['malla', 'barrotes', 'junta', 'lamas'].includes(mat)) m.renderOrder = 8;
+    const ext = atlas === 'ext', clara = ['vidrio', 'malla'].includes(mat) || DIBUJOS.has(mat); m.castShadow = !ext && !clara && capa !== 'corte'; m.receiveShadow = !ext;
+    if (mat === 'vidrio') m.renderOrder = 10; if (['malla', 'barrotes'].includes(mat) || DIBUJOS.has(mat)) m.renderOrder = 8;
     capas[capa].add(m); mallas.push(m); m.userData.medible = !ext && !clara;
   }
   alProgresar(0.88);
 
-  const domo = crearCielo(cielo, medias.cielo ?? 4, sol, SOL_EN_FOTO, mats.comun), verde = crearVegetacion(piso, laminas, mats.comun, sol, calidad);
+  const domo = crearCielo(cielo, medias.cielo ?? 4, sol, SOL_EN_FOTO, mats.comun), verde = laminas && crearVegetacion(piso, laminas, mats.comun, sol, calidad);
   capas.ext.add(domo); if (verde) capas.ext.add(verde);
 
   // --- espejos: reflejo de verdad solo cuando se está en su estancia
@@ -147,13 +161,13 @@ export async function crearEscena(piso, { renderer, calidad = 'alta', alProgresa
   let pendiente = null;
   const ponerMuebles = (si) => {
     si = !!si; conMuebles = si; refrescar(); ponerLuz(); sombra();
-    if (si && conLuz && !mapasLuz['fijo-amueblado']) return (pendiente ??= textura(L + 'fijo-amueblado' + sufijo + '.webp', { color: false, repetir: false, mip: false }).then((t) => { mapasLuz['fijo-amueblado'] = t; if (conMuebles) { ponerLuz(); entornos(CON_ENTORNO); } }));
+    if (si && conLuz && !mapasLuz['fijo-amueblado']) return (pendiente ??= delPiso('fijo-amueblado').then((t) => { pendiente = null; mapasLuz['fijo-amueblado'] = t; if (conMuebles) { ponerLuz(); entornos(CON_ENTORNO); } }));
     entornos(CON_ENTORNO); return Promise.resolve();
   };
 
   // exposición: se abre en las estancias oscuras y se cierra en la terraza. Depende solo del sitio (media de lo que hay alrededor sin
   // atravesar muros), no del tiempo: el visor deja de dibujar al pararse y una transición a medias se quedaría congelada.
-  const metaDe = (x, y) => { const e = piso.espacioEn(x, y); if (!e || e.exterior) return [0.95, 1]; const l = salas.get(e.parteDe ?? e.id).luz.value; return [2.2 * (0.3 / l) ** 0.7, 0.5]; };
+  const metaDe = (x, y) => { const e = piso.espacioEn(x, y); if (!e || e.exterior) return [0.95, 1]; const s = salas.get(e.parteDe ?? e.id); return [(s.artificial ? 1.45 : 2.2) * (0.3 / s.luz.value) ** 0.7, 0.5]; }; // con lámpara, más cerrada: que se vea caer la luz del techo a los rincones
   const tapia = piso.solidos.filter((s) => s.z[0] < 1.5 && s.z[1] > 1.5).map((s) => s.caja), macizo = (x, y) => tapia.some((c) => x > c[0] && x < c[2] && y > c[1] && y < c[3]);
   const exponer = (x, y) => {
     if (modo === 'maqueta') return [2.1, 1];
