@@ -158,10 +158,10 @@ const TIPOS = {
     };
     const zt = zm + 0.012, bt = hc + (ind ? 0.5 : 0.56);
     tela(bt, D - 0.004, zt + 0.012, 0.2, -0.002, 11, BLANCO, 'lino');
-    tela(bt - 0.13, bt + 0.13, zt + 0.032, 0.18, 0.0, 21, '#f4f1ea', 'lino'); // vuelta del embozo
+    tela(bt - 0.13, bt + 0.13, zt + 0.032, 0.18, 0.004, 11, '#f4f1ea', 'lino'); // vuelta del embozo
     // caída en los pies
     { const nu = 30, nv = 7, z1 = zt + 0.024; o.con('lino', BLANCO, 0.95); o.rejilla(nu, nv, (i, j) => { const u = i / nu, v = j / nv; return [0.0 + u * W, D - 0.03 + 0.03 * Math.min(1, v * 3) + 0.006 * ruido(u * 9, v * 3, 4) * v, z1 - (v < 0.34 ? 0.02 * (v * 3) ** 2 : 0.02 + (v - 0.34) * 0.36)]; }, { uv: (i, j) => [(i / nu) * W, (j / nv) * 0.3], fuera: [0, 1, 0.3] }); }
-    tela(D - 0.62, D - 0.16, zt + 0.04, 0.23, 0.008, 31, BEIGE, 'punto'); // manta
+    tela(D - 0.62, D - 0.16, zt + 0.04, 0.23, 0.008, 11, BEIGE, 'punto'); // manta: mismas arrugas que el edredón, para que no la atraviese
     // almohadas
     const pw = ind ? 0.66 : W > 1.45 ? 0.68 : 0.6, xs = ind ? [W / 2] : [W * 0.265, W * 0.735];
     xs.forEach((a, k) => { o.con('lino', '#f3f0ea', 0.95); almohada(o, a, hc + 0.13, zm + 0.2, pw, 0.42, 0.17, 0.5, 3 + k); o.con('lino', '#e7e0d3', 0.95); almohada(o, a + (k ? -0.02 : 0.02), hc + 0.27, zm + 0.185, pw * 0.94, 0.38, 0.16, 0.62, 13 + k); });
