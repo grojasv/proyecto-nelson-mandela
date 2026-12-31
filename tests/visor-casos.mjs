@@ -25,7 +25,9 @@ export async function casosMovil(browser,url) {
   // Demorar la promesa sin sustituir el modelo ni su carga de recursos.
   await pagina.route(/\/src\/escena\/index\.js$/,r=>r.fulfill({contentType:'text/javascript',body:`
     import { crearEscena as crear } from '/src/escena/index.js?real';
+    window.arranques=0;
     export async function crearEscena(...args) {
+      if (++window.arranques<=4) throw new Error('sin escena');
       const escena=await crear(...args);
       const poner=escena.ponerMuebles;
       escena.ponerMuebles=async si=>{
@@ -35,19 +37,21 @@ export async function casosMovil(browser,url) {
       return escena;
     }
   `}));
-  // Respuesta HTML en lugar del archivo. Tres fallos, luego un fallo transitorio.
+  // La escena no arranca cuatro veces: tres al entrar y una al reintentar.
+  // Además, un archivo suelto falla dos veces: se repite solo ese, sin volver a empezar.
   let intentos=0;
-  await pagina.route('**/escena/planta.bin',r=>++intentos<=4
+  await pagina.route('**/escena/planta.bin',r=>++intentos<=2
     ? r.fulfill({contentType:'text/html',body:'error'}) : r.continue());
   await pagina.goto(url); await listo();
-  assert.equal(intentos,3);
+  assert.equal(await pagina.evaluate(()=>window.arranques),3);
   assert.equal((await estado()).modo,'plano');
   assert.match(await pagina.innerText('#sin3d'),/descargar/);
   await foto('reintentar');
   const inicio=await pagina.evaluate(()=>performance.timeOrigin);
   await pulsar('#reintentar');
   await pagina.waitForFunction(()=>visor.estado().hay3D);
-  assert.equal(intentos,5);
+  assert.equal(await pagina.evaluate(()=>window.arranques),5);
+  assert.equal(intentos,3);
   assert.equal(await pagina.evaluate(()=>performance.timeOrigin),inicio);
   assert.equal((await estado()).modo,'paseo');
   await pulsar('#muebles');
