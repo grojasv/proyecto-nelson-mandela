@@ -10,6 +10,9 @@ import {
   cotasExteriores,
   puntoEntradaEspacio,
   puntosIman2D,
+  carasIman2D,
+  ajustarPuntoAIman2D,
+  calcularEscalaGrafica,
   resumenAlturas,
   disponerAnotaciones,
 } from '../src/plano/geometria.js';
@@ -135,4 +138,34 @@ test('disponerAnotaciones coloca rótulos y cotas evitando sanitarios, muebles y
   const sofa = datos.muebles.find((m) => m.tipo === 'sofa');
   assert.ok(trazosMueble(cama).filter((p) => p.estilo === 'muebleDetalle').length >= 1, 'cama debe llevar almohadas');
   assert.ok(trazosMueble(sofa).filter((p) => p.estilo === 'muebleTrazo').length >= 1, 'sofá debe llevar división de cojines');
+});
+
+test('calcularEscalaGrafica usa siempre tramos exactos con mitad sin redondeo erróneo', () => {
+  for (const ppm of [8, 15, 22, 29.5, 40, 58, 90, 140, 220, 400, 700]) {
+    const e = calcularEscalaGrafica(ppm);
+    const fin = parseFloat(e.etiquetaFin.replace(' m', '').replace(',', '.'));
+    const mitad = parseFloat(e.etiquetaMitad.replace(',', '.'));
+    assert.ok(Math.abs(fin - e.metros) < 1e-9, `ppm=${ppm}: fin=${e.etiquetaFin} vs ${e.metros}`);
+    assert.ok(Math.abs(mitad - e.metros / 2) < 1e-9, `ppm=${ppm}: mitad=${e.etiquetaMitad} vs ${e.metros / 2}`);
+    assert.equal(e.etiqueta0, '0');
+  }
+});
+
+test('ajustarPuntoAIman2D imanta a jambas de puerta (0,82 m) y a caras de muro intermedias', () => {
+  const imanes = puntosIman2D(piso);
+  const caras = carasIman2D(piso);
+
+  // Ambas jambas de la puerta del dormitorio 3 deben medir 0,82 m exactos
+  const j1 = ajustarPuntoAIman2D(4.53, 5.15, imanes, caras, { radioEsquina: 0.45, radioCara: 0.25 });
+  const j2 = ajustarPuntoAIman2D(5.34, 5.15, imanes, caras, { radioEsquina: 0.45, radioCara: 0.25 });
+  assert.equal(j1.iman, true);
+  assert.equal(j2.iman, true);
+  const resPuerta = piso.medir(j1.p, j2.p);
+  assert.ok(Math.abs(resPuerta.metros - 0.82) < 0.01, `puerta dormitorio 3 dio ${resPuerta.metros}`);
+
+  // Punto cerca del centro de un muro largo (sin esquinas cerca) debe imantarse a la cara x=0
+  const cara = ajustarPuntoAIman2D(0.06, 2.5, imanes, caras, { radioEsquina: 0.35, radioCara: 0.25 });
+  assert.equal(cara.iman, true);
+  assert.equal(cara.tipo, 'cara');
+  assert.ok(Math.abs(cara.p[0] - 0) < 1e-6, `esperado x=0, obtenido ${cara.p[0]}`);
 });

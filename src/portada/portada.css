@@ -229,7 +229,70 @@
   filter: brightness(0.92);
 }
 
-@media (max-width: 520px) {
+@media (max-width: 600px) {
+  .pt-pagina {
+    padding: 14px 16px 24px;
+  }
+  .pt-cabecera {
+    padding-bottom: 12px;
+  }
+  .pt-marca {
+    margin-bottom: 8px;
+    font-size: 11px;
+  }
+  .pt-titulo {
+    font-size: 23px;
+    line-height: 1.12;
+    margin-bottom: 6px;
+    max-width: none;
+  }
+  .pt-subtitulo {
+    font-size: 13.5px;
+    line-height: 1.38;
+  }
+  .pt-cuerpo {
+    padding: 12px 0 18px;
+  }
+  .pt-lista-cab {
+    margin-bottom: 8px;
+  }
+  .pt-proyecto {
+    padding: 12px 0;
+    gap: 12px;
+  }
+  .pt-lamina {
+    aspect-ratio: 16 / 9;
+    max-height: 152px;
+    padding: 8px;
+  }
+  .pt-info {
+    gap: 8px;
+  }
+  .pt-etiquetas {
+    font-size: 11px;
+    gap: 6px 10px;
+  }
+  .pt-nombre {
+    font-size: 22px;
+  }
+  .pt-resumen {
+    font-size: 13.5px;
+    line-height: 1.35;
+  }
+  .pt-metricas {
+    margin: 0;
+    padding: 8px 0;
+    gap: 8px;
+  }
+  .pt-metrica dt {
+    font-size: 11px;
+  }
+  .pt-metrica dd {
+    font-size: 14px;
+  }
+  .pt-acciones {
+    padding-top: 2px;
+  }
   .pt-enlace {
     width: 100%;
   }

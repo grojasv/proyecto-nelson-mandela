@@ -14,7 +14,7 @@
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; font: 400 16px/1.5 var(--letra); color: var(--tinta); background: var(--papel); }
 button, input, textarea, select { font: inherit; color: inherit; }
-button { cursor: pointer; }
+button { cursor: pointer; -webkit-tap-highlight-color: rgb(31 29 27 / .12); }
 :focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .cifra { font-family: var(--cifras); font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

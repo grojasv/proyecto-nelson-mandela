@@ -176,4 +176,5 @@ export function crearPiso(datos) {
 export const cmMargen = (m) => Math.ceil(m * 100 - 1e-6);
 
 /** 12.3456 → "12,35" */
-export const num = (v, d = 2) => v.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
+// El pellizco de 1e-9 redondea hacia arriba los medios que el coma flotante deja justo por debajo (10,835 → 10,84).
+export const num = (v, d = 2) => (v + Math.sign(v) * 1e-9).toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });

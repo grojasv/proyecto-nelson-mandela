@@ -332,6 +332,130 @@ export function puntosIman2D(piso) {
   return lista.map(({ _prio, ...rest }) => rest);
 }
 
+/**
+ * Caras (segmentos 2D de muros cortados, huecos, equipamiento y polígonos de estancias)
+ * para imantar puntos intermedios sobre paredes o jambas además de esquinas.
+ */
+export function carasIman2D(piso) {
+  const orden = { foto: 0, tabla: 1, plano: 2, supuesto: 3 };
+  const mapa = new Map();
+  const meter = (x0, y0, x1, y1, fuente) => {
+    if (Math.hypot(x1 - x0, y1 - y0) < 0.01) return;
+    const inv = x0 > x1 + 1e-6 || (Math.abs(x0 - x1) <= 1e-6 && y0 > y1);
+    const ax = inv ? x1 : x0, ay = inv ? y1 : y0;
+    const bx = inv ? x0 : x1, by = inv ? y0 : y1;
+    const clave = `${Math.round(ax * 500)},${Math.round(ay * 500)}:${Math.round(bx * 500)},${Math.round(by * 500)}`;
+    const prio = orden[fuente] ?? 3;
+    const prev = mapa.get(clave);
+    if (!prev || prio < prev.prio) {
+      mapa.set(clave, { a: [ax, ay], b: [bx, by], fuente, prio });
+    }
+  };
+  const meterCaja = ([x0, y0, x1, y1], fuente) => {
+    meter(x0, y0, x1, y0, fuente);
+    meter(x1, y0, x1, y1, fuente);
+    meter(x1, y1, x0, y1, fuente);
+    meter(x0, y1, x0, y0, fuente);
+  };
+  for (const h of piso.datos.huecos) meterCaja(h.caja, h.fuente);
+  for (const q of piso.datos.equipamiento) meterCaja(q.caja, q.fuente);
+  for (const s of solidosEnCorte(piso)) {
+    const m = piso.muro.get(s.muro);
+    meterCaja(s.caja, m?.fuente ?? 'plano');
+  }
+  for (const e of piso.datos.espacios) {
+    const pol = e.poligono;
+    for (let i = 0; i < pol.length; i++) {
+      const p0 = pol[i], p1 = pol[(i + 1) % pol.length];
+      meter(p0[0], p0[1], p1[0], p1[1], 'plano');
+    }
+  }
+  return [...mapa.values()].map(({ prio, ...rest }) => rest);
+}
+
+/**
+ * Ajusta un punto 2D al imán más cercano: da prioridad a esquinas cercanas y, si no,
+ * proyecta sobre la cara de muro, hueco o equipamiento más próxima.
+ */
+export function ajustarPuntoAIman2D(mundoX, mundoY, imanes, caras = [], {
+  radioEsquina = 0.25,
+  radioCara = 0.18,
+} = {}) {
+  let mejorEsq = null, dEsq = radioEsquina;
+  for (const q of imanes) {
+    const d = Math.hypot(q.p[0] - mundoX, q.p[1] - mundoY);
+    if (d < dEsq) { dEsq = d; mejorEsq = q; }
+  }
+
+  let mejorCara = null, dCara = radioCara;
+  for (const c of caras) {
+    const [ax, ay] = c.a, [bx, by] = c.b;
+    const dx = bx - ax, dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    if (len2 < 1e-10) continue;
+    const t = Math.max(0, Math.min(1, ((mundoX - ax) * dx + (mundoY - ay) * dy) / len2));
+    const px = ax + t * dx, py = ay + t * dy;
+    const d = Math.hypot(mundoX - px, mundoY - py);
+    if (d < dCara) {
+      dCara = d;
+      mejorCara = { x: px, y: py, fuente: c.fuente };
+    }
+  }
+
+  if (mejorEsq && (!mejorCara || dEsq <= radioEsquina * 0.55 || dEsq <= dCara + 0.08)) {
+    return { p: [mejorEsq.p[0], mejorEsq.p[1], 0], iman: true, tipo: 'esquina', fuente: mejorEsq.fuente };
+  }
+  if (mejorCara) {
+    return { p: [mejorCara.x, mejorCara.y, 0], iman: true, tipo: 'cara', fuente: mejorCara.fuente };
+  }
+  return { p: [mundoX, mundoY, 0], iman: false, tipo: null, fuente: null };
+}
+
+/**
+ * Tramos de escala gráfica cuya mitad y cuartos son siempre exactos (sin redondeos engañosos).
+ */
+export const ESCALAS_GRAFICAS = [0.1, 0.2, 0.4, 0.8, 1, 2, 4, 8, 10, 20];
+
+function decimalesExactos(v) {
+  if (Math.abs(v - Math.round(v)) < 1e-6) return 0;
+  if (Math.abs(v * 10 - Math.round(v * 10)) < 1e-6) return 1;
+  return 2;
+}
+
+/**
+ * Calcula una escala gráfica exacta para la escala actual en píxeles por metro.
+ * Garantiza que la marca intermedia es exactamente la mitad de la marca final.
+ */
+export function calcularEscalaGrafica(pxPorMetro, { objetivoPx = 92, minPx = 72, maxPx = 148 } = {}) {
+  const ppm = Math.max(0.5, pxPorMetro);
+  let mejorM = null;
+  let mejorDif = Infinity;
+  for (const m of ESCALAS_GRAFICAS) {
+    const px = m * ppm;
+    if (px >= minPx && px <= maxPx) {
+      const dif = Math.abs(px - objetivoPx);
+      if (dif < mejorDif) { mejorDif = dif; mejorM = m; }
+    }
+  }
+  if (mejorM === null) {
+    let mejorLog = Infinity;
+    for (const m of ESCALAS_GRAFICAS) {
+      const px = m * ppm;
+      const dif = Math.abs(Math.log(Math.max(1e-3, px) / objetivoPx));
+      if (dif < mejorLog) { mejorLog = dif; mejorM = m; }
+    }
+  }
+  const mitad = mejorM / 2;
+  return {
+    metros: mejorM,
+    mitad,
+    barraPx: Math.max(24, Math.round(mejorM * ppm)),
+    etiqueta0: '0',
+    etiquetaMitad: num(mitad, decimalesExactos(mitad)),
+    etiquetaFin: `${num(mejorM, decimalesExactos(mejorM))} m`,
+  };
+}
+
 /** Cotas exteriores globales y de fachada principal para planos técnicos (PDF/DXF). */
 export function cotasExteriores(piso) {
   const muros = piso.datos.muros;
@@ -778,6 +902,11 @@ export function disponerAnotaciones(piso, { incluirMuebles = true } = {}) {
     }
 
     etiquetasColocadas.push(mejor.et.caja);
+    // Franja interior real en torno al rótulo (para que no se salga de su habitación en móvil)
+    const segsH = segmentosEnLinea(pol, 'x', mejor.et.y);
+    const segH = segsH.find(([a, b]) => mejor.et.x >= a - 0.02 && mejor.et.x <= b + 0.02) ?? [ex0, ex1];
+    const segsV = segmentosEnLinea(pol, 'y', mejor.et.x);
+    const segV = segsV.find(([a, b]) => mejor.et.y >= a - 0.02 && mejor.et.y <= b + 0.02) ?? [ey0, ey1];
     resultado.set(e.id, {
       etiqueta: {
         x: mejor.et.x,
@@ -785,6 +914,7 @@ export function disponerAnotaciones(piso, { incluirMuebles = true } = {}) {
         w: wEtiq,
         h: hEtiq,
         caja: mejor.et.caja,
+        cajaLibre: [segH[0], segV[0], segH[1], segV[1]],
         compacto,
         sobreMueble: mejor.et.sobreMueble,
       },

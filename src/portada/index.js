@@ -19,6 +19,7 @@ function obtenerDatosProyecto(entrada) {
 }
 
 export function montarPortada(contenedor) {
+  if (typeof document !== 'undefined') document.title = t('titulo');
   const proyectos = [];
   for (const entrada of indice) {
     const datos = obtenerDatosProyecto(entrada);

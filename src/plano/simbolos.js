@@ -141,8 +141,7 @@ export function trazosEquipamiento(q, { simplificado = false, omitirSecundarios 
 
   if (q.tipo === 'platoDucha') {
     const ins = 0.04;
-    const dx = q.desague === 'este' ? x1 - 0.20 : q.desague === 'oeste' ? x0 + 0.20 : cx;
-    const dy = q.desague === 'sur' ? y1 - 0.20 : q.desague === 'norte' ? y0 + 0.20 : cy;
+    const [dx, dy] = q.desague ?? [cx, cy];
     return [
       rect(x0, y0, w, h, 'sanitario'),
       rect(x0 + ins, y0 + ins, w - ins * 2, h - ins * 2, 'equipoTrazo', 0.02),

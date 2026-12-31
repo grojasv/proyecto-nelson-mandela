@@ -1,2 +1,3 @@
+# Se permite el rastreo para que los buscadores lean el «noindex» de cada página.
 User-agent: *
-Disallow: /
+Disallow:
