@@ -169,3 +169,16 @@ test('ajustarPuntoAIman2D imanta a jambas de puerta (0,82 m) y a caras de muro i
   assert.equal(cara.tipo, 'cara');
   assert.ok(Math.abs(cara.p[0] - 0) < 1e-6, `esperado x=0, obtenido ${cara.p[0]}`);
 });
+
+test('la segunda esquina se busca a escuadra con la primera, sin medir la diagonal del muro', () => {
+  const imanes = puntosIman2D(piso), caras = carasIman2D(piso), radios = { radioEsquina: 0.55, radioCara: 0.35 };
+  for (const h of datos.huecos) {
+    const [x0, y0, x1, y1] = h.caja, enX = x1 - x0 > y1 - y0;
+    const a = [x0, y0, 0], cerca = enX ? [x1, y1 - 0.02] : [x1 - 0.02, y1]; // el dedo cae junto a la esquina opuesta
+    const b = ajustarPuntoAIman2D(...cerca, imanes, caras, { ...radios, desde: a }).p;
+    assert.ok(Math.abs(Math.hypot(b[0] - a[0], b[1] - a[1]) - (enX ? x1 - x0 : y1 - y0)) < 0.006, h.id + ' ' + b);
+  }
+  // Una diagonal de verdad, de esquina a esquina de una habitación, no se toca
+  const d = ajustarPuntoAIman2D(5.34, 5.11, imanes, caras, { ...radios, desde: [2.946, 0, 0] }).p;
+  assert.ok(d[0] - 2.946 > 2 && d[1] > 5);
+});

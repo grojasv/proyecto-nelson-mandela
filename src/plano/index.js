@@ -745,7 +745,7 @@ export function crearPlano(contenedor, piso, {
     const pxPorMetro = escalaPxPorU() * ESCALA_SVG;
     const radioEsquina = Math.min(0.55, (esTactil ? 20 : 14) / Math.max(5, pxPorMetro));
     const radioCara = Math.min(0.35, (esTactil ? 15 : 10) / Math.max(5, pxPorMetro));
-    return ajustarPuntoAIman2D(mundoX, mundoY, imanes, caras, { radioEsquina, radioCara });
+    return ajustarPuntoAIman2D(mundoX, mundoY, imanes, caras, { radioEsquina, radioCara, desde: puntoA });
   }
 
   function crearEtiquetaMedida(x, y, res) {

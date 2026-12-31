@@ -376,15 +376,27 @@ export function carasIman2D(piso) {
 /**
  * Ajusta un punto 2D al imán más cercano: da prioridad a esquinas cercanas y, si no,
  * proyecta sobre la cara de muro, hueco o equipamiento más próxima.
+ * Con `desde` (el primer punto de la medida), si la esquina elegida queda torcida solo por el
+ * grueso de un muro, prefiere otra esquina al alcance que quede a escuadra: 1,32 m y no la diagonal, 1,35.
  */
 export function ajustarPuntoAIman2D(mundoX, mundoY, imanes, caras = [], {
   radioEsquina = 0.25,
   radioCara = 0.18,
+  desde = null,
 } = {}) {
   let mejorEsq = null, dEsq = radioEsquina;
   for (const q of imanes) {
     const d = Math.hypot(q.p[0] - mundoX, q.p[1] - mundoY);
     if (d < dEsq) { dEsq = d; mejorEsq = q; }
+  }
+  if (desde && mejorEsq) {
+    const dx = Math.abs(mejorEsq.p[0] - desde[0]), dy = Math.abs(mejorEsq.p[1] - desde[1]);
+    const largo = dx > dy ? 0 : 1, corto = 1 - largo, torcida = Math.min(dx, dy);
+    if (torcida > 0.005 && torcida < 0.3 && Math.max(dx, dy) > 0.4) {
+      // misma jamba, otra cara del muro: solo cambia en el sentido del grueso
+      const recta = imanes.find((q) => Math.abs(q.p[largo] - mejorEsq.p[largo]) <= 0.005 && Math.abs(q.p[corto] - desde[corto]) <= 0.005);
+      if (recta && Math.hypot(recta.p[0] - mundoX, recta.p[1] - mundoY) < radioEsquina) mejorEsq = recta;
+    }
   }
 
   let mejorCara = null, dCara = radioCara;
