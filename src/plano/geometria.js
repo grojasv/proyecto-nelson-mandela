@@ -329,7 +329,8 @@ export function puntosIman2D(piso) {
       existente._prio = prioridad;
     }
   }
-  return lista.map(({ _prio, ...rest }) => rest);
+  const jambas = piso.datos.huecos.flatMap(({ caja: [x0, y0, x1, y1] }) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
+  return lista.map(({ _prio, ...rest }) => ({ ...rest, jamba: jambas.some(([x, y]) => Math.hypot(x - rest.p[0], y - rest.p[1]) < 0.015) }));
 }
 
 /**
@@ -384,10 +385,11 @@ export function ajustarPuntoAIman2D(mundoX, mundoY, imanes, caras = [], {
   radioCara = 0.18,
   desde = null,
 } = {}) {
-  let mejorEsq = null, dEsq = radioEsquina;
+  // Casi a la misma distancia gana la jamba de un hueco: lo que se mide es la puerta, no el pilar de al lado.
+  let mejorEsq = null, dEsq = radioEsquina, valor = Infinity;
   for (const q of imanes) {
-    const d = Math.hypot(q.p[0] - mundoX, q.p[1] - mundoY);
-    if (d < dEsq) { dEsq = d; mejorEsq = q; }
+    const d = Math.hypot(q.p[0] - mundoX, q.p[1] - mundoY), v = q.jamba ? d - radioEsquina * 0.1 : d;
+    if (d < radioEsquina && v < valor) { valor = v; dEsq = d; mejorEsq = q; }
   }
   if (desde && mejorEsq) {
     const dx = Math.abs(mejorEsq.p[0] - desde[0]), dy = Math.abs(mejorEsq.p[1] - desde[1]);

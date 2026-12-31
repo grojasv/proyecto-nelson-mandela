@@ -182,3 +182,9 @@ test('la segunda esquina se busca a escuadra con la primera, sin medir la diagon
   const d = ajustarPuntoAIman2D(5.34, 5.11, imanes, caras, { ...radios, desde: [2.946, 0, 0] }).p;
   assert.ok(d[0] - 2.946 > 2 && d[1] > 5);
 });
+
+test('entre la jamba y el pilar pegado a ella, casi a la misma distancia, gana la jamba; con zoom se puede elegir el pilar', () => {
+  const imanes = puntosIman2D(piso), caras = carasIman2D(piso);
+  assert.ok(Math.abs(ajustarPuntoAIman2D(4.5, 5.11, imanes, caras, { radioEsquina: 0.55, radioCara: 0.35 }).p[0] - 4.526) < 0.006);
+  assert.ok(Math.abs(ajustarPuntoAIman2D(4.49, 5.11, imanes, caras, { radioEsquina: 0.1, radioCara: 0.07 }).p[0] - 4.487) < 0.006);
+});
