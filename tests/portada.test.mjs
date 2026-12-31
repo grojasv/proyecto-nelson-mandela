@@ -35,4 +35,6 @@ test('portada tiene noindex, icono SVG propio y robots.txt bloqueando rastreo', 
 
   const textosPortada = fs.readFileSync(new URL('../src/i18n/es/portada.js', import.meta.url), 'utf8');
   assert.equal(textosPortada.includes('1:1'), false, 'la portada no debe mostrar 1:1');
+  assert.equal(textosPortada.includes('Archivo de proyectos'), false, 'la portada no debe sonar a estudio de arquitectura');
+  assert.ok(textosPortada.includes("'proyecto.abrir': 'Abrir'"), 'el botón principal debe decir Abrir');
 });

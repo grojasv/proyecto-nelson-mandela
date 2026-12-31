@@ -1,15 +1,15 @@
-// Textos en español de la portada de proyectos.
+// Textos en español de la portada en lenguaje corriente.
 export default {
-  'titulo': 'Planos y visores de arquitectura',
-  'marca': 'Archivo de proyectos',
-  'subtitulo': 'Documentación en metros para estudio y reforma: planta interactiva, recorrido tridimensional y exportación a CAD y papel.',
-  'proyectos.titulo': 'Proyectos',
-  'proyectos.uno': '1 proyecto disponible',
-  'proyectos.varios': '{n} proyectos disponibles',
-  'proyectos.vacio': 'No hay proyectos publicados todavía.',
-  'proyecto.abrir': 'Abrir proyecto',
-  'proyecto.util': 'Útil interior',
+  'titulo': 'El piso a escala, por dentro y en plano',
+  'marca': 'Visita en 3D y plano',
+  'subtitulo': 'Pasea por las habitaciones, prueba con o sin muebles, toma medidas y guarda tus ideas o descárgalas en PDF.',
+  'proyectos.titulo': 'Viviendas',
+  'proyectos.uno': '1 vivienda',
+  'proyectos.varios': '{n} viviendas',
+  'proyectos.vacio': 'Todavía no hay viviendas publicadas.',
+  'proyecto.abrir': 'Abrir',
+  'proyecto.util': 'Interior útil',
   'proyecto.terraza': 'Terraza',
   'proyecto.estancias': 'Estancias',
-  'pie.nota': 'Base métrica obtenida de planos y fotografías calibradas. Comprobar siempre en obra antes de encargar o construir.',
+  'pie.nota': 'Medidas sacadas de planos y fotos calibradas. Comprueba siempre con metro antes de encargar muebles o empezar una obra.',
 };

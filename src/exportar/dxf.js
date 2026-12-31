@@ -277,15 +277,59 @@ function emitirContenidoBloqueCota(w, c, handleBloque) {
   }
 }
 
+function resolverPropuestaDxf(piso, { propuesta = null, nombre = '' } = {}) {
+  if (propuesta && typeof propuesta === 'object') {
+    const nom = String(propuesta.nombre ?? '').trim();
+    const notas = String(propuesta.notas ?? '').replace(/\r\n?/g, '\n').trim();
+    if (nom || notas) return { hayPropuesta: true, nombre: nom, notas };
+    return { hayPropuesta: false, nombre: '', notas: '' };
+  }
+  const nom = String(nombre ?? '').trim();
+  const nomProyecto = String(piso.datos.proyecto?.nombre ?? '').trim();
+  if (!nom || nom.toLowerCase() === nomProyecto.toLowerCase()) {
+    return { hayPropuesta: false, nombre: '', notas: '' };
+  }
+  return { hayPropuesta: true, nombre: nom, notas: '' };
+}
+
+function envolverLineasDxf(texto, maxChars = 92) {
+  const salida = [];
+  const raw = String(texto ?? '').replace(/\r\n?/g, '\n').split('\n');
+  for (const linea of raw) {
+    const limpia = linea.trim();
+    if (!limpia) {
+      if (salida.length && salida.at(-1) !== '') salida.push('');
+      continue;
+    }
+    const palabras = limpia.split(/\s+/);
+    let actual = '';
+    for (const pal of palabras) {
+      if (!actual) {
+        actual = pal;
+      } else if (actual.length + 1 + pal.length <= maxChars) {
+        actual += ` ${pal}`;
+      } else {
+        salida.push(actual);
+        actual = pal;
+      }
+    }
+    if (actual) salida.push(actual);
+  }
+  while (salida.length && salida.at(-1) === '') salida.pop();
+  return salida;
+}
+
 /**
  * Exporta el piso en formato DXF (metros, escala real 1:1, $INSUNITS = 6).
- * Contrato: exportarDXF(piso, { muebles, medidas }) → string
+ * Contrato: exportarDXF(piso, { muebles, medidas, nombre, propuesta }) → string
  */
-export function exportarDXF(piso, { muebles = false, medidas = [] } = {}) {
+export function exportarDXF(piso, { muebles = false, medidas = [], nombre = '', propuesta = null } = {}) {
   const w = new EscritorDxf();
   const [minX, minY, maxX, maxY] = cajaPiso(piso, { incluirMuebles: muebles });
   const anotaciones = disponerAnotaciones(piso, { incluirMuebles: muebles });
   const cotas = construirCotasDxf(piso, anotaciones);
+  const prop = resolverPropuestaDxf(piso, { propuesta, nombre });
+  const lineasNotasProp = prop.notas ? envolverLineasDxf(prop.notas, 92) : [];
 
   // Reservar handles fijos para tablas, diccionario raíz y espacios
   const hDictRaiz = 'C';
@@ -313,9 +357,10 @@ export function exportarDXF(piso, { muebles = false, medidas = [] } = {}) {
     cota: c,
   }));
 
-  // Calcular límites CAD incluyendo cotas y bloque de aviso
+  // Calcular límites CAD incluyendo cotas, bloque de aviso y notas de la propuesta
+  const altoNotasCad = lineasNotasProp.length ? 0.45 + lineasNotasProp.length * 0.22 : 0;
   const extMinX = minX - 1.5;
-  const extMinY = cadY(maxY) - 2.6;
+  const extMinY = cadY(maxY) - 2.6 - altoNotasCad;
   const extMaxX = maxX + 1.5;
   const extMaxY = cadY(minY) + 1.8;
 
@@ -628,17 +673,30 @@ export function exportarDXF(piso, { muebles = false, medidas = [] } = {}) {
     emitirLinea(w, 'MEDIDAS', x1, y1, x2, y2, hRecMS, { color: col });
     emitirCirculo(w, 'MEDIDAS', x1, y1, 0.04, hRecMS, { color: col });
     emitirCirculo(w, 'MEDIDAS', x2, y2, 0.04, hRecMS, { color: col });
-    const etiq = `${num(res.metros, 2)} m (±${cmMargen(res.margen)} cm, ${t(`pdf.fuente.corta.${res.fuente}`)})` + (med.nota ? ` — ${med.nota}` : '');
+    const difAltura = res.vertical >= 0.005 ? `, ${t('dxf.diferenciaAltura', { z: num(res.vertical, 2) })}` : '';
+    const etiq = `${num(res.metros, 2)} m (±${cmMargen(res.margen)} cm, ${t(`pdf.fuente.corta.${res.fuente}`)}${difAltura})` + (med.nota ? ` — ${med.nota}` : '');
     emitirTexto(w, 'MEDIDAS', (x1 + x2) / 2, (y1 + y2) / 2 + 0.08, 0.13, etiq, hRecMS, { hAlign: 1, color: col });
   }
 
   // 9. Aviso de fiabilidad y notas técnicas en TEXTOS debajo del plano
   const yAviso = cadY(maxY) - 0.75;
-  emitirTexto(w, 'TEXTOS', minX, yAviso, 0.22, `${piso.datos.proyecto.nombre} — ${piso.datos.proyecto.subtitulo ?? ''}`, hRecMS);
+  const etiquetaEstado = prop.hayPropuesta
+    ? (prop.nombre ? `${t('pdf.propuesta')}: ${prop.nombre}` : t('pdf.propuesta'))
+    : t('pdf.estadoActual');
+  emitirTexto(w, 'TEXTOS', minX, yAviso, 0.22, `${piso.datos.proyecto.nombre} — ${etiquetaEstado}`, hRecMS);
   emitirTexto(w, 'TEXTOS', minX, yAviso - 0.34, 0.16, t('aviso.titulo'), hRecMS, { color: 1 });
   emitirTexto(w, 'TEXTOS', minX, yAviso - 0.62, 0.13, t('aviso.cuerpo'), hRecMS);
   emitirTexto(w, 'TEXTOS', minX, yAviso - 0.88, 0.12, `${t('dxf.notaEscala')} ${t('dxf.notaNorte')}`, hRecMS, { color: 8 });
   emitirTexto(w, 'TEXTOS', minX, yAviso - 1.12, 0.12, t('dxf.notaFuentes'), hRecMS, { color: 8 });
+  if (lineasNotasProp.length) {
+    let yNota = yAviso - 1.48;
+    emitirTexto(w, 'TEXTOS', minX, yNota, 0.14, t('pdf.notasPropuesta'), hRecMS, { color: 1 });
+    yNota -= 0.26;
+    for (const lin of lineasNotasProp) {
+      if (lin) emitirTexto(w, 'TEXTOS', minX, yNota, 0.12, lin, hRecMS);
+      yNota -= lin ? 0.21 : 0.14;
+    }
+  }
 
   w.par(0, 'ENDSEC');
 

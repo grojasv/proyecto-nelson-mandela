@@ -128,13 +128,17 @@
   fill: #4f4a44;
 }
 .pl-etiqueta-fondo {
-  fill: rgb(255 255 255 / 0.9);
+  fill: rgb(255 255 255 / 0.88);
   stroke: rgb(217 213 205 / 0.55);
-  stroke-width: 1.2;
+  stroke-width: 1;
+}
+.pl-etiqueta--compacta .pl-etiqueta-fondo {
+  fill: rgb(255 255 255 / 0.78);
+  stroke: none;
 }
 .pl-etiqueta--sobre-mueble .pl-etiqueta-fondo {
-  fill: rgb(255 255 255 / 0.95);
-  stroke: rgb(180 174 164 / 0.75);
+  fill: rgb(255 255 255 / 0.94);
+  stroke: rgb(180 174 164 / 0.7);
 }
 .pl-etiqueta-nombre {
   font-family: var(--letra);
@@ -148,7 +152,11 @@
 }
 
 /* Medidas del usuario y mira de medición */
+.pl-medida { cursor: pointer; }
+.pl-raiz--midiendo .pl-capa-medidas { pointer-events: none; }
+.pl-medida-hit { stroke: transparent; stroke-width: 18px; vector-effect: non-scaling-stroke; }
 .pl-medida-linea { stroke-width: 2.4px; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.pl-medida--activa .pl-medida-linea { stroke-width: 3.4px; }
 .pl-medida-remate { stroke-width: 2px; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .pl-medida-punto { stroke: var(--hoja); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
 .pl-medida--foto { stroke: var(--foto); color: var(--foto); }
@@ -170,11 +178,13 @@
 }
 
 .pl-mira { pointer-events: none; }
-.pl-mira-tallo { stroke: var(--acento); stroke-width: 1.8; stroke-dasharray: 6 5; opacity: 0.7; }
-.pl-mira-cruz { stroke: var(--acento); stroke-width: 2.2; }
-.pl-mira-aro { fill: none; stroke: var(--acento); stroke-width: 2.2; }
-.pl-mira-iman { fill: var(--acento-suave); stroke: var(--acento); stroke-width: 2.8; }
-.pl-mira-linea { stroke: var(--acento); stroke-width: 2.8; stroke-dasharray: 9 6; }
+.pl-mira-tallo { stroke: var(--acento); stroke-width: 1.8px; stroke-dasharray: 5 4; opacity: 0.85; vector-effect: non-scaling-stroke; }
+.pl-mira-cruz-halo { stroke: rgb(255 255 255 / 0.92); stroke-width: 4.2px; stroke-linecap: round; }
+.pl-mira-cruz { stroke: var(--acento); stroke-width: 2px; stroke-linecap: round; }
+.pl-mira-aro { fill: rgb(255 255 255 / 0.6); stroke: var(--acento); stroke-width: 2px; }
+.pl-mira-iman { fill: var(--acento-suave); stroke: var(--acento); stroke-width: 2.2px; }
+.pl-mira-centro { fill: var(--acento); stroke: none; }
+.pl-mira-linea { stroke: var(--acento); stroke-width: 2.4px; stroke-dasharray: 7 5; vector-effect: non-scaling-stroke; }
 
 /* Marca de posición y rumbo */
 .pl-posicion { pointer-events: none; }
@@ -244,10 +254,53 @@
 .pl-escala-seg:nth-child(odd) { background: var(--tinta); }
 .pl-escala-seg:nth-child(even) { background: var(--hoja); }
 .pl-escala-marcas {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: baseline;
+  white-space: nowrap;
   line-height: 1.1;
+}
+.pl-escala-m0 { text-align: left; }
+.pl-escala-mm { text-align: center; }
+.pl-escala-mf { text-align: right; }
+
+/* Ajustes compactos para móvil pequeño o apaisado (p. ej. 640×360 con Medir) */
+.pl-raiz--compacto .pl-barra-medir {
+  left: 6px;
+  right: 6px;
+  top: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+  line-height: 1.2;
+}
+.pl-raiz--compacto .pl-escala {
+  left: 6px;
+  bottom: 6px;
+  padding: 4px 7px;
+  font-size: 11px;
+}
+.pl-raiz--compacto .pl-escala-barra {
+  height: 5px;
+  margin-bottom: 2px;
+}
+.pl-raiz--compacto .pl-controles {
+  right: 6px;
+  bottom: 6px;
+}
+.pl-raiz--compacto .pl-ficha {
+  left: 6px;
+  right: 56px;
+  bottom: 6px;
+  padding: 10px 12px;
+}
+.pl-raiz--compacto .pl-ficha-datos {
+  gap: 5px 8px;
+  margin-bottom: 6px;
+}
+.pl-raiz--compacto .pl-ficha-fiab {
+  padding: 5px 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
 }
 
 /* Barra de ayuda al medir */
@@ -269,6 +322,16 @@
   gap: 8px;
   font-size: 13px;
   line-height: 1.25;
+}
+@media (min-width: 700px) {
+  .pl-barra-medir {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    width: fit-content;
+    max-width: calc(100% - 24px);
+    padding: 6px 14px;
+  }
 }
 .pl-barra-medir[hidden] { display: none; }
 .pl-barra-medir-btn {

@@ -116,7 +116,7 @@
 <script type="module">
 import * as THREE from 'three';
 import datos from '../proyectos/nelson-mandela/piso.json';
-import { crearPiso, num } from '../src/nucleo/piso.js';
+import { crearPiso, num, cmMargen } from '../src/nucleo/piso.js';
 import { crearPlano } from '../src/plano/index.js';
 import { crearAlmacen, montarPanelPropuestas, generarId } from '../src/propuestas/index.js';
 
@@ -133,7 +133,7 @@ let midiendo = false;
 let mostrarPos = false;
 let medidas = [];
 let vistas = [];
-let nombrePropuesta = '';
+let propuestaActiva = null;
 
 const plano = crearPlano(zonaPlano, piso, {
   alTocarEspacio(id) {
@@ -150,7 +150,7 @@ const plano = crearPlano(zonaPlano, piso, {
     medidas = [...medidas, m];
     plano.ponerMedidas(medidas);
     const res = piso.medir(a, b);
-    estadoEl.textContent = `Medida: ${num(res.metros, 2)} m (±${Math.round(res.margen * 100)} cm, ${res.fuente})`;
+    estadoEl.textContent = `Medida: ${num(res.metros, 2)} m (±${cmMargen(res.margen)} cm, ${res.fuente})`;
   },
 });
 
@@ -162,7 +162,7 @@ function cargarDesdeUrl() {
   if (!desdeUrl) return;
   medidas = [...desdeUrl.medidas];
   vistas = [...desdeUrl.vistas];
-  nombrePropuesta = desdeUrl.nombre;
+  propuestaActiva = { nombre: desdeUrl.nombre, notas: desdeUrl.notas ?? '' };
   plano.ponerMedidas(medidas);
   estadoEl.textContent = `Propuesta cargada desde enlace: ${desdeUrl.nombre}`;
 }
@@ -175,7 +175,7 @@ const panel = montarPanelPropuestas(zonaProp, {
   aplicar(p) {
     medidas = [...p.medidas];
     vistas = [...p.vistas];
-    nombrePropuesta = p.nombre;
+    propuestaActiva = { nombre: p.nombre, notas: p.notas ?? '' };
     plano.ponerMedidas(medidas);
     estadoEl.textContent = `Aplicada: ${p.nombre} (${medidas.length} medidas)`;
   },
@@ -222,13 +222,13 @@ btnPanel.addEventListener('click', () => {
 
 document.getElementById('btn-dxf').addEventListener('click', async () => {
   const { exportarDXF, descargar } = await import('../src/exportar/index.js');
-  const dxf = exportarDXF(piso, { muebles, medidas });
+  const dxf = exportarDXF(piso, { muebles, medidas, propuesta: propuestaActiva });
   descargar(`${datos.proyecto.id}.dxf`, dxf, 'application/dxf;charset=utf-8');
   estadoEl.textContent = `DXF generado (${dxf.length} caracteres).`;
 });
 document.getElementById('btn-pdf').addEventListener('click', async () => {
   const { exportarPDF, descargar } = await import('../src/exportar/index.js');
-  const pdf = exportarPDF(piso, { muebles, medidas, nombre: nombrePropuesta });
+  const pdf = exportarPDF(piso, { muebles, medidas, propuesta: propuestaActiva });
   descargar(`${datos.proyecto.id}-1-50.pdf`, pdf, 'application/pdf');
   estadoEl.textContent = `PDF 1:50 generado (${pdf.length} bytes).`;
 });

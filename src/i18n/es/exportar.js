@@ -10,6 +10,10 @@ export default {
   'pdf.fecha': 'Fecha',
   'pdf.hoja': 'Hoja {actual} de {total}',
   'pdf.propuesta': 'Propuesta',
+  'pdf.estadoActual': 'Estado actual',
+  'pdf.notasPropuesta': 'Notas de la propuesta',
+  'pdf.verHoja': 'Continúa en la hoja {hoja}',
+  'pdf.diferenciaAltura': 'Diferencia de altura: {z} m',
   'pdf.sinMuebles': 'Sin mobiliario',
   'pdf.conMuebles': 'Con mobiliario orientativo',
   'pdf.cuadroSuperficies': 'Cuadro de superficies útiles (m²)',
@@ -48,5 +52,6 @@ export default {
   'dxf.notaEscala': 'Unidades: metros (1:1). Ejes: X derecha, Y arriba (fachada principal arriba).',
   'dxf.notaNorte': 'Norte geográfico no confirmado.',
   'dxf.notaFuentes': 'Fuentes: Foto (±3 cm), Plano a escala (±4 cm), Supuesta (±10 cm).',
+  'dxf.diferenciaAltura': 'diferencia de altura {z} m',
   'dxf.falsoTecho': 'FALSO TECHO h={z}m',
 };

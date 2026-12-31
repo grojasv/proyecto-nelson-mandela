@@ -134,23 +134,87 @@ function formatearDiferencia(v) {
   return (v > 0 ? '+' : '−') + num(Math.abs(v), 2);
 }
 
-/** Parte texto en líneas que caben en `maxAnchoMm`. */
+/** Parte texto de un párrafo en líneas que caben en `maxAnchoMm` (rompe palabras muy largas si hace falta). */
 function envolverTexto(str, claveFuente, tamPt, maxAnchoMm) {
   const palabras = String(str ?? '').trim().split(/\s+/).filter(Boolean);
   if (!palabras.length) return [];
   const lineas = [];
-  let actual = palabras[0];
-  for (let i = 1; i < palabras.length; i++) {
-    const prueba = `${actual} ${palabras[i]}`;
-    if (anchoTextoMm(prueba, claveFuente, tamPt) <= maxAnchoMm) {
-      actual = prueba;
+  const partirPalabra = (pal) => {
+    const trozos = [];
+    let cur = '';
+    for (const ch of pal) {
+      if (cur && anchoTextoMm(cur + ch, claveFuente, tamPt) > maxAnchoMm) {
+        trozos.push(cur);
+        cur = ch;
+      } else {
+        cur += ch;
+      }
+    }
+    if (cur) trozos.push(cur);
+    return trozos;
+  };
+  let actual = '';
+  for (const pal of palabras) {
+    if (!actual) {
+      if (anchoTextoMm(pal, claveFuente, tamPt) <= maxAnchoMm) {
+        actual = pal;
+      } else {
+        const trozos = partirPalabra(pal);
+        lineas.push(...trozos.slice(0, -1));
+        actual = trozos.at(-1) ?? '';
+      }
     } else {
-      lineas.push(actual);
-      actual = palabras[i];
+      const prueba = `${actual} ${pal}`;
+      if (anchoTextoMm(prueba, claveFuente, tamPt) <= maxAnchoMm) {
+        actual = prueba;
+      } else {
+        lineas.push(actual);
+        if (anchoTextoMm(pal, claveFuente, tamPt) <= maxAnchoMm) {
+          actual = pal;
+        } else {
+          const trozos = partirPalabra(pal);
+          lineas.push(...trozos.slice(0, -1));
+          actual = trozos.at(-1) ?? '';
+        }
+      }
     }
   }
-  lineas.push(actual);
+  if (actual) lineas.push(actual);
   return lineas;
+}
+
+/**
+ * Envuelve texto multilínea conservando saltos de línea explícitos y líneas en blanco (párrafos).
+ * Devuelve un array de cadenas; `''` representa un salto de párrafo.
+ */
+function envolverParrafos(str, claveFuente, tamPt, maxAnchoMm) {
+  const raw = String(str ?? '').replace(/\r\n?/g, '\n').split('\n');
+  const out = [];
+  for (const linea of raw) {
+    const limpia = linea.trim();
+    if (!limpia) {
+      if (out.length && out.at(-1) !== '') out.push('');
+      continue;
+    }
+    out.push(...envolverTexto(limpia, claveFuente, tamPt, maxAnchoMm));
+  }
+  while (out.length && out.at(-1) === '') out.pop();
+  return out;
+}
+
+function resolverPropuestaPdf(piso, { propuesta = null, nombre = '' } = {}) {
+  if (propuesta && typeof propuesta === 'object') {
+    const nom = String(propuesta.nombre ?? '').trim();
+    const notas = String(propuesta.notas ?? '').replace(/\r\n?/g, '\n').trim();
+    if (nom || notas) return { hayPropuesta: true, nombre: nom, notas };
+    return { hayPropuesta: false, nombre: '', notas: '' };
+  }
+  const nom = String(nombre ?? '').trim();
+  const nomProyecto = String(piso.datos.proyecto?.nombre ?? '').trim();
+  if (!nom || nom.toLowerCase() === nomProyecto.toLowerCase()) {
+    return { hayPropuesta: false, nombre: '', notas: '' };
+  }
+  return { hayPropuesta: true, nombre: nom, notas: '' };
 }
 
 function decodificarBase64(b64) {
@@ -610,14 +674,90 @@ function dibujarEscalaGrafica(hoja, xMm, yMm) {
   }
 }
 
-/** Dibuja la tabla de medidas de la propuesta en la posición dada. Devuelve la Y final. */
-function dibujarTablaMedidas(hoja, piso, medidas, x, y, ancho) {
-  hoja.texto(t('pdf.medidas'), x, y, { fuente: 'negrita', tam: 8.5, color: '#1f1d1b' });
-  let cy = y + 3.2;
+/** Prepara filas de medidas con líneas envueltas de nota y diferencia de altura si es distinta de cero. */
+function prepararFilasMedidas(piso, medidas, anchoNotaMm, tamNota = 6.8) {
+  const validas = (medidas ?? []).filter((med) => med?.a && med?.b);
+  return validas.map((med, idx) => {
+    const res = piso.medir(med.a, med.b);
+    const partes = [];
+    if (med.nota && String(med.nota).trim()) partes.push(String(med.nota).trim());
+    if (res.vertical >= 0.005) partes.push(t('pdf.diferenciaAltura', { z: num(res.vertical, 2) }));
+    const textoNota = partes.join(' · ') || '—';
+    const lineasNota = envolverTexto(textoNota, 'regular', tamNota, Math.max(18, anchoNotaMm));
+    return { med, idx, res, lineasNota };
+  });
+}
 
-  if (!medidas.length) {
+function altoTablaMedidas(piso, medidas, ancho) {
+  const validas = (medidas ?? []).filter((med) => med?.a && med?.b);
+  if (!validas.length) return 10;
+  const colNotaOff = Math.min(68, ancho * 0.54);
+  const filas = prepararFilasMedidas(piso, validas, Math.max(20, ancho - colNotaOff - 1), 6.8);
+  let alto = 3.2 + 4.8;
+  for (const f of filas) alto += Math.max(3.9, f.lineasNota.length * 3.0 + 1.1);
+  return alto + 2;
+}
+
+function altoBloqueNotas(lineas, { pasoLinea = 3.1, pasoVacio = 1.8 } = {}) {
+  if (!lineas.length) return 0;
+  let alto = 4.4;
+  for (const l of lineas) alto += l ? pasoLinea : pasoVacio;
+  return alto + 4.0;
+}
+
+/** Dibuja un bloque de notas con saltos de línea y párrafos; devuelve cuántas líneas se dibujaron y la Y final. */
+function dibujarBloqueNotas(hoja, lineas, inicioIdx, x, y, ancho, yMax, {
+  tam = 7.0,
+  pasoLinea = 3.1,
+  pasoVacio = 1.8,
+  mostrarTitulo = true,
+} = {}) {
+  let cy = y;
+  if (mostrarTitulo) {
+    hoja.texto(t('pdf.notasPropuesta'), x, cy, { fuente: 'negrita', tam: tam > 7.5 ? 9.0 : 8.5, color: '#1f1d1b' });
+    cy += 4.2;
+  }
+  const yCajaIni = cy - 2.6;
+  let i = inicioIdx;
+  const dibujadas = [];
+  while (i < lineas.length) {
+    const lin = lineas[i];
+    const paso = lin ? pasoLinea : pasoVacio;
+    if (cy + paso > yMax && dibujadas.length > 0) break;
+    dibujadas.push({ lin, y: cy });
+    cy += paso;
+    i++;
+  }
+  const altoCaja = Math.max(5, cy - yCajaIni + 1.2);
+  hoja.colorRelleno('#faf9f6');
+  hoja.rect(x, yCajaIni, ancho, altoCaja, 'f');
+  hoja.colorRelleno('#9c4a2b');
+  hoja.rect(x, yCajaIni, 1.2, altoCaja, 'f');
+  for (const item of dibujadas) {
+    if (item.lin) {
+      hoja.texto(item.lin, x + 3.2, item.y, { fuente: 'regular', tam, color: '#1f1d1b' });
+    }
+  }
+  return { siguienteIdx: i, yFinal: yCajaIni + altoCaja + 4.0 };
+}
+
+/** Dibuja la tabla de medidas (o un tramo de ella hasta `yMax`). Devuelve `{ siguienteIdx, yFinal }`. */
+function dibujarTablaMedidas(hoja, piso, medidas, x, y, ancho, {
+  inicioIdx = 0,
+  yMax = 282,
+  mostrarTitulo = true,
+  tam = 7.0,
+} = {}) {
+  let cy = y;
+  if (mostrarTitulo) {
+    hoja.texto(t('pdf.medidas'), x, cy, { fuente: 'negrita', tam: tam > 7.5 ? 9.0 : 8.5, color: '#1f1d1b' });
+    cy += 3.2;
+  }
+
+  const validas = (medidas ?? []).filter((med) => med?.a && med?.b);
+  if (!validas.length) {
     hoja.texto(t('pdf.medidasVacio'), x, cy + 1.5, { fuente: 'regular', tam: 7.2, color: '#66615b' });
-    return cy + 5;
+    return { siguienteIdx: 0, yFinal: cy + 5 };
   }
 
   const colNum = x;
@@ -625,6 +765,8 @@ function dibujarTablaMedidas(hoja, piso, medidas, x, y, ancho) {
   const colMarg = x + 28;
   const colFuen = x + 46;
   const colNota = x + 68;
+  const tamNota = Math.max(6.8, tam - 0.2);
+  const filas = prepararFilasMedidas(piso, validas, Math.max(20, x + ancho - colNota - 1), tamNota);
 
   hoja.colorRelleno('#f5f4f0');
   hoja.rect(x, cy - 2.6, ancho, 4.4, 'f');
@@ -636,24 +778,29 @@ function dibujarTablaMedidas(hoja, piso, medidas, x, y, ancho) {
   cy += 4.8;
 
   const hexFuente = { foto: '#2f6b4f', plano: '#2c5b86', tabla: '#2c5b86', supuesto: '#a5620c' };
-  const validas = medidas.filter((med) => med?.a && med?.b);
-  validas.forEach((med, idx) => {
-    const res = piso.medir(med.a, med.b);
-    const col = hexFuente[res.fuente] ?? '#1f1d1b';
-    hoja.texto(`#${idx + 1}`, colNum + 1, cy, { fuente: 'mono', tam: 7.0, color: col });
-    hoja.texto(`${num(res.metros, 2)} m`, colDist, cy, { fuente: 'mono', tam: 7.0, color: '#1f1d1b' });
-    hoja.texto(`±${cmMargen(res.margen)} cm`, colMarg, cy, { fuente: 'mono', tam: 7.0, color: '#66615b' });
-    hoja.texto(t(`pdf.fuente.corta.${res.fuente}`), colFuen, cy, { fuente: 'negrita', tam: 6.8, color: col });
-    const notaLin = envolverTexto(med.nota || '—', 'regular', 6.8, Math.max(20, x + ancho - colNota - 1));
-    hoja.texto(notaLin[0] ?? '—', colNota, cy, { fuente: 'regular', tam: 6.8, color: '#1f1d1b' });
-    if (idx < validas.length - 1) {
+  let i = inicioIdx;
+  while (i < filas.length) {
+    const fila = filas[i];
+    const paso = Math.max(3.9, fila.lineasNota.length * 3.0 + 1.1);
+    if (cy + paso > yMax && i > inicioIdx) break;
+    const col = hexFuente[fila.res.fuente] ?? '#1f1d1b';
+    hoja.texto(`#${fila.idx + 1}`, colNum + 1, cy, { fuente: 'mono', tam, color: col });
+    hoja.texto(`${num(fila.res.metros, 2)} m`, colDist, cy, { fuente: 'mono', tam, color: '#1f1d1b' });
+    hoja.texto(`±${cmMargen(fila.res.margen)} cm`, colMarg, cy, { fuente: 'mono', tam, color: '#66615b' });
+    hoja.texto(t(`pdf.fuente.corta.${fila.res.fuente}`), colFuen, cy, { fuente: 'negrita', tam: tamNota, color: col });
+    fila.lineasNota.forEach((lin, li) => {
+      hoja.texto(lin, colNota, cy + li * 3.0, { fuente: 'regular', tam: tamNota, color: '#1f1d1b' });
+    });
+    const ySep = cy + paso - 2.65;
+    if (i < filas.length - 1) {
       hoja.colorTrazo('#ebe8e1');
       hoja.grosor(0.12);
-      hoja.linea(x, cy + 1.25, x + ancho, cy + 1.25);
+      hoja.linea(x, ySep, x + ancho, ySep);
     }
-    cy += 3.9;
-  });
-  return cy + 2;
+    cy += paso;
+    i++;
+  }
+  return { siguienteIdx: i, yFinal: cy + 2 };
 }
 
 /** Ensambla el PDF 1.4 binario final con fuentes TrueType FlateDecode incrustadas. */
@@ -763,19 +910,18 @@ function compilarDocumentoPdf(hojas, titulo) {
 
 /**
  * Exporta un plano arquitectónico vectorial PDF en A3 apaisado a escala exacta 1:50.
- * Contrato: exportarPDF(piso, { muebles, medidas, nombre }) → Uint8Array
+ * Contrato: exportarPDF(piso, { muebles, medidas, nombre, propuesta }) → Uint8Array
  */
-export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '' } = {}) {
+export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '', propuesta = null } = {}) {
   const [minX, minY, maxX, maxY] = cajaPiso(piso, { incluirMuebles: muebles });
   const anchoPlanoMm = (maxX - minX) * MM_POR_METRO;
   const altoPlanoMm = (maxY - minY) * MM_POR_METRO;
   const medidasValidas = (medidas ?? []).filter((m) => m?.a && m?.b);
+  const prop = resolverPropuestaPdf(piso, { propuesta, nombre });
 
   const zonaPlantaW = 264;
   const zonaPlantaH = 266;
   const cabeConCartela = anchoPlanoMm + 30 <= zonaPlantaW && altoPlanoMm + 38 <= zonaPlantaH;
-  const necesitaSegundaHoja = !cabeConCartela || medidasValidas.length > 4;
-  const totalHojas = necesitaSegundaHoja ? 2 : 1;
 
   const fechaTexto = new Date().toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' });
   const sup = piso.superficies();
@@ -799,11 +945,13 @@ export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '' }
   dibujarEscalaGrafica(hoja1, 18, 272);
   hoja1.texto(t('pdf.norteNota'), 128, 276.5, { fuente: 'regular', tam: 6.8, color: '#66615b' });
 
+  const hojas = [hoja1];
   const hojaInfo = cabeConCartela ? hoja1 : new HojaPdf();
   if (!cabeConCartela) {
     hojaInfo.colorTrazo('#1f1d1b');
     hojaInfo.grosor(0.35);
     hojaInfo.rect(10, 10, 400, 277, 'S');
+    hojas.push(hojaInfo);
   } else {
     hoja1.colorTrazo('#d9d5cd');
     hoja1.grosor(0.28);
@@ -819,13 +967,18 @@ export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '' }
   y += 5.0;
   hojaInfo.texto(piso.datos.proyecto.subtitulo || t('pdf.subtitulo'), cx, y, { fuente: 'regular', tam: 8.2, color: '#66615b' });
   y += 4.4;
-  const lineaMeta = `${t('pdf.fecha')}: ${fechaTexto}  ·  ${muebles ? t('pdf.conMuebles') : t('pdf.sinMuebles')}  ·  ${t('pdf.hoja', { actual: cabeConCartela ? 1 : 2, total: totalHojas })}`;
-  hojaInfo.texto(lineaMeta, cx, y, { fuente: 'mono', tam: 6.8, color: '#66615b' });
+  // Reservamos la línea de metadatos (fecha · muebles · hoja X de N) para escribir el total real al final
+  const yMeta = y;
   y += 4.0;
-  if (nombre) {
-    hojaInfo.texto(`${t('pdf.propuesta')}: ${nombre}`, cx, y, { fuente: 'negrita', tam: 7.8, color: '#9c4a2b' });
-    y += 4.0;
+  const etiquetaProp = prop.hayPropuesta
+    ? (prop.nombre ? `${t('pdf.propuesta')}: ${prop.nombre}` : t('pdf.propuesta'))
+    : t('pdf.estadoActual');
+  const lineasPropCab = envolverTexto(etiquetaProp, 'negrita', 7.8, cw);
+  for (const lin of lineasPropCab) {
+    hojaInfo.texto(lin, cx, y, { fuente: 'negrita', tam: 7.8, color: prop.hayPropuesta ? '#9c4a2b' : '#1f1d1b' });
+    y += 3.6;
   }
+  y += 0.4;
   hojaInfo.texto(t('pdf.escala'), cx, y, { fuente: 'negrita', tam: 7.0, color: '#1f1d1b' });
   y += 3.2;
   hojaInfo.colorTrazo('#1f1d1b');
@@ -943,7 +1096,7 @@ export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '' }
     hojaInfo.colorRelleno(hex);
     hojaInfo.rect(cx + 1, y - 2.2, 3.0, 2.3, 'f');
     hojaInfo.texto(t(`pdf.fuente.${clave}`), cx + 6, y, { fuente: 'negrita', tam: 6.9, color: '#1f1d1b' });
-    hojaInfo.texto(`±${Math.round(mrg * 100)} cm`, cx + cw - 1, y, { fuente: 'mono', tam: 6.7, color: hex, alinear: 'der' });
+    hojaInfo.texto(`±${cmMargen(mrg)} cm`, cx + cw - 1, y, { fuente: 'mono', tam: 6.7, color: hex, alinear: 'der' });
     y += 3.6;
   }
 
@@ -963,29 +1116,169 @@ export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '' }
   hojaInfo.texto(t('pdf.leyendaFalsoTecho'), cx + 81.5, y, { fuente: 'regular', tam: 6.7, color: '#66615b' });
   y += 5.4;
 
-  // 6. Medidas de la propuesta (en Hoja 1 si caben; si no, en Hoja 2)
-  const hojas = [hoja1];
-  if (necesitaSegundaHoja) {
-    const hoja2 = cabeConCartela ? new HojaPdf() : hojaInfo;
-    if (cabeConCartela) {
-      hoja2.colorTrazo('#1f1d1b');
-      hoja2.grosor(0.35);
-      hoja2.rect(10, 10, 400, 277, 'S');
-      hoja2.texto(`${piso.datos.proyecto.nombre} — ${t('pdf.medidas')}`, 18, 22, { fuente: 'negrita', tam: 13, color: '#1f1d1b' });
-      hoja2.texto(`${t('pdf.fecha')}: ${fechaTexto}  ·  ${t('pdf.hoja', { actual: 2, total: 2 })}`, 402, 22, { fuente: 'mono', tam: 7.5, color: '#66615b', alinear: 'der' });
-      hoja2.colorTrazo('#1f1d1b');
-      hoja2.grosor(0.3);
-      hoja2.linea(18, 26, 402, 26);
-      dibujarTablaMedidas(hoja2, piso, medidasValidas, 18, 35, 384);
-      hoja2.texto(`${t('aviso.titulo')} — ${t('aviso.corto')}`, 18, 280, { fuente: 'negrita', tam: 7.5, color: '#9c4a2b' });
+  // 6. Notas de la propuesta y medidas (en Hoja 1 si caben; si no, pasan a Hoja 2+)
+  const yLimiteHoja1 = 281;
+  const lineasNotasCartela = prop.notas ? envolverParrafos(prop.notas, 'regular', 6.9, cw - 5) : [];
+  const altoNotasCartela = altoBloqueNotas(lineasNotasCartela, { pasoLinea: 3.05, pasoVacio: 1.8 });
+  const altoMedCartela = altoTablaMedidas(piso, medidasValidas, cw);
+
+  const crearHojaExtra = (subtituloHoja) => {
+    const h = new HojaPdf();
+    h.colorTrazo('#1f1d1b');
+    h.grosor(0.35);
+    h.rect(10, 10, 400, 277, 'S');
+    h.texto(`${piso.datos.proyecto.nombre} — ${subtituloHoja}`, 18, 22, { fuente: 'negrita', tam: 12.5, color: '#1f1d1b' });
+    h.colorTrazo('#1f1d1b');
+    h.grosor(0.3);
+    h.linea(18, 26, 402, 26);
+    h.texto(`${t('aviso.titulo')} — ${t('aviso.corto')}`, 18, 280, { fuente: 'negrita', tam: 7.5, color: '#9c4a2b' });
+    hojas.push(h);
+    return h;
+  };
+
+  const notasEnHojaExtra = [];
+  let medidasEnHojaExtra = false;
+
+  if (cabeConCartela) {
+    const notasCortas = lineasNotasCartela.length <= 8;
+    const cabenNotasYMedidas =
+      notasCortas && medidasValidas.length <= 4 && y + altoNotasCartela + altoMedCartela <= yLimiteHoja1;
+    const cabenSoloNotas =
+      notasCortas && lineasNotasCartela.length > 0 && y + altoNotasCartela + 10 <= yLimiteHoja1;
+
+    if (cabenNotasYMedidas) {
+      if (lineasNotasCartela.length) {
+        const rN = dibujarBloqueNotas(hojaInfo, lineasNotasCartela, 0, cx, y, cw, yLimiteHoja1, {
+          tam: 6.9, pasoLinea: 3.05, pasoVacio: 1.8,
+        });
+        y = rN.yFinal;
+      }
+      dibujarTablaMedidas(hojaInfo, piso, medidasValidas, cx, y, cw, { yMax: yLimiteHoja1 });
+    } else if (cabenSoloNotas) {
+      const rN = dibujarBloqueNotas(hojaInfo, lineasNotasCartela, 0, cx, y, cw, yLimiteHoja1, {
+        tam: 6.9, pasoLinea: 3.05, pasoVacio: 1.8,
+      });
+      y = rN.yFinal;
+      hojaInfo.texto(t('pdf.medidas'), cx, y, { fuente: 'negrita', tam: 8.5, color: '#1f1d1b' });
+      hojaInfo.texto(t('pdf.verHoja', { hoja: 2 }), cx, y + 4.0, { fuente: 'regular', tam: 7.2, color: '#9c4a2b' });
+      medidasEnHojaExtra = true;
     } else {
-      dibujarTablaMedidas(hoja2, piso, medidasValidas, 212, 18, 190);
+      if (lineasNotasCartela.length) {
+        notasEnHojaExtra.push(...envolverParrafos(prop.notas, 'regular', 8.5, medidasValidas.length ? 176 : 220));
+        hojaInfo.texto(t('pdf.notasPropuesta'), cx, y, { fuente: 'negrita', tam: 8.5, color: '#1f1d1b' });
+        hojaInfo.texto(t('pdf.verHoja', { hoja: 2 }), cx, y + 4.0, { fuente: 'regular', tam: 7.2, color: '#9c4a2b' });
+        y += 9.5;
+      }
+      if (medidasValidas.length <= 4 && y + altoMedCartela <= yLimiteHoja1) {
+        dibujarTablaMedidas(hojaInfo, piso, medidasValidas, cx, y, cw, { yMax: yLimiteHoja1 });
+      } else {
+        hojaInfo.texto(t('pdf.medidas'), cx, y, { fuente: 'negrita', tam: 8.5, color: '#1f1d1b' });
+        hojaInfo.texto(t('pdf.verHoja', { hoja: 2 }), cx, y + 4.0, { fuente: 'regular', tam: 7.2, color: '#9c4a2b' });
+        medidasEnHojaExtra = true;
+      }
     }
-    hojas.push(hoja2);
+
+    if (notasEnHojaExtra.length || medidasEnHojaExtra) {
+      const subHoja2 = prop.hayPropuesta && prop.nombre
+        ? `${t('pdf.propuesta')}: ${prop.nombre}`
+        : (medidasEnHojaExtra ? t('pdf.medidas') : t('pdf.notasPropuesta'));
+      const hoja2 = crearHojaExtra(subHoja2);
+
+      let idxNota = 0;
+      let idxMed = 0;
+      if (notasEnHojaExtra.length && medidasEnHojaExtra) {
+        const rN = dibujarBloqueNotas(hoja2, notasEnHojaExtra, 0, 18, 35, 182, 272, {
+          tam: 8.5, pasoLinea: 4.1, pasoVacio: 2.4,
+        });
+        idxNota = rN.siguienteIdx;
+        const rM = dibujarTablaMedidas(hoja2, piso, medidasValidas, 212, 35, 190, {
+          inicioIdx: 0, yMax: 272, tam: 7.4,
+        });
+        idxMed = rM.siguienteIdx;
+      } else if (notasEnHojaExtra.length) {
+        const rN = dibujarBloqueNotas(hoja2, notasEnHojaExtra, 0, 18, 35, 226, 272, {
+          tam: 8.5, pasoLinea: 4.1, pasoVacio: 2.4,
+        });
+        idxNota = rN.siguienteIdx;
+      } else if (medidasEnHojaExtra) {
+        const rM = dibujarTablaMedidas(hoja2, piso, medidasValidas, 18, 35, 384, {
+          inicioIdx: 0, yMax: 272, tam: 7.4,
+        });
+        idxMed = rM.siguienteIdx;
+      }
+
+      // Paginación adicional si notas o medidas superan la Hoja 2
+      while (idxNota < notasEnHojaExtra.length || (medidasEnHojaExtra && idxMed < medidasValidas.length)) {
+        const hSig = crearHojaExtra(subHoja2);
+        let ySig = 35;
+        if (idxNota < notasEnHojaExtra.length) {
+          const rN = dibujarBloqueNotas(hSig, notasEnHojaExtra, idxNota, 18, ySig, 226, 272, {
+            tam: 8.5, pasoLinea: 4.1, pasoVacio: 2.4, mostrarTitulo: false,
+          });
+          idxNota = rN.siguienteIdx;
+          ySig = rN.yFinal + 4;
+        }
+        if (medidasEnHojaExtra && idxMed < medidasValidas.length) {
+          const rM = dibujarTablaMedidas(hSig, piso, medidasValidas, 18, ySig, 384, {
+            inicioIdx: idxMed, yMax: 272, mostrarTitulo: idxMed === 0, tam: 7.4,
+          });
+          idxMed = rM.siguienteIdx;
+        }
+      }
+    }
   } else {
-    dibujarTablaMedidas(hojaInfo, piso, medidasValidas, cx, y, cw);
+    // Planta muy grande: cartela ya está en Hoja 2 (col izq); notas y medidas en col derecha
+    let yDer = 18;
+    const notasDer = prop.notas ? envolverParrafos(prop.notas, 'regular', 7.6, 184) : [];
+    let idxNota = 0;
+    if (notasDer.length) {
+      const rN = dibujarBloqueNotas(hojaInfo, notasDer, 0, 212, yDer, 190, 272, {
+        tam: 7.6, pasoLinea: 3.6, pasoVacio: 2.1,
+      });
+      idxNota = rN.siguienteIdx;
+      yDer = rN.yFinal;
+    }
+    let idxMed = 0;
+    if (yDer + 24 <= 272) {
+      const rM = dibujarTablaMedidas(hojaInfo, piso, medidasValidas, 212, yDer, 190, {
+        inicioIdx: 0, yMax: 272,
+      });
+      idxMed = rM.siguienteIdx;
+    }
+    const subExtra = prop.hayPropuesta && prop.nombre
+      ? `${t('pdf.propuesta')}: ${prop.nombre}`
+      : t('pdf.medidas');
+    while (idxNota < notasDer.length || idxMed < medidasValidas.length) {
+      const hSig = crearHojaExtra(subExtra);
+      let ySig = 35;
+      if (idxNota < notasDer.length) {
+        const rN = dibujarBloqueNotas(hSig, notasDer, idxNota, 18, ySig, 226, 272, {
+          tam: 8.5, pasoLinea: 4.1, pasoVacio: 2.4, mostrarTitulo: false,
+        });
+        idxNota = rN.siguienteIdx;
+        ySig = rN.yFinal + 4;
+      }
+      if (idxMed < medidasValidas.length) {
+        const rM = dibujarTablaMedidas(hSig, piso, medidasValidas, 18, ySig, 384, {
+          inicioIdx: idxMed, yMax: 272, mostrarTitulo: idxMed === 0, tam: 7.4,
+        });
+        idxMed = rM.siguienteIdx;
+      }
+    }
   }
 
-  const tituloPdf = nombre ? `${piso.datos.proyecto.nombre} — ${nombre}` : piso.datos.proyecto.nombre;
+  // Escribir numeración exacta "Hoja X de N" en la cartela y en cada hoja extra
+  const totalHojas = hojas.length;
+  const lineaMeta = `${t('pdf.fecha')}: ${fechaTexto}  ·  ${muebles ? t('pdf.conMuebles') : t('pdf.sinMuebles')}  ·  ${t('pdf.hoja', { actual: cabeConCartela ? 1 : 2, total: totalHojas })}`;
+  hojaInfo.texto(lineaMeta, cx, yMeta, { fuente: 'mono', tam: 6.8, color: '#66615b' });
+  const primerExtra = cabeConCartela ? 1 : 2;
+  for (let i = primerExtra; i < hojas.length; i++) {
+    hojas[i].texto(`${t('pdf.fecha')}: ${fechaTexto}  ·  ${t('pdf.hoja', { actual: i + 1, total: totalHojas })}`, 402, 22, {
+      fuente: 'mono', tam: 7.5, color: '#66615b', alinear: 'der',
+    });
+  }
+
+  const sufijoTitulo = prop.hayPropuesta && prop.nombre ? prop.nombre : t('pdf.estadoActual');
+  const tituloPdf = `${piso.datos.proyecto.nombre} — ${sufijoTitulo}`;
   return compilarDocumentoPdf(hojas, tituloPdf);
 }

@@ -1,6 +1,6 @@
 // Punto de entrada de exportaciones (DXF, PDF vectorial 1:50, GLB y descarga).
-// Contrato: exportarDXF(piso, { muebles, medidas }) → string
-//           exportarPDF(piso, { muebles, medidas, nombre }) → Uint8Array
+// Contrato: exportarDXF(piso, { muebles, medidas, nombre, propuesta }) → string
+//           exportarPDF(piso, { muebles, medidas, nombre, propuesta }) → Uint8Array
 //           exportarGLB(grupo) → Promise<ArrayBuffer>
 //           descargar(nombre, datos, tipo)
 export { exportarDXF } from './dxf.js';

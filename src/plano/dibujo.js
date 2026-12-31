@@ -183,6 +183,7 @@ export function construirCapasPlano(piso, {
   conCotas = !miniatura,
   conEtiquetas = !miniatura,
   conFalsosTechos = !miniatura,
+  nombreCorto = null,
 } = {}) {
   const raiz = elSvg('g', { class: 'pl-capas' });
   const anotaciones = (conCotas || conEtiquetas)
@@ -312,6 +313,8 @@ export function construirCapasPlano(piso, {
       if (!info) continue;
       const pt = info.etiqueta;
       const lineas = lineasNombreEspacio(e.nombre, info.cotas.ancho);
+      const corto = nombreCorto ? nombreCorto(e.nombre) : lineas.join(' ');
+      const [lx0, ly0, lx1, ly1] = pt.cajaLibre ?? [pt.x - 0.5, pt.y - 0.5, pt.x + 0.5, pt.y + 0.5];
       const compacto = pt.compacto;
       const tamNombre = compacto ? 16.5 : 18.5;
       const tamArea = compacto ? 15 : 16.5;
@@ -330,6 +333,14 @@ export function construirCapasPlano(piso, {
         'data-espacio': e.id,
         'data-cx': u(pt.x),
         'data-cy': u(pt.y),
+        'data-libre-x0': u(lx0),
+        'data-libre-y0': u(ly0),
+        'data-libre-x1': u(lx1),
+        'data-libre-y1': u(ly1),
+        'data-nombre-largo': lineas.join('\n'),
+        'data-nombre-corto': corto,
+        'data-area': areaTxt,
+        'data-compacto': compacto ? '1' : '0',
         'data-tam-min': f(tamArea),
         'data-tam-max': f(tamNombre),
         'data-w': f(wFondo),

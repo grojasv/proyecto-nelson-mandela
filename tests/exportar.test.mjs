@@ -60,6 +60,61 @@ test('exportarPDF genera PDF vectorial A3 apaisado a escala exacta 1:50 con fuen
   assert.ok(texto2.includes('/Count 2'), 'debe crear 2 hojas con muchas medidas');
 });
 
+test('exportarPDF y exportarDXF distinguen Estado actual frente a propuesta con nombre y notas largas', () => {
+  // Sin propuesta (ni siquiera si alguien pasa nombre igual al del proyecto) debe decir Estado actual
+  const pdfActual = exportarPDF(piso, { muebles: false, medidas: medidasEjemplo, nombre: datos.proyecto.nombre });
+  const txtActual = Buffer.from(pdfActual).toString('latin1');
+  assert.ok(txtActual.includes('(Estado actual)'), 'sin propuesta debe rotular Estado actual');
+  assert.equal(txtActual.includes('Propuesta: Nelson Mandela'), false, 'nunca debe escribir Propuesta: Nelson Mandela');
+  assert.equal(txtActual.includes('Diferencia de altura'), false, 'no debe enseñar Diferencia de altura si es 0');
+  assert.equal(txtActual.includes('Vertical'), false, 'no debe escribir Vertical en medidas');
+
+  const dxfActual = exportarDXF(piso, { muebles: false, medidas: medidasEjemplo, nombre: datos.proyecto.nombre });
+  assert.ok(dxfActual.includes('Estado actual'));
+  assert.equal(dxfActual.includes('Propuesta: Nelson Mandela'), false);
+  assert.equal(dxfActual.includes('diferencia de altura'), false);
+
+  // Con propuesta (nombre + notas largas con saltos de línea) y medida con desnivel
+  const notasLargas = [
+    'Abrir la cocina hacia el salón manteniendo el pilar junto al tabique oeste.',
+    '',
+    'Puntos a revisar en obra antes de pedir presupuesto:',
+    '- Comprobar paso de bajantes junto al baño 2 y la columna de la cocina.',
+    '- Confirmar hueco real del lavavajillas (60 cm libres) y altura bajo encimera.',
+    '- Verificar apertura de la puerta del dormitorio 3 frente al armario previsto.',
+    '- Revisar falsos techos de vestíbulo, distribuidor y baños para paso de conductos.',
+    '',
+    'Acabados previstos:',
+    'Mantener suelo de roble en zona de estar y dormitorios; estudiar gres continuo en cocina y zona de paso si se derriba el tabique de separación.',
+    'Confirmar también la cota exacta desde el suelo hasta el antepecho de las ventanas norte para elegir cortinas y radiadores.',
+    '',
+    'Siguientes pasos con el técnico:',
+    '1. Medición con láser de todos los huecos de fachada y puertas interiores.',
+    '2. Comprobación de carga del tabique entre salón y cocina.',
+    '3. Presupuesto cerrado de carpintería y mobiliario de cocina con cotas definitivas.',
+  ].join('\n');
+  const medidasConDesnivel = [
+    ...medidasEjemplo,
+    { id: 'm3', a: [1, 2, 0], b: [1, 2, 2.6], nota: 'Altura libre salón' },
+  ];
+  const prop = { nombre: 'Cocina abierta al salón', notas: notasLargas };
+
+  const pdfProp = exportarPDF(piso, { muebles: true, medidas: medidasConDesnivel, propuesta: prop });
+  const txtProp = Buffer.from(pdfProp).toString('latin1');
+  assert.ok(txtProp.includes('Propuesta: Cocina abierta al sal'), 'debe incluir nombre de propuesta');
+  assert.ok(txtProp.includes('Notas de la propuesta'), 'debe incluir sección de notas');
+  assert.ok(txtProp.includes('Puntos a revisar en obra'), 'debe incluir texto de las notas');
+  assert.ok(txtProp.includes('Presupuesto cerrado'), 'debe incluir el final de las notas largas');
+  assert.ok(txtProp.includes('Diferencia de altura: 2,60 m'), 'debe mostrar Diferencia de altura cuando es > 0');
+  assert.ok(txtProp.includes('/Count 2'), 'notas largas deben pasar a la segunda hoja');
+
+  const dxfProp = exportarDXF(piso, { muebles: true, medidas: medidasConDesnivel, propuesta: prop });
+  assert.ok(dxfProp.includes('Propuesta: Cocina abierta al salón'));
+  assert.ok(dxfProp.includes('Notas de la propuesta'));
+  assert.ok(dxfProp.includes('Puntos a revisar en obra'));
+  assert.ok(dxfProp.includes('diferencia de altura 2,60 m'));
+});
+
 test('exportarGLB exporta un THREE.Group en metros a GLB v2 válido con nombres y cotas exactas', async () => {
   const grupo = new THREE.Group();
   grupo.name = 'nelson-mandela';
