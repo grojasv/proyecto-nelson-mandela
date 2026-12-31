@@ -38,6 +38,7 @@ export default {
   'fuente.corta.supuesto': 'Supuesta',
   'medir.ayudaInicio': 'Toca dos puntos para medir. Mantén pulsado para afinar.',
   'medir.ayudaInicioCorta': 'Toca el primer punto.',
+  'medir.ayudaAcercar': 'Acerca el plano y toca dos puntos.',
   'medir.ayudaFin': 'Toca el segundo punto.',
   'medir.iman': 'Imantado',
   'medir.cancelar': 'Cancelar',

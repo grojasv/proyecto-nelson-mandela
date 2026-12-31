@@ -149,6 +149,14 @@ body:has(#instrumento:not([hidden])) #plano2d { top:calc(var(--arr) + 116px); bo
   body:has(#instrumento:not([hidden])) #plano2d { inset:calc(var(--arr) + 56px) 48% calc(var(--ab) + 58px) var(--iz); }
   body[data-modo=plano] #lectura { position:fixed; right:var(--de); bottom:calc(var(--ab) + 62px); max-width:45%; }
 }
+/* Móvil apaisado: la barra de medir sube a la fila de arriba y el plano gana el ancho que ocupaba. */
+@media(max-height:500px) and (min-width:620px) {
+  body[data-modo=plano] #instrumento { top:var(--arr); right:calc(var(--de) + 188px); }
+  body[data-modo=plano] #instrumento select { width:112px; }
+  body[data-modo=plano]:has(#instrumento:not([hidden])) #lugar { max-width:152px; }
+  body[data-modo=plano]:has(#instrumento:not([hidden])) #plano2d { right:calc(27% + var(--de)); }
+  body[data-modo=plano] #lectura { max-width:26%; }
+}
 #plano2d .pl-raiz { min-height:0; }
 #plano2d .pl-ficha { max-height:calc(100% - 24px); overflow:auto; }
 #contenido h2,#contenido p,#contenido button { overflow-wrap:anywhere; }

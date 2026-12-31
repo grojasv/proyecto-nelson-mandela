@@ -875,7 +875,8 @@ export function crearPlano(contenedor, piso, {
   function actualizarTextoBarraMedir(compactoAlto = false) {
     barraMedirTexto.textContent = puntoA
       ? t('medir.ayudaFin')
-      : t(compactoAlto ? 'medir.ayudaInicioCorta' : 'medir.ayudaInicio');
+      : t(escalaPxPorU() * ESCALA_SVG < 40 ? 'medir.ayudaAcercar' // 6 px de dedo serían más de 15 cm
+        : compactoAlto ? 'medir.ayudaInicioCorta' : 'medir.ayudaInicio');
   }
 
   function actualizarBarraMedir() {

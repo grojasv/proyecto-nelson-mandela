@@ -267,7 +267,10 @@
 /* Ajustes compactos para móvil pequeño o apaisado (p. ej. 640×360 con Medir) */
 .pl-raiz--compacto .pl-barra-medir {
   left: 6px;
-  right: 6px;
+  right: auto;
+  width: fit-content;
+  max-width: calc(100% - 12px);
+  transform: none;
   top: 6px;
   padding: 4px 8px;
   font-size: 12px;
