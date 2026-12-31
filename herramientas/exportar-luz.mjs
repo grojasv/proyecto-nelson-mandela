@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { crearPiso } from '../src/nucleo/piso.js';
-import { construir, repartir, empaquetar, uvCarta, fundir, PLANOS } from '../src/escena/malla.js';
+import { construir, repartir, empaquetar, uvCarta, fundir, PLANOS, DIBUJOS } from '../src/escena/malla.js';
 import { tinte, leerPlanta, huella } from '../src/escena/tintes.js';
 
 const [id, dir] = process.argv.slice(2); if (!dir) throw new Error('Uso: exportar-luz.mjs <proyecto> <carpeta>');
@@ -15,7 +15,7 @@ const sal = (n, a) => { fs.writeFileSync(path.join(dir, n + '.bin'), Buffer.from
 const info = { id, huella: huella(piezas), sol: datos.orientacion.sol, atlas: {}, focos: [] };
 
 // lo que tapa y rebota la luz
-const NO = new Set(['vidrio', 'malla', 'barrotes', 'junta', 'lamas']);
+const NO = new Set(['vidrio', 'malla', 'barrotes', ...DIBUJOS]);
 for (const [nombre, capas] of [['fijo', ['fijo', 'techo', 'ext', 'propio', 'horno']], ['mueble', ['mueble']]]) {
   const g = fundir(piezas.filter((p) => capas.includes(p.capa) && !NO.has(p.mat)), (p) => p.mat), col = [], pos = [], idx = []; let v = 0;
   for (const [mat, q] of g) {

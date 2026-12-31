@@ -23,6 +23,8 @@ export const azar = (semilla) => { let s = (semilla * 48271 + 11) % 2147483647; 
 
 const DIR = { norte: [0, -1], sur: [0, 1], este: [1, 0], oeste: [-1, 0] };
 export const direccion = (k) => DIR[k];
+/** Parte de la textura de sombra que tapa el objeto; el resto, hasta el borde, es el degradado. */
+export const SOMBRA = 0.75;
 
 export class Obra {
   /** detalle: 1 normal, 0 ligero (para exportar). */
@@ -122,9 +124,9 @@ export class Obra {
     return p;
   }
 
-  /** Caja de cantos redondeados. paso: tamaño de las divisiones (para que la luz por vértice tenga detalle). inflar: abomba las caras. */
-  redonda(p0, p1, radio, { paso = 0.14, seg = 3, inflar = 0, forma, veta } = {}) {
-    if (!this.detalle) { seg = 1; paso = inflar || forma ? 0.4 : 9; }
+  /** Caja de cantos redondeados. paso: tamaño de las divisiones (para que la luz por vértice tenga detalle). inflar: abomba las caras. exacta: no simplificar al exportar. */
+  redonda(p0, p1, radio, { paso = 0.14, seg = 3, inflar = 0, forma, veta, exacta = false } = {}) {
+    if (!this.detalle) { seg = 1; if (!exacta) paso = inflar || forma ? 0.4 : 9; }
     const d = resta(p1, p0), r = Math.min(radio, d[0] / 2 - 1e-4, d[1] / 2 - 1e-4, d[2] / 2 - 1e-4), p = this.pieza();
     const ejes = d.map((l, e) => {
       const t = [], dentro = l - 2 * r, n = Math.max(1, Math.round(dentro / paso));

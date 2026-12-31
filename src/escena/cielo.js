@@ -35,12 +35,14 @@ export function crearVegetacion(piso, textura, comun, sol, calidad) {
   g.setAttribute('sitio', new THREE.InstancedBufferAttribute(sitio, 4)); g.setAttribute('hoja', new THREE.InstancedBufferAttribute(hoja, 4));
   const m = new THREE.ShaderMaterial({
     uniforms: { foto: { value: textura }, brilloExterior: comun.brilloExterior }, side: THREE.DoubleSide, alphaToCoverage: true,
-    vertexShader: `attribute vec4 sitio; attribute vec4 hoja; varying vec2 v; varying float l; varying float h; varying vec3 tono;
-      void main() { tono = hoja.y > 0.25 ? vec3(0.95, 1.1, 0.72) : vec3(1.2, 1.1, 0.78); vec3 c = vec3(sitio.x, sitio.y, sitio.z), o = cameraPosition; vec2 q = normalize(o.xz - c.xz + vec2(1e-4, 0.0)); vec3 lado = vec3(q.y, 0.0, -q.x);
+    vertexShader: `attribute vec4 sitio; attribute vec4 hoja; varying vec2 v; varying vec2 celda; varying float l; varying float h; varying vec3 tono;
+      void main() { celda = vec2(position.x + 0.5, position.y); tono = hoja.y > 0.25 ? vec3(0.95, 1.1, 0.72) : vec3(1.2, 1.1, 0.78); vec3 c = vec3(sitio.x, sitio.y, sitio.z), o = cameraPosition; vec2 q = normalize(o.xz - c.xz + vec2(1e-4, 0.0)); vec3 lado = vec3(q.y, 0.0, -q.x);
         v = hoja.xy + vec2((position.x * hoja.z + 0.5) * 0.5, (1.0 - position.y) * 0.5) * 0.996 + 0.001; l = hoja.w; h = position.y;
         gl_Position = projectionMatrix * viewMatrix * vec4(c + lado * position.x * sitio.w + vec3(0.0, position.y * sitio.w, 0.0), 1.0); }`,
-    fragmentShader: `uniform sampler2D foto; uniform float brilloExterior; varying vec2 v; varying float l; varying float h; varying vec3 tono;
-      void main() { vec4 t = texture2D(foto, v); float a = clamp((t.a - 0.32) / max(fwidth(t.a), 0.0001) + 0.5, 0.0, 1.0); if (a < 0.05) discard;
+    fragmentShader: `uniform sampler2D foto; uniform float brilloExterior; varying vec2 v; varying vec2 celda; varying float l; varying float h; varying vec3 tono;
+      void main() { // al reducirse, el borde de cada dibujo coge píxeles del vecino (salían rayitas en el aire): se recorta, menos por abajo
+        vec2 w = 2.5 * fwidth(celda) + 0.004; if (celda.x < w.x || celda.x > 1.0 - w.x || celda.y > 1.0 - w.y) discard;
+        vec4 t = texture2D(foto, v); float a = clamp((t.a - 0.32) / max(fwidth(t.a), 0.0001) + 0.5, 0.0, 1.0); if (a < 0.05) discard;
         gl_FragColor = vec4(t.rgb * tono * l * (0.65 + 0.45 * h) * brilloExterior, a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

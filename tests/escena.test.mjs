@@ -6,6 +6,7 @@ import { construir, repartir, fundir, empaquetar, PLANOS } from '../src/escena/m
 import { volumenes } from '../src/escena/partes/muros.js';
 import { piezasParaExportar } from '../src/escena/exportable.js';
 import { leerPlanta, huella } from '../src/escena/tintes.js';
+import { crearDescarga } from '../src/escena/descarga.js';
 
 const raiz = new URL('..', import.meta.url), leer = (r) => fs.readFileSync(new URL(r, raiz));
 const datos = JSON.parse(leer('proyectos/nelson-mandela/piso.json')), piso = crearPiso(datos), TOL = 0.005;
@@ -89,11 +90,44 @@ test('nada degenerado y dentro del presupuesto', () => {
 test('formas que dependen de hacia dónde miran', () => {
   const de = Map.groupBy(piezas, (q) => q.id), mide = (l) => { const [a, z] = limites(l); return a.map((v, i) => z[i] - v); };
   for (const p of datos.instalaciones.filter((k) => k.tipo === 'aplique')) { const [x, y, z] = mide(de.get(p.id)); cerca(z, p.ancho, p.id + ' alto'); cerca(y, p.ancho, p.id + ' ancho'); assert.ok(x < 0.05, p.id + ' no es plano'); }
-  for (const q of datos.equipamiento.filter((k) => k.tipo === 'platoDucha')) { // desagüe: centrado en el lado largo y en la mitad por la que se entra
-    const [a, z] = limites(de.get(q.id).slice(1)), c = [(a[0] + z[0]) / 2, (a[1] + z[1]) / 2], k = q.caja[2] - q.caja[0] > q.caja[3] - q.caja[1] ? 0 : 1, m = 1 - k;
-    cerca(c[k], (q.caja[k] + q.caja[k + 2]) / 2, q.id); const d = [q.caja[m], q.caja[m + 2]].map((v) => Math.abs(c[m] - v)), e = [0, 0]; e[k] = c[k]; e[m] = d[0] < d[1] ? q.caja[m] - 0.05 : q.caja[m + 2] + 0.05;
-    assert.ok(Math.min(...d) < 0.2 && piso.espacioEn(...e), q.id + ': el desagüe no está en el borde de entrada');
+  for (const q of datos.equipamiento.filter((k) => k.tipo === 'platoDucha')) { // desagüe: placa de 14 cm en el punto de los datos
+    const [a, z] = limites(de.get(q.id).slice(1)); for (const k of [0, 1]) { cerca((a[k] + z[k]) / 2, q.desague[k], q.id + ': centro del desagüe'); cerca(z[k] - a[k], 0.14, q.id + ': lado del desagüe'); }
   }
+});
+
+test('las paredes de los baños se exportan con su azulejo, y solo ellas', () => {
+  const area = (l) => l.reduce((s, p) => { for (let i = 0; i < p.idx.length; i += 3) { const [A, B, C] = [0, 1, 2].map((k) => p.pos.slice(p.idx[i + k] * 3, p.idx[i + k] * 3 + 3)), u = B.map((v, k) => v - A[k]), w = C.map((v, k) => v - A[k]); s += Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) / 2; } return s; }, 0);
+  const l = piezasParaExportar(piso, { recursos }).filter((p) => p.mat === 'azulejo'), banos = datos.espacios.filter((e) => e.paredes === 'azulejo'), muros = new Set(datos.muros.map((m) => m.id));
+  assert.ok(l.length && l.every((p) => muros.has(p.id)));
+  for (const p of l) for (let v = 0; v < p.pos.length; v += 3) assert.ok(banos.some((e) => piso.espacioEn(p.pos[v] + p.nor[v] * 0.01 + 0, p.pos[v + 1] + p.nor[v + 1] * 0.01)?.id === e.id || e.poligono.some((q) => Math.hypot(q[0] - p.pos[v], q[1] - p.pos[v + 1]) < 0.02) || datos.huecos.some((h) => p.pos[v] > h.caja[0] - 0.02 && p.pos[v] < h.caja[2] + 0.02 && p.pos[v + 1] > h.caja[1] - 0.02 && p.pos[v + 1] < h.caja[3] + 0.02)), p.id);
+  // lo mismo que se ve en la web: perímetro por altura, menos las puertas
+  const vista = area(piezas.filter((p) => p.mat === 'azulejo')); assert.ok(Math.abs(area(l) - vista) < 0.05 * vista, `${area(l)} m² frente a ${vista}`);
+});
+
+test('una descarga que falla se reintenta y, si no llega, no rompe nada', async () => {
+  const antes = globalThis.fetch, pedidos = [], faltan = [], bien = () => new Response('{"a":1}', { headers: { 'content-type': 'application/json' } });
+  const traer = crearDescarga('/', { espera: 1, alFaltar: (r) => faltan.push(r) }), json = (r) => r.json(), veces = (r) => pedidos.filter((q) => q === '/' + r).length;
+  globalThis.fetch = async (u) => {
+    pedidos.push(u); const n = veces(u.slice(1));
+    if (u === '/corte') throw new TypeError('Failed to fetch');
+    if (u === '/no-esta') return new Response('', { status: 404 });
+    if (u === '/portada') return new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } }); // lo que devuelven algunos servidores en vez de un 404
+    if (u === '/a-la-tercera' && n < 3) throw new TypeError('Failed to fetch');
+    if (u === '/cortado' && n < 2) return new Response('{"a":');
+    return bien();
+  };
+  try {
+    assert.deepEqual(await traer('bien', json), { a: 1 }); assert.equal(veces('bien'), 1);
+    assert.deepEqual(await traer('a-la-tercera', json), { a: 1 }); assert.deepEqual(await traer('cortado', json), { a: 1 });
+    for (const r of ['corte', 'no-esta', 'portada']) { assert.equal(await traer(r, json), null); assert.equal(veces(r), 3, r); }
+    assert.deepEqual(faltan, ['corte', 'no-esta', 'portada']);
+  } finally { globalThis.fetch = antes; }
+});
+
+test('sin planta, la luz de los demás muebles sigue en su sitio', () => {
+  const sin = repartir(construir(piso)).mueble, con = repartir(piezas).mueble;
+  assert.ok(sin.n < con.n); assert.equal(sin.cartas.length, con.cartas.length);
+  for (let i = 0; i < sin.n; i++) { const [a, b] = [sin, con].map((r) => [r.sueltos[i * 2].id, ...r.sueltos[i * 2].pos.slice(r.sueltos[i * 2 + 1] * 3, r.sueltos[i * 2 + 1] * 3 + 3)]); assert.deepEqual(a, b); }
 });
 
 test('los mapas de luz van sin pérdida', () => {

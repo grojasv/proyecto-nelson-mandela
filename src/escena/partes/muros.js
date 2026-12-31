@@ -59,6 +59,19 @@ export function carasVistas(cajas, tapan, clasificar, cortes = [[], [], []]) {
   return r;
 }
 
+/** Acabado de una pared justo delante de un punto: el de su estancia o, tras el falso techo y en los huecos, pintura. */
+export const clasePared = (piso, [x, y, z]) => { const e = piso.datos.espacios.find((k) => k.paredes === 'azulejo' && z < k.techo.z && dentroPoligono(k.poligono, x, y)); return e ? 'azulejo' : 'blanco'; };
+
+/** Dibuja una cara de carasVistas con el acabado `sup`. */
+export function pintarCara(o, c, sup, ac, { luz = 0, dens = 1 } = {}) {
+  if (ac[sup] && ['azulejo', 'gres', 'roble'].includes(sup)) o.con(sup, '#ffffff', { azulejo: 0.32, gres: 0.5, roble: 0.62 }[sup]);
+  else o.con('liso', { fachada: '#e6e3dc', canto: '#d9d5cd', corte: '#aaa59d' }[sup] ?? ac.blanco.color, 0.92);
+  if (luz) o.ac.emite = luz;
+  const i = (c.e + 1) % 3, j = (c.e + 2) % 3, n = [0, 0, 0]; n[c.e] = c.signo;
+  const q = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) => { const p = [0, 0, 0]; p[c.e] = c.plano; p[i] = c.s[u]; p[j] = c.t[v]; return p; });
+  o.quad(q, n, q.map((p) => (c.e === 2 ? [p[0], p[1]] : c.e === 0 ? [p[1], p[2]] : [p[0], p[2]])), { dens });
+}
+
 const caja3 = (c, z) => [[c[0], c[1], z[0]], [c[2], c[3], z[1]]];
 
 export function volumenes(piso) {
@@ -85,12 +98,7 @@ export function ponerMuros(o, piso) {
     for (const c of caras) {
       const [espacio, sup] = c.clase.split('|');
       o.en({ id: sup, espacio, capa: capaDe(c, sup) });
-      if (ac[sup] && ['azulejo', 'gres', 'roble'].includes(sup)) o.con(sup, '#ffffff', { azulejo: 0.32, gres: 0.5, roble: 0.62 }[sup]);
-      else o.con('liso', { fachada: '#e6e3dc', canto: '#d9d5cd', corte: '#aaa59d' }[sup] ?? ac.blanco.color, 0.92);
-      if (luz) o.ac.emite = luz;
-      const i = (c.e + 1) % 3, j = (c.e + 2) % 3, n = [0, 0, 0]; n[c.e] = c.signo;
-      const q = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) => { const p = [0, 0, 0]; p[c.e] = c.plano; p[i] = c.s[u]; p[j] = c.t[v]; return p; });
-      o.quad(q, n, q.map((p) => (c.e === 2 ? [p[0], p[1]] : c.e === 0 ? [p[1], p[2]] : [p[0], p[2]])), { dens: espacio === 'fuera' ? 0.15 : 1 });
+      pintarCara(o, c, sup, ac, { luz, dens: espacio === 'fuera' ? 0.15 : 1 });
     }
   };
   const clase = ([x, y, z], n) => {

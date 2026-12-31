@@ -1,5 +1,6 @@
 """Reduce y compone las texturas de la escena. Uso:
-  RECURSOS=<carpeta polyhaven> CIELO=<cielo .hdr> python -I herramientas/texturas.py [public/escena]
+  RECURSOS=<carpeta polyhaven> CIELO=<cielo .hdr> python -I herramientas/texturas.py [public/escena] [suelo losas telas exterior cielo]
+Con nombres al final rehace solo esos grupos.
 Las medias de color quedan en texturas.json: la escena tiñe cada textura con el color de los datos."""
 import os, sys, json, numpy as np, cv2
 from PIL import Image
@@ -7,7 +8,8 @@ from PIL import Image
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SAL = sys.argv[1] if len(sys.argv) > 1 else os.path.join(RAIZ, 'public', 'escena')
 REC = os.environ['RECURSOS']; os.makedirs(SAL, exist_ok=True)
-rng = np.random.default_rng(7); medias = {}
+SOLO = set(sys.argv[2:]); toca = lambda g: not SOLO or g in SOLO
+rng = np.random.default_rng(7); medias = json.load(open(f'{SAL}/texturas.json')) if SOLO else {}
 lin = lambda c: np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
 srgb = lambda c: np.where(c <= 0.0031308, c * 12.92, 1.055 * np.maximum(c, 1e-9) ** (1 / 2.4) - 0.055)
 
@@ -31,22 +33,25 @@ def nube(n, octavas, semilla, m=None):
         e = cv2.resize(g, None, fx=n / k, fy=n / k, interpolation=cv2.INTER_CUBIC); o = int(3 * n / k); s += a * e[o:o + m, o:o + n]
     return s
 
-# --- suelo de lamas: 16 × 2 lamas de 19 × 128 cm. Roble pardo grisáceo: veta fina, lamas parecidas y juntas que casi no se ven
+# --- suelo de lamas: 16 × 2 lamas de 19 × 128 cm. Roble pardo: veta fina que ondula y se junta a ratos, lamas parecidas y juntas que casi no se ven
 def suelo():
     N = 2048; an, la = N // 16, N // 2
-    v = leer('white_oak_veneer'); k = v.shape[0]; v = v / cv2.GaussianBlur(np.tile(v, (3, 3, 1)), (0, 0), k / 7)[k:2 * k, k:2 * k] ** 0.75  # fuera las nubes: se repetirían
+    v = leer('white_oak_veneer'); k = v.shape[0]; n = cv2.GaussianBlur(np.tile(reducir(v, 256), (3, 3, 1)), (0, 0), 256 / 7)[256:512, 256:512]; v = v / cv2.resize(n, (k, k), interpolation=cv2.INTER_CUBIC) ** 0.75  # fuera las nubes: se repetirían
     v = reducir(v, int(0.5 * N / 3.04), int(1.0 * N / 2.56)); v = v / v.mean((0, 1)); v = np.tile(1 + (v - 1) * 0.72, (3, 2, 1)); H, A = v.shape[0] // 3, v.shape[1] // 2
     a = np.zeros((N, N, 3), 'f4'); h = np.zeros((N, N), 'f4')
     for i in range(16):
         des = int(rng.integers(0, la))
         for j in range(2):
             x, y = rng.integers(0, A), rng.integers(0, H)
-            t = v[y:y + la, x:x + an].copy()
+            q = lambda ny, nx, k: cv2.resize(rng.normal(size=(ny, nx)).astype('f4'), (an, la), interpolation=cv2.INTER_CUBIC) * k
+            X, Y = np.meshgrid(np.arange(an, dtype='f4'), np.arange(la, dtype='f4'))  # la veta no va recta: se desvía unos milímetros a lo largo de la lama
+            t = cv2.remap(v, x + X + q(5, 2, 4) + q(12, 4, 1.1), y + Y + q(4, 3, 14), cv2.INTER_LINEAR, borderMode=cv2.BORDER_WRAP)
+            g = t.mean(2, keepdims=True); t = 1 + (g + (t - g) * 0.3 - 1) * np.clip(1.0 + q(5, 6, 0.32), 0.4, 1.8)[..., None]  # tramos lisos y tramos marcados
             if rng.random() < 0.5: t = t[::-1]
             if rng.random() < 0.5: t = t[:, ::-1]
             bajo = cv2.resize(rng.normal(size=(4, 11)).astype('f4'), (an, la), interpolation=cv2.INTER_CUBIC)  # vetas largas propias de cada lama
-            tono = 1 + rng.normal(0, 0.012); calor = rng.normal(0, 0.003)
-            t = t * tono * (1 + 0.018 * bajo[..., None]) * np.array([1 + calor, 1, 1 - calor])
+            tono = 1 + rng.normal(0, 0.018); calor = rng.normal(0, 0.004)
+            t = t * tono * (1 + 0.024 * bajo[..., None]) * np.array([1 + calor, 1, 1 - calor])
             m = np.ones((la, an), 'f4'); m[:, 0] = 0.84; m[:, -1] = 0.93; m[0] = 0.84; m[-1] = 0.93
             z = np.ones((la, an), 'f4'); z[:, 0] = z[:, -1] = 0; z[0] = z[-1] = 0
             fil = (np.arange(la) + des + j * la) % N
@@ -87,13 +92,16 @@ def cielo():
     a = a / (1 + a / 6)                                     # hombro suave cerca del sol
     guardar('cielo', srgb(np.clip(a / 4.2, 0, 1)), 84, False); medias['cielo'] = 4.2
 
-suelo()
-losas('azulejo', (2, 4), 3, (0.70, 0.665, 0.615), 0.012, (1024, 1024), 0.8, 11, 0.93, 0.035)
-losas('gres', (2, 2), 3, (0.66, 0.635, 0.595), 0.012, (1024, 1024), 0.6, 21, 0.78, 0.05)
-losas('gresExterior', (3, 3), 5, (0.78, 0.69, 0.61), 0.02, (1024, 1024), 0.9, 31, 0.72, 0.06)
-tela('lino', 'rough_linen', True, 512, 1.0, 0.5); tela('punto', 'waffle_pique_cotton', True, 512, 0.9, 0.5); tela('lana', 'wool_boucle', True, 512, 0.0, 0.5)
-v = leer('oak_veneer_01'); v = reducir(v, 1024); v = v.mean((0, 1)) * (1 + (v / v.mean((0, 1)) - 1) * 0.55); guardar('madera', v * np.array([1.12, 1.14, 1.2]), 78)
-g = reducir(leer('leafy_grass'), 1024); l = cv2.cvtColor(g, cv2.COLOR_RGB2GRAY)[..., None]; g = g * 0.3 + l * np.array([0.98, 1.06, 0.66]) * 0.7; guardar('cesped', g, 70)
-s = reducir(leer('concrete_pavers'), 512); guardar('senda', s * 0.6 + 0.3, 72)
-cielo()
+if toca('suelo'): suelo()
+if toca('losas'):
+    losas('azulejo', (2, 4), 3, (0.70, 0.665, 0.615), 0.012, (1024, 1024), 0.8, 11, 0.93, 0.035)
+    losas('gres', (2, 2), 3, (0.66, 0.635, 0.595), 0.012, (1024, 1024), 0.6, 21, 0.78, 0.05)
+    losas('gresExterior', (3, 3), 5, (0.78, 0.69, 0.61), 0.02, (1024, 1024), 0.9, 31, 0.72, 0.06)
+if toca('telas'):
+    tela('lino', 'rough_linen', True, 512, 1.0, 0.5); tela('punto', 'waffle_pique_cotton', True, 512, 0.9, 0.5); tela('lana', 'wool_boucle', True, 512, 0.0, 0.5)
+    v = leer('oak_veneer_01'); v = reducir(v, 1024); v = v.mean((0, 1)) * (1 + (v / v.mean((0, 1)) - 1) * 0.55); guardar('madera', v * np.array([1.12, 1.14, 1.2]), 78)
+if toca('exterior'):
+    g = reducir(leer('leafy_grass'), 1024); l = cv2.cvtColor(g, cv2.COLOR_RGB2GRAY)[..., None]; g = g * 0.3 + l * np.array([0.98, 1.06, 0.66]) * 0.7; guardar('cesped', g, 70)
+    s = reducir(leer('concrete_pavers'), 512); guardar('senda', s * 0.6 + 0.3, 72)
+if toca('cielo'): cielo()
 json.dump(medias, open(f'{SAL}/texturas.json', 'w'), indent=0)
