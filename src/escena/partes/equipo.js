@@ -243,12 +243,11 @@ const PUNTOS = {
     o.con('liso', '#1b1b1c', 0.5); for (const k of [-0.0095, 0.0095]) o.cilindro([k, 0.005, 0], [k, 0.0056, 0], 0.0026, 0.0026, 10);
   },
   interruptor(o) { const s = 0.041; o.con('liso', '#f4f4f2', 0.35); o.redonda([-s, 0, -s], [s, 0.009, s], 0.004, { seg: 2 }); o.redonda([-0.028, 0.008, -0.028], [0.028, 0.0125, 0.028], 0.002, { seg: 1 }); },
-  videoportero(o) { o.local([0, 0, 0.11], [1, 0, 0], [0, 1, 0], [0, 0, 1], () => { // PENDIENTE: 11 cm más alto que su punto; quitar al subir z a 1,56 en los datos
+  videoportero(o) {
     o.con('liso', '#f4f4f2', 0.3); o.redonda([-0.09, 0, -0.08], [0.09, 0.022, 0.08], 0.008, { seg: 3 });
     o.con(...NEGRO); o.redonda([-0.045, 0.022, -0.035], [0.08, 0.0235, 0.055], 0.001, { seg: 1, paso: 9 });
     o.con('liso', '#c8c8c6', 0.4); for (let k = 0; k < 3; k++) o.cilindro([-0.02 + k * 0.035, 0.022, -0.057], [-0.02 + k * 0.035, 0.0235, -0.057], 0.009, 0.009, 16);
     for (let k = 0; k < 5; k++) o.caja([-0.078, 0.022, -0.02 + k * 0.012], [-0.056, 0.0224, -0.017 + k * 0.012]);
-  });
   },
 };
 

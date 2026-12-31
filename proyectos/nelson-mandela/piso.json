@@ -250,11 +250,11 @@
     { "id": "bano1-lavabo", "tipo": "lavabo", "caja": [9.935, 3.99, 10.39, 4.877], "z": [0.22, 0.92], "fuente": "foto", "margen": 0.05, "acabado": "antracita", "frente": "oeste", "cajones": 3, "encimeraZ": 0.92 },
     { "id": "bano1-espejo", "tipo": "espejo", "caja": [10.36, 4.028, 10.39, 4.828], "z": [1.11, 1.89], "fuente": "foto", "margen": 0.05, "luz": true, "frente": "oeste" },
     { "id": "bano1-inodoro", "tipo": "inodoro", "caja": [9.73, 5.1, 10.39, 5.47], "z": [0, 0.8], "fuente": "foto", "margen": 0.06, "frente": "oeste" },
-    { "id": "bano1-ducha", "tipo": "platoDucha", "caja": [8.974, 5.67, 10.39, 6.365], "z": [0, 0.04], "fuente": "foto", "margen": 0.04, "desague": "este" },
+    { "id": "bano1-ducha", "tipo": "platoDucha", "caja": [8.974, 5.67, 10.39, 6.365], "z": [0, 0.04], "fuente": "foto", "margen": 0.04, "desague": [10.02, 6.02] },
     { "id": "bano1-grifo-ducha", "tipo": "columnaDucha", "caja": [9.94, 6.02, 10.39, 6.28], "z": [1.05, 2.09], "fuente": "foto", "margen": 0.05, "frente": "oeste", "rociador": true },
     { "id": "bano2-lavabo", "tipo": "lavabo", "caja": [5.64, 7.358, 6.32, 7.813], "z": [0.22, 0.89], "fuente": "foto", "margen": 0.05, "acabado": "lacadoBlanco", "frente": "norte", "cajones": 3, "encimeraZ": 0.89 },
     { "id": "bano2-inodoro", "tipo": "inodoro", "caja": [5.1, 7.153, 5.45, 7.813], "z": [0, 0.78], "fuente": "foto", "margen": 0.06, "frente": "norte" },
-    { "id": "bano2-ducha", "tipo": "platoDucha", "caja": [4.228, 6.408, 4.946, 7.813], "z": [0, 0.04], "fuente": "plano", "margen": 0.04, "desague": "sur" },
+    { "id": "bano2-ducha", "tipo": "platoDucha", "caja": [4.228, 6.408, 4.946, 7.813], "z": [0, 0.04], "fuente": "plano", "margen": 0.04, "desague": [4.587, 7.445] },
     { "id": "bano2-grifo-ducha", "tipo": "columnaDucha", "caja": [4.45, 7.693, 4.7, 7.813], "z": [1.05, 1.95], "fuente": "foto", "margen": 0.06, "frente": "norte", "rociador": false },
     { "id": "cuadros-vestibulo", "tipo": "cuadroInstalaciones", "caja": [6.432, 6.245, 6.444, 6.565], "z": [0.25, 1.885], "fuente": "foto", "margen": 0.03, "frente": "este", "puertas": 3 },
     { "id": "terraza-murete", "tipo": "murete", "caja": [0.226, -1.777, 0.424, -0.26], "z": [0, 1.08], "fuente": "foto", "margen": 0.08, "acabado": "hormigon" },
@@ -301,7 +301,7 @@
     { "id": "enchufe-principal-4", "tipo": "enchufe", "x": 10.416, "y": 2.64, "z": 0.32, "mira": "oeste", "espacio": "principal", "fuente": "foto", "margen": 0.05 },
     { "id": "enchufe-principal-5", "tipo": "enchufe", "x": 7.968, "y": 1.61, "z": 0.32, "mira": "este", "espacio": "principal", "fuente": "foto", "margen": 0.05 },
     { "id": "interruptor-salon", "tipo": "interruptor", "x": 2.856, "y": 0.15, "z": 0.91, "mira": "oeste", "espacio": "estar", "fuente": "foto", "margen": 0.05 },
-    { "id": "videoportero", "tipo": "videoportero", "x": 7.6, "y": 6.668, "z": 1.45, "mira": "norte", "espacio": "vestibulo", "fuente": "foto", "margen": 0.1 }
+    { "id": "videoportero", "tipo": "videoportero", "x": 7.6, "y": 6.668, "z": 1.56, "mira": "norte", "espacio": "vestibulo", "fuente": "foto", "margen": 0.1 }
   ],
   "muebles": [
     { "id": "sofa", "tipo": "sofa", "caja": [0.02, 0.85, 0.92, 3.05], "z": [0, 0.8], "frente": "este", "espacio": "estar", "nombre": "Sofá de 220 cm" },
@@ -331,9 +331,9 @@
     { "id": "silla-terraza-2", "tipo": "sillaTerraza", "caja": [2.03, -1.22, 2.48, -0.8], "z": [0, 0.84], "frente": "oeste", "espacio": "terraza", "nombre": "Silla plegable" }
   ],
   "acabados": {
-    "roble": { "nombre": "Lamas de roble claro", "color": "#b9a48a", "lama": [0.19, 1.28], "sentido": "y" },
+    "roble": { "nombre": "Lamas de roble gris pardo", "color": "#988e80", "lama": [0.19, 1.28], "sentido": "y" },
     "blanco": { "nombre": "Pintura blanca", "color": "#f1f0ec" },
-    "azulejo": { "nombre": "Azulejo beige grisáceo 30 × 60 cm", "color": "#a39a8d", "pieza": [0.6, 0.302] },
+    "azulejo": { "nombre": "Azulejo beige grisáceo 30 × 60 cm", "color": "#9b9791", "pieza": [0.6, 0.302] },
     "gres": { "nombre": "Gres gris 60 × 60 cm", "color": "#9c968c", "pieza": [0.6, 0.6] },
     "gresExterior": { "nombre": "Gres exterior beige", "color": "#c4ab96", "pieza": [0.45, 0.45] },
     "antracita": { "nombre": "Mueble antracita mate", "color": "#3d3e40" },
