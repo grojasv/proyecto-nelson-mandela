@@ -1,0 +1,387 @@
+/* Estilos del plano 2D arquitectónico y miniaturas (escala SVG: 100 unidades = 1 m). */
+
+.pl-raiz {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 320px;
+  background: var(--papel);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  font-family: var(--letra);
+  color: var(--tinta);
+}
+
+.pl-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+.pl-svg:active { cursor: grabbing; }
+.pl-raiz--midiendo .pl-svg { cursor: crosshair; }
+
+/* Capas del dibujo arquitectónico */
+.pl-espacio {
+  fill: var(--hoja);
+  stroke: none;
+  cursor: pointer;
+  transition: fill 120ms ease;
+}
+.pl-espacio--humedo { fill: #f7f6f2; }
+.pl-espacio--exterior { fill: #efede7; }
+.pl-espacio:hover { fill: #faf3ee; }
+.pl-espacio--activo {
+  fill: var(--acento-suave);
+  stroke: var(--acento);
+  stroke-width: 4;
+}
+
+.pl-falso-techo {
+  fill: none;
+  stroke: #8c867e;
+  stroke-width: 2.2;
+  stroke-dasharray: 14 9;
+  pointer-events: none;
+}
+
+.pl-muro {
+  cursor: pointer;
+  transition: opacity 120ms ease;
+}
+.pl-muro--pilar { fill: #141210; stroke: #141210; stroke-width: 1; }
+.pl-muro--fachada,
+.pl-muro--medianera,
+.pl-muro--macizo { fill: #2a2724; stroke: #1f1d1b; stroke-width: 1; }
+.pl-muro--tabique { fill: #524d47; stroke: #3a3632; stroke-width: 0.8; }
+.pl-muro--activo { fill: var(--acento); stroke: var(--acento); }
+
+/* Huecos, carpintería y arcos */
+.pl-hueco { pointer-events: none; }
+.pl-ventana-caja { fill: var(--hoja); stroke: #524d47; stroke-width: 1.6; }
+.pl-carpinteria { stroke: #1f1d1b; stroke-width: 1.4; fill: none; }
+.pl-carpinteria-marco { stroke: #1f1d1b; stroke-width: 2.4; }
+.pl-puerta-jamba { fill: #3a3632; }
+.pl-puerta-arco {
+  fill: none;
+  stroke: #7a746c;
+  stroke-width: 1.6;
+  stroke-dasharray: 8 6;
+}
+.pl-puerta-hoja {
+  stroke: #2a2724;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+}
+.pl-paso {
+  stroke: #9c958c;
+  stroke-width: 1.6;
+  stroke-dasharray: 9 7;
+}
+
+/* Equipamiento fijo */
+.pl-capa-equipamiento { pointer-events: none; }
+.pl-losa { fill: #ebe8e1; stroke: #b8b2a8; stroke-width: 1.6; }
+.pl-murete { fill: #8c867e; stroke: #3a3632; stroke-width: 1.6; }
+.pl-barandilla { fill: #e6e3dc; stroke: #524d47; stroke-width: 1.4; }
+.pl-barandilla-vidrio { stroke: #6e838f; stroke-width: 1.8; }
+.pl-encimera { fill: #faf9f6; stroke: #524d47; stroke-width: 2.2; }
+.pl-modulo-bajo { fill: none; stroke: #c5bfb6; stroke-width: 1.2; }
+.pl-mueble-alto { fill: none; stroke: #9a948b; stroke-width: 1.4; stroke-dasharray: 8 6; }
+.pl-equipo-lleno { fill: #ebe8e1; stroke: #524d47; stroke-width: 2; }
+.pl-equipo-contorno { fill: var(--hoja); stroke: #3a3632; stroke-width: 2; }
+.pl-equipo-trazo { fill: none; stroke: #66615b; stroke-width: 1.6; }
+.pl-equipo-punto { fill: #524d47; }
+.pl-hueco-aparato { fill: none; stroke: #8c867e; stroke-width: 1.4; stroke-dasharray: 6 5; }
+.pl-sanitario { fill: var(--hoja); stroke: #47433e; stroke-width: 2; }
+.pl-ducha-pendiente { stroke: #b8b2a8; stroke-width: 1.2; }
+.pl-armario { fill: #f4f2ec; stroke: #66615b; stroke-width: 1.8; }
+.pl-armario-barra { stroke: #7a746c; stroke-width: 1.6; stroke-dasharray: 8 5; }
+.pl-linea-fina { fill: #d9d5cd; stroke: none; }
+
+/* Mobiliario */
+.pl-capa-muebles { pointer-events: none; }
+.pl-alfombra { fill: #f3f0e8; stroke: #c9c3b8; stroke-width: 1.4; }
+.pl-alfombra-borde { fill: none; stroke: #d8d3c9; stroke-width: 1.2; stroke-dasharray: 5 4; }
+.pl-mueble-relleno { fill: #f7f5f0; stroke: #827c74; stroke-width: 1.8; }
+.pl-mueble-detalle { fill: #edeae3; stroke: #827c74; stroke-width: 1.4; }
+.pl-mueble-cabecero { fill: #827c74; stroke: #66615b; stroke-width: 1; }
+.pl-mueble-trazo { stroke: #827c74; stroke-width: 1.4; fill: none; }
+.pl-mueble-trazo-suave { stroke: #aba59c; stroke-width: 1.2; fill: none; }
+.pl-planta { fill: #edf2eb; stroke: #6b7d67; stroke-width: 1.6; }
+.pl-planta-hoja { stroke: #6b7d67; stroke-width: 1.4; }
+
+/* Cotas interiores y etiquetas */
+.pl-capa-cotas,
+.pl-capa-etiquetas { pointer-events: none; }
+.pl-cota-linea { stroke: #948d84; stroke-width: 1.3; }
+.pl-cota-remate { stroke: #66615b; stroke-width: 1.8; }
+.pl-cota-texto {
+  font-family: var(--cifras);
+  font-size: 14.5px;
+  fill: #4f4a44;
+  paint-order: stroke;
+  stroke: var(--hoja);
+  stroke-width: 5.5;
+  stroke-linejoin: round;
+}
+.pl-etiqueta-nombre {
+  font-family: var(--letra);
+  font-weight: 600;
+  fill: var(--tinta);
+  paint-order: stroke;
+  stroke: var(--hoja);
+  stroke-width: 6.5;
+  stroke-linejoin: round;
+}
+.pl-etiqueta-area {
+  font-family: var(--cifras);
+  font-weight: 500;
+  fill: var(--tinta-2);
+  paint-order: stroke;
+  stroke: var(--hoja);
+  stroke-width: 5.5;
+  stroke-linejoin: round;
+}
+
+/* Medidas del usuario y mira de medición */
+.pl-medida-linea { stroke-width: 3.2; stroke-linecap: round; }
+.pl-medida-remate { stroke-width: 2.8; stroke-linecap: round; }
+.pl-medida-punto { stroke: var(--hoja); stroke-width: 2.2; }
+.pl-medida--foto { stroke: var(--foto); color: var(--foto); }
+.pl-medida--plano, .pl-medida--tabla { stroke: var(--plano); color: var(--plano); }
+.pl-medida--supuesto { stroke: var(--supuesto); color: var(--supuesto); }
+.pl-medida-etiqueta-caja { fill: var(--hoja); stroke-width: 2.2; }
+.pl-medida-etiqueta-dist {
+  font-family: var(--cifras);
+  font-weight: 500;
+  font-size: 17px;
+  fill: var(--tinta);
+}
+.pl-medida-etiqueta-meta {
+  font-family: var(--letra);
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+.pl-mira { pointer-events: none; }
+.pl-mira-tallo { stroke: var(--acento); stroke-width: 1.8; stroke-dasharray: 6 5; opacity: 0.7; }
+.pl-mira-cruz { stroke: var(--acento); stroke-width: 2.2; }
+.pl-mira-aro { fill: none; stroke: var(--acento); stroke-width: 2.2; }
+.pl-mira-iman { fill: var(--acento-suave); stroke: var(--acento); stroke-width: 2.8; }
+.pl-mira-linea { stroke: var(--acento); stroke-width: 2.8; stroke-dasharray: 9 6; }
+
+/* Marca de posición y rumbo */
+.pl-posicion { pointer-events: none; }
+.pl-posicion-cono { fill: var(--acento); fill-opacity: 0.22; stroke: none; }
+.pl-posicion-aro { fill: var(--hoja); stroke: var(--acento); stroke-width: 3; }
+.pl-posicion-punto { fill: var(--acento); }
+
+/* Controles superpuestos (móvil primero, botones >= 44px) */
+.pl-controles {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 4;
+}
+.pl-btn {
+  min-width: var(--toque);
+  min-height: var(--toque);
+  padding: 0 12px;
+  border: 1px solid var(--linea);
+  border-radius: var(--r);
+  background: var(--hoja);
+  color: var(--tinta);
+  box-shadow: var(--sombra);
+  font-size: 16px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+.pl-btn:hover { background: var(--papel); }
+.pl-btn--acento {
+  background: var(--acento);
+  color: var(--sobre-acento);
+  border-color: var(--acento);
+}
+.pl-btn--acento:hover { filter: brightness(0.94); background: var(--acento); }
+
+/* Escala gráfica */
+.pl-escala {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 3;
+  background: rgb(255 255 255 / 0.92);
+  border: 1px solid var(--linea);
+  border-radius: var(--r);
+  padding: 6px 10px;
+  pointer-events: none;
+  font-family: var(--cifras);
+  font-size: 12px;
+  color: var(--tinta);
+}
+.pl-escala-barra {
+  display: flex;
+  height: 6px;
+  border: 1px solid var(--tinta);
+  margin-bottom: 3px;
+}
+.pl-escala-seg:nth-child(odd) { background: var(--tinta); }
+.pl-escala-seg:nth-child(even) { background: var(--hoja); }
+.pl-escala-marcas {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  line-height: 1.1;
+}
+
+/* Barra de ayuda al medir */
+.pl-barra-medir {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 12px;
+  z-index: 5;
+  background: var(--hoja);
+  border: 1px solid var(--linea);
+  border-left: 3px solid var(--acento);
+  border-radius: var(--r);
+  box-shadow: var(--sombra);
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 14px;
+}
+.pl-barra-medir[hidden] { display: none; }
+.pl-barra-medir-btn {
+  min-height: var(--toque);
+  padding: 0 12px;
+  border: 1px solid var(--linea);
+  border-radius: var(--r);
+  background: var(--papel);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+/* Ficha de estancia o muro */
+.pl-ficha {
+  position: absolute;
+  left: 12px;
+  right: 68px;
+  bottom: 12px;
+  max-width: 380px;
+  z-index: 6;
+  background: var(--hoja);
+  border: 1px solid var(--linea);
+  border-radius: var(--r);
+  box-shadow: var(--sombra);
+  padding: 14px 16px;
+}
+.pl-ficha[hidden] { display: none; }
+.pl-ficha-cab {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.pl-ficha-titulo {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.pl-ficha-sub {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--tinta-2);
+}
+.pl-ficha-cerrar {
+  min-width: var(--toque);
+  min-height: var(--toque);
+  margin: -8px -8px 0 0;
+  border: none;
+  background: transparent;
+  color: var(--tinta-2);
+  font-size: 22px;
+  line-height: 1;
+  border-radius: var(--r);
+}
+.pl-ficha-cerrar:hover { background: var(--papel); color: var(--tinta); }
+
+.pl-ficha-datos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  margin: 0 0 10px;
+}
+.pl-ficha-dato dt {
+  font-size: 12px;
+  color: var(--tinta-2);
+}
+.pl-ficha-dato dd {
+  margin: 2px 0 0;
+  font-family: var(--cifras);
+  font-size: 14px;
+  font-weight: 500;
+}
+.pl-ficha-nota {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--tinta-2);
+  line-height: 1.4;
+}
+.pl-ficha-fiab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 8px 10px;
+  background: var(--papel);
+  border-radius: var(--r);
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+.pl-etiqueta-fuente {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--hoja);
+}
+.pl-etiqueta-fuente--foto { background: var(--foto); }
+.pl-etiqueta-fuente--plano,
+.pl-etiqueta-fuente--tabla { background: var(--plano); }
+.pl-etiqueta-fuente--supuesto { background: var(--supuesto); }
+.pl-ficha-acciones {
+  display: flex;
+  gap: 8px;
+}
+.pl-ficha-acciones .pl-btn {
+  flex: 1;
+}
+
+/* Miniatura para portada */
+.pl-miniatura {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.pl-miniatura .pl-espacio { cursor: default; }
+.pl-miniatura .pl-espacio:hover { fill: var(--hoja); }
+.pl-miniatura .pl-espacio--humedo:hover { fill: #f7f6f2; }
+.pl-miniatura .pl-espacio--exterior:hover { fill: #efede7; }
+.pl-miniatura .pl-muro { cursor: default; }
