@@ -1,20 +1,32 @@
 import { limites } from './geometria.js';
 import { num } from '../nucleo/piso.js';
-import { $, boton } from './interfaz.js';
+import { $, boton, t } from './interfaz.js';
 
 export function capas(piso,camara,entrar) {
   const {espacios,recorrido} = piso.datos;
   const estancias = espacios.filter(e=>!e.parteDe);
   const caja = limites(espacios.flatMap(e=>e.poligono));
+  const movil=matchMedia('(max-width:740px), (max-height:500px)');
+  const compactas=()=>movil.matches && camara.aumento<1.4;
+  let elegida;
   const etiquetas = estancias.map(e=>{
     const centro = limites(e.poligono).centro;
     const p = piso.espacioEn(...centro)?.id===e.id ? centro : recorrido.find(s=>s.espacio===e.id)?.en ?? centro;
-    const b = boton(e.nombre,null,()=>entrar(e));
+    const b = boton('',null,()=>{
+      if (compactas() && elegida!==b) {
+        elegida=b; rotular();
+      } else {
+        elegida=null; entrar(e);
+      }
+    });
+    const placa=document.createElement('span'), nombre=document.createElement('span');
     const s = document.createElement('span');
-    s.className='cifra'; s.textContent=num(piso.superficie(e.id))+' m²'; b.append(s);
-    const linea=document.createElement('i');
-    $('rotulos').append(linea,b);
-    return {p:[...p,0],b,linea};
+    s.className='cifra'; s.textContent=num(piso.superficie(e.id))+' m²';
+    placa.append(nombre,s); b.append(placa);
+    const clave='corto.'+e.nombre, corto=t(clave)===clave?e.nombre:t(clave);
+    b.title=e.nombre;
+    $('rotulos').append(b);
+    return {p:[...p,0],b,nombre,corto,s};
   });
   const mini = $('mini').querySelector('div');
   mini.innerHTML = `<svg viewBox="${[caja.x0-.5,caja.y0-.5,caja.ancho+1,caja.alto+1].join(' ')}" aria-hidden="true">
@@ -28,33 +40,44 @@ export function capas(piso,camara,entrar) {
     zonas.forEach((n,i)=>n.classList.toggle('actual',espacios[i]===e));
   }
   function rotular() {
-    const limitesUI = [$('ajustes'),$('lugar'),$('pie')].map(n=>n.getBoundingClientRect());
-    const rects = limitesUI.map(({x,y,width,height})=>({x,y,w:width,h:height}));
-    // Desplazamiento mínimo para que no se tapen las etiquetas en pantallas estrechas.
-    const visibles = etiquetas.map(({p,b,linea})=>({q:camara.proyectar(p),b,linea,w:b.offsetWidth,h:b.offsetHeight}));
+    const pocaInfo=compactas();
+    for (const {b,nombre,corto,s} of etiquetas) {
+      const texto=movil.matches?corto:b.title;
+      if (nombre.textContent!==texto) nombre.textContent=texto;
+      const ocultar=pocaInfo && elegida!==b;
+      if (s.hidden!==ocultar) s.hidden=ocultar;
+      const etiqueta=ocultar?b.title:t('entrarEstancia',{nombre:b.title})+' · '+s.textContent;
+      if (b.getAttribute('aria-label')!==etiqueta) b.setAttribute('aria-label',etiqueta);
+    }
+    const arriba=$('lugar').getBoundingClientRect().bottom+3, abajo=$('pie').getBoundingClientRect().top-1;
+    const rects=[$('ajustes').getBoundingClientRect()];
+    const visibles = etiquetas.map(({p,b})=>({q:camara.proyectar(p),b,w:b.offsetWidth,h:b.offsetHeight}));
     visibles.sort((a,b)=>(a.q?.[1]??Infinity)-(b.q?.[1]??Infinity));
-    visibles.forEach(({q,b,linea,w,h})=>{
+    for (const {q,b,w,h} of visibles) {
       let lugar;
       if (q && q[0]>0 && q[0]<innerWidth && q[1]>0 && q[1]<innerHeight) {
-        const [cx,cy] = q;
-        for (const [dx,dy] of [[0,0],[-.25,0],[.25,0],[0,1],[0,-1],[.5,1],[-.5,1],[-.5,-1],[.5,-1],[0,2],[0,-2],[0,-3],[0,3]]) {
-          const x = Math.max(6,Math.min(innerWidth-w-6,cx-w/2+dx*w)), y = cy-h/2+(h+4)*dy;
-          if (y<64 || y+h>innerHeight-82 || rects.some(r=>r.x<x+w+3 && x<r.x+r.w+3 && y<r.y+r.h+3 && r.y<y+h+3)) continue;
-          lugar={x,y,w,h}; rects.push(lugar); break;
+        const [cx,cy]=q;
+        const x0=Math.max(5,Math.min(innerWidth-w-5,cx-w/2));
+        const y0=Math.max(arriba,Math.min(abajo-h,cy-h/2));
+        // Buscar el hueco más cercano al centro, respetando toda la zona táctil.
+        const xs=[x0], ys=[y0];
+        for (const r of rects) {
+          xs.push(r.left-w-2,r.right+2); ys.push(r.top-h-2,r.bottom+2);
+        }
+        let mejor=movil.matches?42:60;
+        for (const x of xs) for (const y of ys) {
+          const d=Math.hypot(x+w/2-cx,y+h/2-cy);
+          if (d>=mejor || x<4 || x+w>innerWidth-4 || y<arriba || y+h>abajo) continue;
+          if (rects.some(r=>r.left<x+w+1 && x<r.right+1 && y<r.bottom+1 && r.top<y+h+1)) continue;
+          lugar={left:x,top:y,right:x+w,bottom:y+h}; mejor=d;
         }
       }
-      b.style.visibility = lugar?'visible':'hidden';
-      linea.hidden=true;
+      b.style.visibility=lugar?'visible':'hidden';
       if (lugar) {
-        b.style.transform='translate('+lugar.x+'px,'+lugar.y+'px)';
-        const dx=lugar.x+w/2-q[0], dy=lugar.y+h/2-q[1];
-        if (Math.abs(dx)>w/2 || Math.abs(dy)>h/2) {
-          linea.hidden=false;
-          linea.style.width=Math.hypot(dx,dy)+'px';
-          linea.style.transform='translate('+q[0]+'px,'+q[1]+'px) rotate('+Math.atan2(dy,dx)+'rad)';
-        }
+        rects.push(lugar);
+        b.style.transform='translate('+lugar.left+'px,'+lugar.top+'px)';
       }
-    });
+    }
   }
   return { situar,rotular,estancias };
 }

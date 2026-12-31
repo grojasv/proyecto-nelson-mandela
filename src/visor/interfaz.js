@@ -59,8 +59,9 @@ export function montarUI(datos,limpio) {
         ${btn('deshacer')}${btn('lista','medidas','medidas')}
       </div>
       <div id="palanca" aria-label="${t('andar')}" role="group"><div></div></div>
+      <button id="aviso" aria-expanded="false" hidden><span></span></button>
       <div id="pie">
-        <div id="aviso" hidden></div>
+        <div id="sin3d" class="papel" role="status" hidden>${t('webgl')}</div>
         <aside id="consejo" class="papel" hidden><span></span>${btn('entendido','cerrar','cerrar')}</aside>
         <section id="guia" class="papel" hidden>
           <div><small class="cifra"></small><span aria-live="polite"></span></div>
@@ -78,7 +79,6 @@ export function montarUI(datos,limpio) {
     <div id="carga" role="status"><strong></strong><span>${t('cargar')}</span><progress max="1" value=".03"></progress></div>
   `);
   $('carga').querySelector('strong').textContent=datos.proyecto.nombre;
-  $('aviso').textContent=datos.exterior.aviso;
   $('consejo').querySelector('span').textContent=t(matchMedia('(pointer:coarse)').matches?'tactil':'teclado');
   let reloj;
   return function avisar(clave) {
@@ -88,9 +88,31 @@ export function montarUI(datos,limpio) {
   };
 }
 
-export function describir(piso,m) {
+export function crearAviso(frase) {
+  const b=$('aviso');
+  let visto=false, reloj;
+  function expandir(si) {
+    clearTimeout(reloj);
+    b.setAttribute('aria-expanded',String(si));
+    b.firstElementChild.textContent=si?frase:t('exterior');
+  }
+  b.onclick=()=>expandir(b.getAttribute('aria-expanded')!=='true');
+  return {
+    mostrar(visible) {
+      if (b.hidden!==visible) return;
+      b.hidden=!visible;
+      expandir(visible && !visto);
+      if (visible && !visto) {
+        visto=true;
+        reloj=setTimeout(()=>expandir(false),4500);
+      }
+    }
+  };
+}
+
+export function describir(piso,m,conTotal=true) {
   const r = piso.medir(m.a,m.b);
-  return '<strong class="cifra">'+num(r.metros)+' m</strong> <b class="'+r.fuente+'">'+
+  return (conTotal?'<strong class="cifra">'+num(r.metros)+' m</strong> ':'')+'<b class="'+r.fuente+'">'+
     t('margen',{cm:Math.ceil(r.margen*100)})+' · '+piso.datos.fuentes[r.fuente].nombre+
     '</b><small>'+t('componentes',{h:num(r.horizontal),v:num(r.vertical)})+'</small>'+
     (r.fuente==='supuesto'?'<small class="supuesto">'+t('verificar')+'</small>':'');

@@ -49,12 +49,13 @@ export function crearVisita(piso, reducido, avisar) {
     if (!ruta) { v.pausa = true; avisar('sinRuta'); return; }
     meta = fin; orientar = mira;
     // Con movimiento reducido se omite la animación del camino ya validado.
-    if (reducido()) {
-      v.p = fin;
-      if (mira) v.rumbo = rumboA(fin,mira);
-      v.cabeceo = -.09;
-      parar();
-    }
+    if (reducido()) completarTramo();
+  }
+  function completarTramo() {
+    v.p = meta;
+    if (orientar) v.rumbo = rumboA(meta,orientar);
+    v.cabeceo = -.09;
+    parar();
   }
   function parada(i) {
     v.paso = limitar(i,0,recorrido.length-1);
@@ -64,6 +65,7 @@ export function crearVisita(piso, reducido, avisar) {
   }
   function actualizar(dt) {
     if (v.modo === 'recorrido' && v.pausa) return false;
+    if (meta && (ruta?.length || orientar) && reducido()) { completarTramo(); return true; }
     if (ruta?.length) {
       const q = ruta[0], d = distancia(v.p,q);
       const girar = giro(v.rumbo,rumboA(v.p,q));

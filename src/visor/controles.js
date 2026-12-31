@@ -76,13 +76,21 @@ export function controles({visita:v,camara,medidas,repintar,irA,entrarPunto,norm
   palanca.onpointermove=mover;
   palanca.onlostpointercapture=()=>{ v.palanca=[0,0]; pomo.style.transform=''; repintar(); };
   window.addEventListener('keydown',e=>{
-    if ($('panel').open || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input,textarea,select')) return;
+    if ($('panel').open || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key==='Escape') {
+      const cerrar=$('plano2d').querySelector('.pl-ficha:not([hidden]) .pl-ficha-cerrar');
+      if (v.modo==='plano' && cerrar) {
+        cerrar.click(); $('lugar').focus(); return;
+      }
+      if (!$('aviso').hidden && $('aviso').getAttribute('aria-expanded')==='true' && e.target.closest('#aviso')) {
+        $('aviso').click(); return;
+      }
       v.parar();
-      if (medidas.activa) $('medir').click();
-      if (v.modo==='recorrido') irA('paseo');
+      if (medidas.activa) { $('medir').click(); $('medir').focus(); }
+      if (v.modo==='recorrido') { irA('paseo'); $('paseo').focus(); }
       return;
     }
+    if (e.target.closest('input,textarea,select')) return;
     if (!['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) return;
     if (v.modo==='recorrido') irA('paseo');
     if (v.modo!=='paseo') return;

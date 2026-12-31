@@ -1,5 +1,6 @@
 import { $, t, boton, identificador } from './interfaz.js';
 import { cargar } from './modulos.js';
+import { textos } from '../i18n/index.js';
 import { num } from '../nucleo/piso.js';
 
 function superficies(piso) {
@@ -16,24 +17,28 @@ function superficies(piso) {
     <h2>${t('origen')}</h2>${Object.entries(piso.datos.fuentes).map(([id,f])=>
       '<p><strong class="'+id+'">'+f.nombre+'</strong> '+f.explica+'</p>').join('')}`;
 }
+const tp=textos('propuestas');
 const archivos = {dxf:['DXF','application/dxf'],pdf:['PDF','application/pdf'],glb:['GLB','model/gltf-binary']};
 
-export async function crearPaneles({piso,visita,escena,medidas,entrar,estancias,sincronizar,avisar}) {
+export async function crearPaneles({piso,visita,escena,hay3D,medidas,entrar,estancias,sincronizar,quitarConsejo}) {
   const {proyecto} = piso.datos;
   const panel=$('panel'), contenido=$('contenido');
   const {crearAlmacen,montarPanelPropuestas} = await cargar('propuestas');
-  let almacen;
+  let almacen, temporal=false;
   try { almacen=crearAlmacen(proyecto.id); }
   catch {
+    temporal=true;
     const memoria = new Map();
     almacen=crearAlmacen(proyecto.id,{getItem:k=>memoria.get(k)??null,setItem:(k,v)=>memoria.set(k,v),removeItem:k=>memoria.delete(k)});
   }
-  let vistas = [], propuestas, compartida, contador = 0;
+  let vistas = [], propuestas, compartida, guardada, origen, contador = 0;
   function verVista(vista) {
-    visita.restaurar(vista); sincronizar(); panel.close();
+    if (hay3D()) visita.restaurar(vista);
+    else { visita.mueblesVisibles(vista.muebles); visita.irA('plano'); }
+    sincronizar(); panel.close();
   }
   function aplicar(p) {
-    compartida = null;
+    compartida = null; guardada=false;
     contador = p.vistas.length;
     medidas.reemplazar(p.medidas);
     vistas=structuredClone(p.vistas);
@@ -44,14 +49,49 @@ export async function crearPaneles({piso,visita,escena,medidas,entrar,estancias,
     return {id:identificador(),nombre:t('tituloVista',{numero:++contador}),
       modo:visita.modo==='recorrido'?'paseo':visita.modo,camara:visita.camara(),muebles:visita.muebles};
   }
-  function abrir(id) {
+  function recibida() {
+    const p=compartida;
+    const nombre=document.createElement('h2'), notas=document.createElement('p'), resumen=document.createElement('p');
+    nombre.textContent=p.nombre;
+    notas.textContent=p.notas;
+    notas.className='notas';
+    const n=p.medidas.length, v=p.vistas.length;
+    resumen.textContent=tp(n===1?'lista.medidaUna':'lista.medidas',{n})+' · '+tp(v===1?'lista.vistaUna':'lista.vistas',{n:v});
+    resumen.className='precaucion';
+    const estado=document.createElement('p');
+    estado.role='status';
+    const guardar=boton(t('guardarCopia'),'propuestas',()=>{
+      try {
+        if (temporal) { estado.textContent=t('errorGuardar'); return; }
+        let id;
+        do { id=identificador(); } while (almacen.leer(id));
+        almacen.guardar({...p,id,creada:new Date().toISOString()});
+        guardada=true; guardar.hidden=true;
+        estado.textContent=t('guardada');
+        gestionar.focus();
+      } catch { estado.textContent=t('errorGuardar'); }
+    });
+    guardar.id='guardar-copia';
+    guardar.hidden=!!guardada;
+    if (guardada) estado.textContent=t('guardada');
+    const gestionar=boton(t('misPropuestas'),'derecha',()=>abrir('propuestas'));
+    contenido.append(nombre,resumen,guardar,estado);
+    if (p.notas) contenido.append(notas);
+    if (!hay3D() && p.vistas.some(v=>v.modo!=='plano')) {
+      const aviso=document.createElement('p'); aviso.textContent=t('soloPlano'); contenido.append(aviso);
+    }
+    contenido.append(gestionar);
+  }
+  function abrir(id,disparador) {
+    if (!panel.open) origen=disparador??$('menu');
     $('titulo').textContent=t(id);
     contenido.replaceChildren();
     $('propuestas').hidden=id!=='propuestas';
     if (visita.modo==='recorrido') visita.pausa=true;
+    else visita.parar();
     if (id==='menu') {
       for (const k of ['medidas','superficies','propuestas','exportar','ayuda']) {
-        const b=boton(t(k),k,()=>abrir(k)); b.id='abrir-'+k; contenido.append(b);
+        const b=boton(t(k),k,()=>abrir(k==='propuestas' && compartida && !guardada?'recibida':k)); b.id='abrir-'+k; contenido.append(b);
       }
     }
     if (id==='habitaciones') {
@@ -67,24 +107,28 @@ export async function crearPaneles({piso,visita,escena,medidas,entrar,estancias,
       contenido.innerHTML=['Paseo','Maqueta','Plano','Recorrido','Medir'].map(k=>
         '<h2>'+t(k.toLowerCase())+'</h2><p>'+t('ayuda'+k)+'</p>').join('')+'<p class="precaucion">'+t('fiabilidad')+'</p>';
     }
+    if (id==='recibida') recibida();
     if (id==='propuestas') {
+      if (compartida) contenido.append(boton(t('recibida'),'propuestas',()=>abrir('recibida')));
       propuestas ??= montarPanelPropuestas($('propuestas'),{
         almacen, capturar:()=>structuredClone({medidas:medidas.lista,vistas}), aplicar, nuevaVista
       });
       propuestas.refrescar();
-      if (compartida) {
-        const nombre = document.createElement('h2'), notas = document.createElement('p');
-        nombre.textContent = compartida.nombre; notas.textContent = compartida.notas;
-        contenido.append(nombre,notas);
-      }
+    }
+    if (id==='recibida' || id==='propuestas') {
       if (vistas.length) {
         const titulo=document.createElement('h2'); titulo.textContent=t('vistaGuardada'); contenido.append(titulo);
-        for (const v of vistas) contenido.append(boton(v.nombre,'ubicacion',()=>verVista(v)));
+        for (const [i,v] of vistas.entries()) {
+          const b=boton(v.nombre||t('tituloVista',{numero:i+1}),'ubicacion',()=>verVista(v));
+          b.disabled=!hay3D() && v.modo!=='plano';
+          contenido.append(b);
+        }
       }
     }
     if (id==='exportar') {
       contenido.innerHTML='<p class="precaucion">'+t('fiabilidad')+'</p>';
       for (const [tipo,[ext,mime]] of Object.entries(archivos)) {
+        if (tipo==='glb' && !hay3D()) continue;
         const b=boton(ext+' · '+t(tipo),'exportar',async()=>{
           const estado=document.createElement('p'); estado.role='status'; estado.textContent=t('generando');
           contenido.append(estado); b.disabled=true;
@@ -101,17 +145,34 @@ export async function crearPaneles({piso,visita,escena,medidas,entrar,estancias,
         contenido.append(b);
       }
     }
+    if (id==='enlace') {
+      $('titulo').textContent=t('propuestas');
+      contenido.textContent=t('enlace');
+    }
     if (!panel.open) panel.showModal();
     panel.scrollTop=0; $('cerrar').focus();
   }
-  $('menu').onclick=()=>abrir('menu');
-  $('lugar').onclick=()=>abrir('habitaciones');
-  $('lista').onclick=()=>abrir('medidas');
+  for (const id of ['menu','lista']) $(id).setAttribute('aria-haspopup','dialog');
+  $('menu').onclick=()=>abrir('menu',$('menu'));
+  $('lugar').onclick=()=>abrir(hay3D()?'habitaciones':'superficies',$('lugar'));
+  $('lista').onclick=()=>abrir('medidas',$('lista'));
+  panel.onclose=()=>{
+    if (!panel.open) (origen?.getClientRects().length?origen:$('menu')).focus();
+  };
   $('cerrar').onclick=()=>panel.close();
   panel.onclick=e=>{if(e.target===panel &&
     (e.clientX<panel.offsetLeft || e.clientY<panel.offsetTop || e.clientX>panel.offsetLeft+panel.offsetWidth || e.clientY>panel.offsetTop+panel.offsetHeight)) panel.close();};
-  try {
-    const p=almacen.desdeEnlace(location.href);
-    if (p) { aplicar(p); compartida=p; abrir('propuestas'); }
-  } catch { avisar('enlace'); }
+  function leerEnlace() {
+    if (!new URLSearchParams(location.hash.slice(1)).has('p')) return;
+    quitarConsejo();
+    let p;
+    try { p=almacen.desdeEnlace(location.href); }
+    catch { p=null; }
+    if (!p) { abrir('enlace'); return; }
+    // Al abrir otro enlace en la misma pestaña, desvincular el editor anterior.
+    propuestas?.destruir(); propuestas=null;
+    aplicar(p); compartida=p; abrir('recibida');
+  }
+  window.addEventListener('hashchange',leerEnlace);
+  leerEnlace();
 }
