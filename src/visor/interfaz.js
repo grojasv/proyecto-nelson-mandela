@@ -1,5 +1,5 @@
 import { textos } from '../i18n/index.js';
-import { num } from '../nucleo/piso.js';
+import { num, cmMargen } from '../nucleo/piso.js';
 export const t = textos('visor');
 export const identificador = () => crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
 export const $ = id => document.getElementById(id);
@@ -113,7 +113,7 @@ export function crearAviso(frase) {
 export function describir(piso,m,conTotal=true) {
   const r = piso.medir(m.a,m.b);
   return (conTotal?'<strong class="cifra">'+num(r.metros)+' m</strong> ':'')+'<b class="'+r.fuente+'">'+
-    t('margen',{cm:Math.ceil(r.margen*100)})+' · '+piso.datos.fuentes[r.fuente].nombre+
+    t('margen',{cm:cmMargen(r.margen)})+' · '+piso.datos.fuentes[r.fuente].nombre+
     '</b><small>'+t('componentes',{h:num(r.horizontal),v:num(r.vertical)})+'</small>'+
     (r.fuente==='supuesto'?'<small class="supuesto">'+t('verificar')+'</small>':'');
 }

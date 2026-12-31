@@ -44,7 +44,7 @@
     "explica": "Superficies útiles publicadas por el promotor y espacios del modelo con los que se comparan.",
     "filas": [
       { "numero": 1, "nombre": "Vestíbulo", "m2": 2.1, "espacios": ["vestibulo"] },
-      { "numero": "2 + 8", "nombre": "Estar, comedor y cocina", "m2": 25.17, "espacios": ["estar", "cocina"], "huecos": ["paso-cocina"], "nota": "El promotor separa 3,00 m² de la cocina con otro nombre; aquí va todo junto." },
+      { "numero": "2 + 8", "nombre": "Estar, comedor y cocina", "m2": 25.17, "espacios": ["estar", "cocina"], "huecos": ["paso-cocina"], "nota": "El promotor separa 3,00 m² de la cocina con otro nombre; aquí va todo junto. Incluye el paso entre salón y cocina (0,14 m²)." },
       { "numero": 3, "nombre": "Dormitorio principal", "m2": 11.38, "espacios": ["principal", "armario"], "nota": "Incluye el armario empotrado." },
       { "numero": 4, "nombre": "Dormitorio 2", "m2": 12.33, "espacios": ["dormitorio2"], "nota": "Las superficies de los dormitorios 2 y 3 parecen intercambiadas en la tabla: cruzadas, las dos cuadran a 1 dm²." },
       { "numero": 5, "nombre": "Dormitorio 3", "m2": 12.11, "espacios": ["dormitorio3"], "nota": "Véase la nota del dormitorio 2." },

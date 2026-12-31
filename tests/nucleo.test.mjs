@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { crearPiso, areaCaja, areaPoligono, dentroPoligono } from '../src/nucleo/piso.js';
+import { crearPiso, areaCaja, areaPoligono, dentroPoligono, cmMargen } from '../src/nucleo/piso.js';
 const datos = JSON.parse(fs.readFileSync(new URL('../proyectos/nelson-mandela/piso.json', import.meta.url)));
 const piso = crearPiso(datos);
 
@@ -55,4 +55,8 @@ test('al andar no se atraviesan paredes', () => {
     p = piso.mover(p, [p[0] + Math.cos(a) * 0.5, p[1] + Math.sin(a) * 0.5], 0.2, obs);
     assert.ok(piso.espacioEn(...p), `fuera del piso en ${p}`);
   }
+});
+
+test('el margen se rotula siempre igual y nunca a la baja', () => {
+  assert.deepEqual([0.03, 0.04, 0.07, 0.0424, 0.05].map(cmMargen), [3, 4, 7, 5, 5]);
 });

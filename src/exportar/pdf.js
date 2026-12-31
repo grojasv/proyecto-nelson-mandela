@@ -1,7 +1,7 @@
 // Exportador PDF 1.4 vectorial A3 apaisado (420 × 297 mm) a escala exacta 1:50 (1 m = 20 mm).
 // Tipografía TrueType incrustada (Hanken Grotesk + IBM Plex Mono) con tildes, m² y signo menos «−».
 // Síncrono, sin DOM, sin peticiones externas, sin autor ni datos personales.
-import { num } from '../nucleo/piso.js';
+import { num, cmMargen } from '../nucleo/piso.js';
 import textosExp from '../i18n/es/exportar.js';
 import {
   cajaPiso,
@@ -642,7 +642,7 @@ function dibujarTablaMedidas(hoja, piso, medidas, x, y, ancho) {
     const col = hexFuente[res.fuente] ?? '#1f1d1b';
     hoja.texto(`#${idx + 1}`, colNum + 1, cy, { fuente: 'mono', tam: 7.0, color: col });
     hoja.texto(`${num(res.metros, 2)} m`, colDist, cy, { fuente: 'mono', tam: 7.0, color: '#1f1d1b' });
-    hoja.texto(`±${Math.round(res.margen * 100)} cm`, colMarg, cy, { fuente: 'mono', tam: 7.0, color: '#66615b' });
+    hoja.texto(`±${cmMargen(res.margen)} cm`, colMarg, cy, { fuente: 'mono', tam: 7.0, color: '#66615b' });
     hoja.texto(t(`pdf.fuente.corta.${res.fuente}`), colFuen, cy, { fuente: 'negrita', tam: 6.8, color: col });
     const notaLin = envolverTexto(med.nota || '—', 'regular', 6.8, Math.max(20, x + ancho - colNota - 1));
     hoja.texto(notaLin[0] ?? '—', colNota, cy, { fuente: 'regular', tam: 6.8, color: '#1f1d1b' });
@@ -923,7 +923,7 @@ export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '' }
   for (const a of alturas) {
     const desc = envolverTexto(a.espacios.join(', '), 'regular', 6.7, cw - 24);
     hojaInfo.texto(`${num(a.z, 2)} m`, cx + 1, y, { fuente: 'mono', tam: 7.1, color: '#1f1d1b' });
-    hojaInfo.texto(`±${Math.round(a.margen * 100)} cm`, cx + 13.5, y, { fuente: 'mono', tam: 6.3, color: '#66615b' });
+    hojaInfo.texto(`±${cmMargen(a.margen)} cm`, cx + 13.5, y, { fuente: 'mono', tam: 6.3, color: '#66615b' });
     for (let i = 0; i < desc.length; i++) {
       hojaInfo.texto(desc[i], cx + 24, y + i * 2.95, { fuente: 'regular', tam: 6.7, color: '#1f1d1b' });
     }

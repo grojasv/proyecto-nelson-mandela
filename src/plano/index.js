@@ -2,7 +2,7 @@
 // Contrato: crearPlano(contenedor, piso, { alTocarEspacio, alIrA, alMedir })
 //   → { ponerMuebles, ponerMedidas, ponerPosicion, midiendo, ajustar, destruir }
 import './plano.css';
-import { num } from '../nucleo/piso.js';
+import { num, cmMargen } from '../nucleo/piso.js';
 import textosPlano from '../i18n/es/plano.js';
 import {
   cajaPiso,
@@ -389,7 +389,7 @@ export function crearPlano(contenedor, piso, {
     fiab.className = 'pl-ficha-fiab';
     fiab.append(crearBadgeFuente(fuente));
     const margenTxt = document.createElement('span');
-    margenTxt.textContent = t('ficha.margen', { cm: Math.round(margen * 100) });
+    margenTxt.textContent = t('ficha.margen', { cm: cmMargen(margen) });
     fiab.append(margenTxt);
     ficha.append(fiab);
 
@@ -464,7 +464,7 @@ export function crearPlano(contenedor, piso, {
     fiab.className = 'pl-ficha-fiab';
     fiab.append(crearBadgeFuente(m.fuente));
     const margenTxt = document.createElement('span');
-    margenTxt.textContent = t('ficha.margen', { cm: Math.round(margen * 100) });
+    margenTxt.textContent = t('ficha.margen', { cm: cmMargen(margen) });
     fiab.append(margenTxt);
 
     ficha.append(cab, dl, explica, fiab);
@@ -492,7 +492,7 @@ export function crearPlano(contenedor, piso, {
       'data-cy': cy,
     });
     const textoDist = `${num(res.metros, 2)} m`;
-    const textoMeta = `±${Math.round(res.margen * 100)} cm · ${t(`fuente.corta.${res.fuente}`)}`;
+    const textoMeta = `±${cmMargen(res.margen)} cm · ${t(`fuente.corta.${res.fuente}`)}`;
     // Coordenadas en píxeles CSS (escaladas por 1/pxPorU en aplicarVista para mantener >= 11 px)
     const ancho = Math.max(textoDist.length * 8.4, textoMeta.length * 6.8) + 18;
     const alto = 36;

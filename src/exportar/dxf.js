@@ -1,7 +1,7 @@
 // Exportador DXF (AC1021 / R2007 UTF-8) en metros a escala real 1:1 ($INSUNITS = 6).
 // Ejes DXF según docs/CONTRATOS.md: (x, -y). Sin metadatos personales ni rutas locales.
 // Produce muros cerrados (LWPOLYLINE), huecos, arcos de puerta, falsos techos, símbolos y cotas DIMENSION reales.
-import { num } from '../nucleo/piso.js';
+import { num, cmMargen } from '../nucleo/piso.js';
 import textosExp from '../i18n/es/exportar.js';
 import {
   cajaPiso,
@@ -628,7 +628,7 @@ export function exportarDXF(piso, { muebles = false, medidas = [] } = {}) {
     emitirLinea(w, 'MEDIDAS', x1, y1, x2, y2, hRecMS, { color: col });
     emitirCirculo(w, 'MEDIDAS', x1, y1, 0.04, hRecMS, { color: col });
     emitirCirculo(w, 'MEDIDAS', x2, y2, 0.04, hRecMS, { color: col });
-    const etiq = `${num(res.metros, 2)} m (±${Math.round(res.margen * 100)} cm, ${t(`pdf.fuente.corta.${res.fuente}`)})` + (med.nota ? ` — ${med.nota}` : '');
+    const etiq = `${num(res.metros, 2)} m (±${cmMargen(res.margen)} cm, ${t(`pdf.fuente.corta.${res.fuente}`)})` + (med.nota ? ` — ${med.nota}` : '');
     emitirTexto(w, 'MEDIDAS', (x1 + x2) / 2, (y1 + y2) / 2 + 0.08, 0.13, etiq, hRecMS, { hAlign: 1, color: col });
   }
 

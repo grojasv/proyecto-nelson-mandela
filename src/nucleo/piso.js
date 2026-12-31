@@ -172,5 +172,8 @@ export function crearPiso(datos) {
   return { datos, espacio, muro, hueco, solidos, falsosTechos, areaEspacio, superficie, superficies, espacioEn, techoEn, obstaculos, mover, puntosIman, origenDePunto, medir };
 }
 
+/** Margen en centímetros enteros, siempre hacia arriba: 0.0424 → 5. Lo usan pantalla, plano, PDF y DXF. */
+export const cmMargen = (m) => Math.ceil(m * 100 - 1e-6);
+
 /** 12.3456 → "12,35" */
 export const num = (v, d = 2) => v.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
