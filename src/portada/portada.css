@@ -1,0 +1,260 @@
+/* Portada editorial sobria: composición, tipografía y aire. Sin tarjetas genéricas. */
+
+.pt-pagina {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: clamp(24px, 5vw, 56px) clamp(18px, 4vw, 40px) 40px;
+}
+
+.pt-cabecera {
+  padding-bottom: clamp(24px, 4vw, 40px);
+  border-bottom: 1px solid var(--tinta);
+}
+
+.pt-marca {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+  font-family: var(--cifras);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tinta-2);
+}
+
+.pt-marca-izq {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pt-marca-simbolo {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
+
+.pt-titulo {
+  margin: 0 0 12px;
+  font-size: clamp(28px, 5vw, 44px);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  max-width: 18ch;
+}
+
+.pt-subtitulo {
+  margin: 0;
+  font-size: clamp(15px, 2vw, 17px);
+  line-height: 1.55;
+  color: var(--tinta-2);
+  max-width: 56ch;
+}
+
+.pt-cuerpo {
+  flex: 1;
+  padding: clamp(24px, 4vw, 44px) 0;
+}
+
+.pt-lista-cab {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.pt-lista-titulo {
+  margin: 0;
+  font-family: var(--cifras);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tinta-2);
+}
+
+.pt-lista-cuenta {
+  margin: 0;
+  font-family: var(--cifras);
+  font-size: 12px;
+  color: var(--tinta-2);
+}
+
+.pt-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--linea);
+}
+
+.pt-proyecto {
+  border-bottom: 1px solid var(--linea);
+  padding: clamp(22px, 3.5vw, 36px) 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 20px;
+  align-items: center;
+}
+
+@media (min-width: 760px) {
+  .pt-proyecto {
+    grid-template-columns: minmax(280px, 1.15fr) minmax(260px, 1fr);
+    gap: clamp(28px, 4vw, 56px);
+  }
+}
+
+.pt-lamina {
+  display: block;
+  background: var(--hoja);
+  border: 1px solid var(--linea);
+  padding: clamp(14px, 2.5vw, 24px);
+  aspect-ratio: 4 / 3;
+  position: relative;
+  text-decoration: none;
+  transition: border-color 140ms ease;
+}
+
+.pt-lamina:hover {
+  border-color: var(--acento);
+}
+
+.pt-lamina-pie {
+  position: absolute;
+  right: 12px;
+  bottom: 8px;
+  font-family: var(--cifras);
+  font-size: 11px;
+  color: var(--tinta-2);
+  letter-spacing: 0.03em;
+}
+
+.pt-info {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pt-etiquetas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  font-family: var(--cifras);
+  font-size: 12px;
+  color: var(--tinta-2);
+}
+
+.pt-num {
+  color: var(--acento);
+  font-weight: 500;
+}
+
+.pt-sep {
+  color: var(--linea);
+}
+
+.pt-nombre {
+  margin: 0;
+  font-size: clamp(24px, 3.4vw, 32px);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+}
+
+.pt-nombre a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.pt-nombre a:hover {
+  color: var(--acento);
+}
+
+.pt-resumen {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--tinta-2);
+}
+
+.pt-metricas {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 4px 0;
+  padding: 14px 0;
+  border-top: 1px solid var(--linea-2);
+  border-bottom: 1px solid var(--linea-2);
+}
+
+.pt-metrica dt {
+  font-size: 12px;
+  color: var(--tinta-2);
+  margin-bottom: 2px;
+}
+
+.pt-metrica dd {
+  margin: 0;
+  font-family: var(--cifras);
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--tinta);
+}
+
+.pt-acciones {
+  display: flex;
+  align-items: center;
+  padding-top: 4px;
+}
+
+.pt-enlace {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: var(--toque);
+  padding: 0 20px;
+  border-radius: var(--r);
+  background: var(--acento);
+  color: var(--sobre-acento);
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: 500;
+  transition: filter 120ms ease;
+}
+
+.pt-enlace:hover {
+  filter: brightness(0.92);
+}
+
+@media (max-width: 520px) {
+  .pt-enlace {
+    width: 100%;
+  }
+}
+
+.pt-vacio {
+  padding: 36px 20px;
+  text-align: center;
+  color: var(--tinta-2);
+  border: 1px dashed var(--linea);
+}
+
+.pt-pie {
+  padding-top: 20px;
+  border-top: 1px solid var(--linea);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--tinta-2);
+}
+
+.pt-pie p {
+  margin: 0;
+  max-width: 68ch;
+}

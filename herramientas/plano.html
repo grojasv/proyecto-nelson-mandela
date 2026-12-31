@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive, noimageindex">
+<meta name="referrer" content="no-referrer">
+<title>Banco de pruebas — Plano, propuestas y exportación</title>
+<link rel="icon" type="image/svg+xml" href="/icono.svg">
+<link rel="stylesheet" href="/src/estilo.css">
+<style>
+  .bp-app {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    height: 100svh;
+    background: var(--papel);
+  }
+  .bp-barra {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    background: var(--hoja);
+    border-bottom: 1px solid var(--linea);
+  }
+  .bp-barra-titulo {
+    font-weight: 600;
+    font-size: 15px;
+    margin-right: auto;
+  }
+  .bp-btn {
+    min-height: var(--toque);
+    padding: 0 12px;
+    border: 1px solid var(--linea);
+    border-radius: var(--r);
+    background: var(--hoja);
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .bp-btn[aria-pressed="true"] {
+    background: var(--acento);
+    border-color: var(--acento);
+    color: var(--sobre-acento);
+  }
+  .bp-cuerpo {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+  .bp-plano {
+    min-height: 0;
+    height: 100%;
+  }
+  .bp-lateral {
+    border-left: 1px solid var(--linea);
+    background: var(--papel);
+    overflow-y: auto;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  @media (max-width: 899px) {
+    .bp-lateral {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      border-left: none;
+    }
+  }
+  @media (min-width: 900px) {
+    .bp-cuerpo { grid-template-columns: 1fr 370px; }
+  }
+  .bp-lateral[hidden] { display: none; }
+  .bp-estado {
+    font-family: var(--cifras);
+    font-size: 12px;
+    color: var(--tinta-2);
+    padding: 8px 10px;
+    background: var(--hoja);
+    border: 1px solid var(--linea);
+    border-radius: var(--r);
+  }
+  .bp-exportar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .bp-exportar .bp-btn { flex: 1 1 auto; }
+</style>
+</head>
+<body>
+<div class="bp-app">
+  <header class="bp-barra">
+    <span class="bp-barra-titulo" id="titulo-proyecto">Plano 2D</span>
+    <button type="button" class="bp-btn" id="btn-muebles" aria-pressed="false">Muebles</button>
+    <button type="button" class="bp-btn" id="btn-medir" aria-pressed="false">Medir</button>
+    <button type="button" class="bp-btn" id="btn-pos" aria-pressed="false">Posición</button>
+    <button type="button" class="bp-btn" id="btn-panel" aria-pressed="true">Panel</button>
+  </header>
+  <main class="bp-cuerpo">
+    <section class="bp-plano" id="zona-plano"></section>
+    <aside class="bp-lateral" id="zona-lateral">
+      <div class="bp-estado" id="estado-eventos">Listo.</div>
+      <div class="bp-exportar">
+        <button type="button" class="bp-btn" id="btn-dxf">DXF</button>
+        <button type="button" class="bp-btn" id="btn-pdf">PDF 1:50</button>
+        <button type="button" class="bp-btn" id="btn-glb">GLB</button>
+      </div>
+      <div id="zona-propuestas"></div>
+    </aside>
+  </main>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import datos from '../proyectos/nelson-mandela/piso.json';
+import { crearPiso, num } from '../src/nucleo/piso.js';
+import { crearPlano } from '../src/plano/index.js';
+import { crearAlmacen, montarPanelPropuestas, generarId } from '../src/propuestas/index.js';
+
+const piso = crearPiso(datos);
+document.getElementById('titulo-proyecto').textContent = datos.proyecto.nombre;
+
+const estadoEl = document.getElementById('estado-eventos');
+const zonaPlano = document.getElementById('zona-plano');
+const zonaLateral = document.getElementById('zona-lateral');
+const zonaProp = document.getElementById('zona-propuestas');
+
+let muebles = false;
+let midiendo = false;
+let mostrarPos = false;
+let medidas = [];
+let vistas = [];
+let nombrePropuesta = '';
+
+const plano = crearPlano(zonaPlano, piso, {
+  alTocarEspacio(id) {
+    estadoEl.textContent = `Estancia: ${id}`;
+  },
+  alIrA([x, y]) {
+    mostrarPos = true;
+    btnPos.setAttribute('aria-pressed', 'true');
+    plano.ponerPosicion({ x, y, rumbo: 0 });
+    estadoEl.textContent = `Ir a: (${num(x, 2)}, ${num(y, 2)}) m`;
+  },
+  alMedir(a, b) {
+    const m = { id: generarId('m'), a, b, nota: '' };
+    medidas = [...medidas, m];
+    plano.ponerMedidas(medidas);
+    const res = piso.medir(a, b);
+    estadoEl.textContent = `Medida: ${num(res.metros, 2)} m (±${Math.round(res.margen * 100)} cm, ${res.fuente})`;
+  },
+});
+
+const almacen = crearAlmacen(datos.proyecto.id);
+
+// Si llega una propuesta en el fragmento #p=..., cargarla automáticamente
+function cargarDesdeUrl() {
+  const desdeUrl = almacen.desdeEnlace(window.location.href);
+  if (!desdeUrl) return;
+  medidas = [...desdeUrl.medidas];
+  vistas = [...desdeUrl.vistas];
+  nombrePropuesta = desdeUrl.nombre;
+  plano.ponerMedidas(medidas);
+  estadoEl.textContent = `Propuesta cargada desde enlace: ${desdeUrl.nombre}`;
+}
+cargarDesdeUrl();
+window.addEventListener('hashchange', cargarDesdeUrl);
+
+const panel = montarPanelPropuestas(zonaProp, {
+  almacen,
+  capturar: () => ({ medidas, vistas }),
+  aplicar(p) {
+    medidas = [...p.medidas];
+    vistas = [...p.vistas];
+    nombrePropuesta = p.nombre;
+    plano.ponerMedidas(medidas);
+    estadoEl.textContent = `Aplicada: ${p.nombre} (${medidas.length} medidas)`;
+  },
+  nuevaVista: () => ({
+    id: generarId('v'),
+    nombre: `Vista ${vistas.length + 1}`,
+    modo: 'dentro',
+    camara: { p: [2.35, 5.65, 1.6], rumbo: -0.25, cabeceo: 0 },
+    muebles,
+  }),
+});
+
+const btnMuebles = document.getElementById('btn-muebles');
+const btnMedir = document.getElementById('btn-medir');
+const btnPos = document.getElementById('btn-pos');
+const btnPanel = document.getElementById('btn-panel');
+
+// En móvil pequeño, empezar con el panel cerrado para mostrar el plano completo
+if (window.innerWidth < 900) {
+  zonaLateral.hidden = true;
+  btnPanel.setAttribute('aria-pressed', 'false');
+}
+
+btnMuebles.addEventListener('click', () => {
+  muebles = !muebles;
+  btnMuebles.setAttribute('aria-pressed', String(muebles));
+  plano.ponerMuebles(muebles);
+});
+btnMedir.addEventListener('click', () => {
+  midiendo = !midiendo;
+  btnMedir.setAttribute('aria-pressed', String(midiendo));
+  plano.midiendo(midiendo);
+});
+btnPos.addEventListener('click', () => {
+  mostrarPos = !mostrarPos;
+  btnPos.setAttribute('aria-pressed', String(mostrarPos));
+  plano.ponerPosicion(mostrarPos ? { x: 2.35, y: 5.65, rumbo: -0.28 } : null);
+});
+btnPanel.addEventListener('click', () => {
+  zonaLateral.hidden = !zonaLateral.hidden;
+  btnPanel.setAttribute('aria-pressed', String(!zonaLateral.hidden));
+  plano.ajustar();
+});
+
+document.getElementById('btn-dxf').addEventListener('click', async () => {
+  const { exportarDXF, descargar } = await import('../src/exportar/index.js');
+  const dxf = exportarDXF(piso, { muebles, medidas });
+  descargar(`${datos.proyecto.id}.dxf`, dxf, 'application/dxf;charset=utf-8');
+  estadoEl.textContent = `DXF generado (${dxf.length} caracteres).`;
+});
+document.getElementById('btn-pdf').addEventListener('click', async () => {
+  const { exportarPDF, descargar } = await import('../src/exportar/index.js');
+  const pdf = exportarPDF(piso, { muebles, medidas, nombre: nombrePropuesta });
+  descargar(`${datos.proyecto.id}-1-50.pdf`, pdf, 'application/pdf');
+  estadoEl.textContent = `PDF 1:50 generado (${pdf.length} bytes).`;
+});
+document.getElementById('btn-glb').addEventListener('click', async () => {
+  const { exportarGLB, descargar } = await import('../src/exportar/index.js');
+  const grupo = new THREE.Group();
+  grupo.name = datos.proyecto.id;
+  for (const s of piso.solidos) {
+    const [x0, y0, x1, y1] = s.caja;
+    const [z0, z1] = s.z;
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(x1 - x0, z1 - z0, y1 - y0),
+      new THREE.MeshStandardMaterial({ color: 0xcccccc }),
+    );
+    mesh.name = s.muro;
+    mesh.position.set((x0 + x1) / 2, (z0 + z1) / 2, (y0 + y1) / 2);
+    grupo.add(mesh);
+  }
+  const glb = await exportarGLB(grupo);
+  descargar(`${datos.proyecto.id}.glb`, glb, 'model/gltf-binary');
+  estadoEl.textContent = `GLB generado (${glb.byteLength} bytes).`;
+});
+
+// Exponer utilidades para pruebas automatizadas
+window.bancoPruebas = { piso, plano, almacen, panel, ponerMedidas: (m) => { medidas = m; plano.ponerMedidas(m); } };
+</script>
+</body>
+</html>
