@@ -78,7 +78,7 @@ export function ponerExterior(o, piso) {
   { const n = 60; o.rejilla(2, n, (i, j) => { const y = y1 + ((y0 - y1) * j) / n; return [senda(y) + (i - 1) * 0.95, y, s + 0.03]; }, { uv: (i, j) => [i * 0.95, (j / n) * (y1 - y0)], normal: () => [0, 0, 1] }); }
   // terreno lejano y horizonte
   o.con('cesped', '#d6d2c4', 1, 0, 0.85); for (const c of [[-420, -420, x0, 420], [45, -420, 420, 420], [x0, -420, 45, y0], [x0, 12, 45, 420], [x1, y0, 45, y1]]) plano(...c, s - 0.04, 1);
-  for (const [R, h, col, sem, luz] of [[330, 26, '#8fa0a0', 3, 0.95], [240, 13, '#74856f', 8, 0.8], [170, 7.5, '#66764f', 15, 0.62]]) {
+  for (const [R, h, col, sem, luz] of [[234, 18, '#8fa0a0', 3, 0.95], [205, 11, '#74856f', 8, 0.8], [170, 7.5, '#66764f', 15, 0.62]]) {
     o.con('ext', col, 1, 0, luz); const n = 220;
     o.rejilla(n, 1, (i, j) => { const t = (i / n) * 6.283185, c = Math.cos(t), k = Math.sin(t), rr = 0.62 + 0.3 * ruido(c * 3.1 + 9, k * 3.1, sem) + 0.13 * ruido(c * 14, k * 14, sem + 1) + 0.07 * ruido(c * 45, k * 45, sem + 2); return [c * R, k * R, j ? s + h * Math.max(rr, 0.1) : s - 1]; }, { cierraU: true, normal: () => [0, 0, 1] });
   }

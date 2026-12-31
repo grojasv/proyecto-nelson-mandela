@@ -20,6 +20,7 @@ def validos(m, sitio):
     for x0, y0, w, h in sitio:
         q = y[y0:y0 + h, x0:x0 + w]; b = q > 2e-4
         if b.any(): b &= q > 0.02 * np.median(q[b])
+        if min(w, h) > 12 and b.any(): b = cv2.erode(b.astype('u1'), np.ones((3, 3), 'u1'), borderType=cv2.BORDER_CONSTANT, borderValue=1).astype(bool)  # el vecino de uno enterrado está medio tapado: deja puntos oscuros
         ok[y0:y0 + h, x0:x0 + w] = b
     return ok
 
@@ -42,6 +43,19 @@ def alisar_franjas(crudo, limpio, sitio, fina=6, media=28):
         r[y:y + h, x:x + w] = cv2.GaussianBlur(q, (0, 0), sigmaX=sx, sigmaY=sy, borderType=cv2.BORDER_REPLICATE).reshape(q.shape)
     return r
 
+def pulir(m, sitio, paso, umbral=0.05):
+    """Quita las manchas suaves que deja el horno: alisa cada carta en escala logarítmica, solo donde el brillo casi no cambia, para no borrar sombras."""
+    if not paso: return m
+    r = np.log2(np.maximum(m, 1e-6)).astype('f4')
+    for x, y, w, h in sitio:
+        if min(w, h) < 12: continue
+        q = r[y:y + h, x:x + w].copy()
+        for s in (paso, paso * 2, paso * 4):
+            n = min(int(3 * s), min(w, h) - 1); b = cv2.GaussianBlur(np.pad(q, ((n, n), (n, n), (0, 0)), 'reflect', reflect_type='odd'), (0, 0), s)[n:-n, n:-n];  # bordes que siguen la pendiente: así dos cartas de la misma pared casan
+            d = np.abs(b - q).max(2, keepdims=True); d = cv2.GaussianBlur(d, (0, 0), s)[..., None]; q += (b - q) * np.exp(-(d / umbral) ** 2)
+        a, b, c, d = min(2, y), min(2, m.shape[0] - y - h), min(2, x), min(2, m.shape[1] - x - w); r[y - a:y + h + b, x - c:x + w + d] = np.pad(q, ((a, b), (c, d), (0, 0)), 'edge')
+    return np.exp2(r)
+
 def completar_vertices(l, pos, pieza):
     """Un vértice enterrado en otra pieza no ve luz: toma la del vértice iluminado más cercano de su pieza."""
     y = l.mean(1); r = l.copy(); orden = np.argsort(pieza, kind='stable'); cortes = np.flatnonzero(np.diff(pieza[orden])) + 1
@@ -51,4 +65,14 @@ def completar_vertices(l, pos, pieza):
         si, no = g[b], g[~b]
         for t in range(0, len(no) if len(si) else 0, 512):
             q = no[t:t + 512]; d = ((pos[q][:, None] - pos[si][None]) ** 2).sum(2); r[q] = l[si[d.argmin(1)]]
+    return r
+
+def suavizar_vertices(l, pos, nor, pieza, s=0.012):
+    """Quita el grano de la luz por vértice: media con los vecinos de la misma pieza que miran al mismo lado (s, en metros)."""
+    r = l.copy(); y = np.log2(np.maximum(l, 1e-6)); orden = np.argsort(pieza, kind='stable'); cortes = np.flatnonzero(np.diff(pieza[orden])) + 1
+    for g in np.split(orden, cortes):
+        g = g[np.argsort(pos[g, 0], kind='stable')]; x = pos[g, 0]
+        for t in range(0, len(g), 256): # por tramos a lo largo de x: solo se comparan vértices cercanos
+            q = g[t:t + 256]; c = g[np.searchsorted(x, x[t] - 3 * s):np.searchsorted(x, pos[q[-1], 0] + 3 * s, 'right')]
+            w = np.exp(-((pos[q][:, None] - pos[c][None]) ** 2).sum(2) / (2 * s * s)) * (nor[q] @ nor[c].T > 0.9); r[q] = np.exp2(w @ y[c] / w.sum(1, keepdims=True))
     return r

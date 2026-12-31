@@ -17,7 +17,7 @@ export function construir(piso, { recursos = {}, detalle = 1, muebles = true, ex
 /** Qué mapa de luz usa cada capa. 'corte' y 'horno' no llevan. */
 export const ATLAS = { fijo: 'fijo', techo: 'fijo', mueble: 'mueble', ext: 'ext', propio: 'ext' };
 export const PLANOS = { fijo: { lado: 2048, dens: 64 }, mueble: { lado: 1024, dens: 64 }, ext: { lado: 1024, dens: 6 } };
-const SIN_LUZ = new Set(['vidrio', 'espejo']);
+const SIN_LUZ = new Set(['vidrio', 'espejo', 'junta', 'lamas']);
 
 /** Lista, en orden fijo, las cartas (caras grandes) y los vértices sueltos de cada mapa. */
 export function repartir(piezas) {

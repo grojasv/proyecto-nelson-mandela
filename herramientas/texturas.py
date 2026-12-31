@@ -31,30 +31,30 @@ def nube(n, octavas, semilla, m=None):
         e = cv2.resize(g, None, fx=n / k, fy=n / k, interpolation=cv2.INTER_CUBIC); o = int(3 * n / k); s += a * e[o:o + m, o:o + n]
     return s
 
-# --- suelo de lamas: 16 × 2 lamas de 19 × 128 cm
+# --- suelo de lamas: 16 × 2 lamas de 19 × 128 cm. Roble pardo grisáceo: veta fina, lamas parecidas y juntas que casi no se ven
 def suelo():
     N = 2048; an, la = N // 16, N // 2
-    v = reducir(leer('oak_veneer_01'), int(1.83 * N / 3.04), int(1.83 * N / 2.56)); base = v / v.mean((0, 1)); base = 1 + (base - 1) * 0.62
+    v = leer('white_oak_veneer'); k = v.shape[0]; v = v / cv2.GaussianBlur(np.tile(v, (3, 3, 1)), (0, 0), k / 7)[k:2 * k, k:2 * k] ** 0.75  # fuera las nubes: se repetirían
+    v = reducir(v, int(0.5 * N / 3.04), int(1.0 * N / 2.56)); v = v / v.mean((0, 1)); v = np.tile(1 + (v - 1) * 0.72, (3, 2, 1)); H, A = v.shape[0] // 3, v.shape[1] // 2
     a = np.zeros((N, N, 3), 'f4'); h = np.zeros((N, N), 'f4')
     for i in range(16):
         des = int(rng.integers(0, la))
         for j in range(2):
-            x, y = rng.integers(0, v.shape[1] - an), rng.integers(0, v.shape[0] - la)
-            t = base[y:y + la, x:x + an].copy()
+            x, y = rng.integers(0, A), rng.integers(0, H)
+            t = v[y:y + la, x:x + an].copy()
             if rng.random() < 0.5: t = t[::-1]
             if rng.random() < 0.5: t = t[:, ::-1]
-            # vetas largas propias de cada lama
-            bajo = cv2.resize(rng.normal(size=(4, 11)).astype('f4'), (an, la), interpolation=cv2.INTER_CUBIC)
-            tono = 1 + rng.normal(0, 0.028); calor = rng.normal(0, 0.008)
-            t = t * tono * (1 + 0.035 * bajo[..., None]) * np.array([1 + calor, 1, 1 - calor * 1.4])
-            m = np.ones((la, an), 'f4'); m[:, 0] = 0.55; m[:, 1] = 0.86; m[:, -1] = 0.72; m[0] = 0.55; m[1] = 0.86; m[-1] = 0.72
+            bajo = cv2.resize(rng.normal(size=(4, 11)).astype('f4'), (an, la), interpolation=cv2.INTER_CUBIC)  # vetas largas propias de cada lama
+            tono = 1 + rng.normal(0, 0.012); calor = rng.normal(0, 0.003)
+            t = t * tono * (1 + 0.018 * bajo[..., None]) * np.array([1 + calor, 1, 1 - calor])
+            m = np.ones((la, an), 'f4'); m[:, 0] = 0.84; m[:, -1] = 0.93; m[0] = 0.84; m[-1] = 0.93
             z = np.ones((la, an), 'f4'); z[:, 0] = z[:, -1] = 0; z[0] = z[-1] = 0
             fil = (np.arange(la) + des + j * la) % N
             a[fil, i * an:(i + 1) * an] = t * m[..., None]; h[fil, i * an:(i + 1) * an] = z
-    col = np.array([0.70, 0.625, 0.535]); a = (a * col).astype('f4')
-    guardar('roble', a, 78)
-    gr = np.zeros((N, N), 'f4'); gr = cv2.GaussianBlur(cv2.cvtColor(a, cv2.COLOR_RGB2GRAY), (0, 0), 1.2)
-    guardar('roble_n', normal(reducir(h * 0.9 + gr * 0.55, 1024), 0.55), 80, False)
+    a = (a * np.array([0.66, 0.64, 0.61])).astype('f4')
+    guardar('roble', a, 80)
+    gr = cv2.GaussianBlur(cv2.cvtColor(a, cv2.COLOR_RGB2GRAY), (0, 0), 1.2)
+    guardar('roble_n', normal(reducir(h * 0.35 + gr * 0.5, 1024), 0.55), 80, False)
 
 def losas(nombre, piezas, junta, tono, variacion, n, seco=0.5, sem=1, jc=0.82, sup=0.03):
     """piezas: (columnas, filas) por textura."""

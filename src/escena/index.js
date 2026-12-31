@@ -42,18 +42,22 @@ export async function crearEscena(piso, { renderer, calidad = 'alta', alProgresa
   const recursos = { planta: leerPlanta(plantaBin) }, piezas = construir(piso, { recursos }).filter((p) => p.capa !== 'horno'), partes = repartir(piezas);
   const casa = (k) => luces && luces.atlas[k].cartas === partes[k].cartas.length && luces.atlas[k].sueltos === partes[k].n;
   const conLuz = ['fijo', 'mueble', 'ext'].every(casa);
-  if (!conLuz) console.warn('La luz horneada no corresponde a estos datos: se usa luz lisa. Hay que volver a hornear (herramientas/).');
-  const lado = (k) => luces.atlas[k].lado, cod = (v) => Math.round(255 * Math.min(1, Math.max(0, (Math.log2(v) - (luces?.bajo ?? -7)) / (luces?.pasos ?? 9.5)))), LISA = cod(0.35);
+  if (!conLuz) console.warn('La luz horneada no corresponde a estos datos: se usa una luz de ambiente aproximada. Hay que volver a hornear (herramientas/).');
+  else if (luces.huella !== huella(piezas)) console.warn('La malla ha cambiado algo desde que se horneó la luz: puede haber sombras fuera de sitio. Conviene volver a hornear (herramientas/).');
+  const lado = (k) => luces.atlas[k].lado, cod = (v) => Math.round(255 * Math.min(1, Math.max(0, (Math.log2(v) - (luces?.bajo ?? -7)) / (luces?.pasos ?? 9.5))));
 
   // --- estancias: caja para corregir reflejos, luz media y su entorno
-  const salas = new Map(), blanco = new THREE.DataTexture(new Uint8Array([LISA, LISA, LISA, 255]), 1, 1); blanco.needsUpdate = true;
+  const salas = new Map(), blanco = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); blanco.needsUpdate = true;
   let conMuebles = false;
   const mapaDe = (atlas) => (!conLuz ? blanco : mapasLuz[atlas === 'fijo' ? (conMuebles ? 'fijo-amueblado' : 'fijo-vacio') : atlas] ?? mapasLuz['fijo-vacio']);
   for (const e of [...datos.espacios, { id: 'exterior' }, { id: 'fuera' }]) {
     const q = e.poligono, dentro = q && !e.exterior, xs = q?.map((p) => p[0]) ?? [0, 0], ys = q?.map((p) => p[1]) ?? [0, 0], h = e.techo?.z ?? 2.6;
     const min = new THREE.Vector3(Math.min(...xs), 0, Math.min(...ys)), max = new THREE.Vector3(Math.max(...xs), h, Math.max(...ys)), centro = min.clone().add(max).multiplyScalar(0.5); centro.y = 1.25;
     if (q && !piso.espacioEn(centro.x, centro.z)) centro.set(q[0][0] + 0.4, 1.25, q[0][1] + 0.4);
-    const s = luces?.salas?.vacio[e.id]; salas.set(e.id, { id: e.id, min, max, centro, caja: dentro, luz: { value: dentro ? (s ?? 0.35) : 1 }, env: null, mapa: mapaDe });
+    // de dónde viene la luz si no hay mapa: la lámpara de las estancias interiores o la ventana
+    const v = datos.huecos.find((h) => h.cajon !== undefined && h.une.includes(e.id)), f = datos.instalaciones.find((p) => p.espacio === e.id && ['foco', 'plafon'].includes(p.tipo)), foco = new THREE.Vector4();
+    if (v) foco.set((v.caja[0] + v.caja[2]) / 2, (v.z[0] + v.z[1]) / 2, (v.caja[1] + v.caja[3]) / 2, 1.6); else if (f) foco.set(f.x, f.z - 0.25, f.y, 0.9);
+    const s = conLuz ? luces.salas.vacio[e.id] : null; salas.set(e.id, { id: e.id, min, max, centro, foco, caja: dentro, luz: { value: dentro ? (s ?? 0.35) : 1 }, env: null, mapa: mapaDe });
   }
 
   const mats = crearMateriales({ datos, texturas, medias, luces, calidad });
@@ -72,10 +76,10 @@ export async function crearEscena(piso, { renderer, calidad = 'alta', alProgresa
 
   const fundidas = fundir(piezas, (p) => `${p.capa}|${['ext', 'propio'].includes(p.capa) ? 'exterior' : p.espacio}|${p.mat}`), cambian = [], medibles = [], mallas = [];
   for (const [clave, q] of fundidas) {
-    const [capa, espacio, mat] = clave.split('|'), atlas = ATLAS[capa] ?? 'fijo', g = new THREE.BufferGeometry(), uvl = new Float32Array(q.nv * 3), luz = new Uint8Array(q.nv * 3).fill(LISA), luz2 = atlas === 'fijo' ? new Uint8Array(q.nv * 3).fill(LISA) : null;
+    const [capa, espacio, mat] = clave.split('|'), atlas = ATLAS[capa] ?? 'fijo', g = new THREE.BufferGeometry(), uvl = new Float32Array(q.nv * 3), luz = new Uint8Array(q.nv * 3), luz2 = atlas === 'fijo' ? new Uint8Array(q.nv * 3) : null;
     for (const p of q.piezas) {
       const n = p.pos.length / 3; if (p.emite) { luz.fill(cod(p.emite), p.base * 3, (p.base + n) * 3); luz2?.fill(cod(p.emite), p.base * 3, (p.base + n) * 3); continue; }
-      if (!p.luz || !conLuz) continue;
+      if (!p.luz || !conLuz) { for (let i = 0; i < n; i++) uvl[(p.base + i) * 3 + 2] = -1; continue; }
       for (let i = 0; i < n; i++) {
         const c = p.luz.carta[i], v = p.base + i;
         if (c >= 0) { const [a, b] = uvCarta(sitio[atlas], c, p.luz.esquina[i], lado(atlas)); uvl.set([a, b, 1], v * 3); continue; }
@@ -86,9 +90,9 @@ export async function crearEscena(piso, { renderer, calidad = 'alta', alProgresa
     g.setAttribute('uvl', new THREE.BufferAttribute(uvl, 3)); g.setAttribute('luz', new THREE.BufferAttribute(luz, 3, true)); g.setIndex(new THREE.BufferAttribute(q.index, 1));
     if (luz2) cambian.push({ g, vacio: g.attributes.luz, amueblado: new THREE.BufferAttribute(luz2, 3, true) });
     const m = new THREE.Mesh(g, mats.material(mat, espacio, atlas, salas.get(espacio) ?? salas.get('fuera'))); m.name = clave; m.matrixAutoUpdate = false;
-    const ext = atlas === 'ext', clara = ['vidrio', 'malla'].includes(mat); m.castShadow = !ext && !clara && capa !== 'corte'; m.receiveShadow = !ext;
-    if (mat === 'vidrio') m.renderOrder = 10; if (mat === 'malla' || mat === 'barrotes') m.renderOrder = 8;
-    capas[capa].add(m); mallas.push(m); m.userData.medible = !ext && mat !== 'vidrio' && mat !== 'malla';
+    const ext = atlas === 'ext', clara = ['vidrio', 'malla', 'junta', 'lamas'].includes(mat); m.castShadow = !ext && !clara && capa !== 'corte'; m.receiveShadow = !ext;
+    if (mat === 'vidrio') m.renderOrder = 10; if (['malla', 'barrotes', 'junta', 'lamas'].includes(mat)) m.renderOrder = 8;
+    capas[capa].add(m); mallas.push(m); m.userData.medible = !ext && !clara;
   }
   alProgresar(0.88);
 
@@ -101,7 +105,8 @@ export async function crearEscena(piso, { renderer, calidad = 'alta', alProgresa
     if (!alta) continue;
     const p = m.geometry.attributes.position, n = new THREE.Vector3().fromBufferAttribute(m.geometry.attributes.normal, 0), c = new THREE.Box3().setFromBufferAttribute(p), t = c.getSize(new THREE.Vector3()), w = Math.max(t.x, t.z);
     const r = new Reflector(new THREE.PlaneGeometry(w, t.y), { textureWidth: 768, textureHeight: Math.round((768 * t.y) / w), clipBias: 0.001, color: 0xf2f4f4, multisample: 4 });
-    c.getCenter(r.position); r.position.addScaledVector(n, 0.0005); r.lookAt(r.position.clone().add(n)); r.visible = false; r.name = 'reflejo'; m.parent.add(r); espejos.push({ r, m, p: r.position, n });
+    const suya = r.getReflectionCamera; r.getReflectionCamera = function (k) { const v = suya.call(this, k); v.matrixAutoUpdate = v.matrixWorldAutoUpdate = true; return v; }; // el visor lleva a mano la matriz de su cámara y la copia lo heredaba: reflejaba desde donde no era
+    c.getCenter(r.position); r.position.addScaledVector(n, 0.0005); r.lookAt(r.position.clone().add(n)); r.updateMatrix(); { const g = m.geometry.clone().applyMatrix4(r.matrix.clone().invert()); r.geometry.dispose(); r.geometry = new THREE.BufferGeometry().setAttribute('position', g.attributes.position.clone()).setIndex(g.index); } /* la misma silueta que el espejo */ r.visible = false; r.name = 'reflejo'; m.parent.add(r); espejos.push({ r, m, p: r.position, n });
   }
 
   // --- dibujos auxiliares: sombra del sol y entorno de cada estancia
@@ -146,14 +151,20 @@ export async function crearEscena(piso, { renderer, calidad = 'alta', alProgresa
     entornos(CON_ENTORNO); return Promise.resolve();
   };
 
-  // exposición: como el ojo, se abre en las estancias oscuras y se cierra en la terraza
-  const expo = { valor: null, fuera: 1 };
-  const metaDe = (x, y) => { if (modo === 'maqueta') return [2.1, 1]; const e = piso.espacioEn(x, y); if (!e || e.exterior) return [0.95, 1]; const l = salas.get(e.id === 'armario' ? 'principal' : e.id).luz.value; return [Math.min(3.5, 0.58 / l), 0.5]; };
+  // exposición: se abre en las estancias oscuras y se cierra en la terraza. Depende solo del sitio (media de lo que hay alrededor sin
+  // atravesar muros), no del tiempo: el visor deja de dibujar al pararse y una transición a medias se quedaría congelada.
+  const metaDe = (x, y) => { const e = piso.espacioEn(x, y); if (!e || e.exterior) return [0.95, 1]; const l = salas.get(e.parteDe ?? e.id).luz.value; return [2.2 * (0.3 / l) ** 0.7, 0.5]; };
+  const tapia = piso.solidos.filter((s) => s.z[0] < 1.5 && s.z[1] > 1.5).map((s) => s.caja), macizo = (x, y) => tapia.some((c) => x > c[0] && x < c[2] && y > c[1] && y < c[3]);
+  const exponer = (x, y) => {
+    if (modo === 'maqueta') return [2.1, 1];
+    let [a, b] = metaDe(x, y), n = 1; a = Math.log(a);
+    for (let k = 0; k < 12; k++) for (let r = 0.12, c = Math.cos((k * Math.PI) / 6), s = Math.sin((k * Math.PI) / 6); r < 0.62; r += 0.12) { const u = x + c * r, v = y + s * r; if (macizo(u, v)) break; const [p, q] = metaDe(u, v), w = 1 - r; a += Math.log(p) * w; b += q * w; n += w; }
+    return [Math.exp(a / n), b / n];
+  };
   const ojo = new THREE.Vector3();
   const actualizar = (dt, camara) => {
-    camara.getWorldPosition(ojo); const [e, b] = metaDe(ojo.x, ojo.z), k = expo.valor === null ? 1 : 1 - Math.exp(-dt * 3.2);
-    expo.valor = (expo.valor ?? e) * (1 - k) + e * k; expo.fuera = expo.fuera * (1 - k) + b * k;
-    renderer.toneMappingExposure = expo.valor; mats.comun.brilloExterior.value = expo.fuera;
+    camara.getWorldPosition(ojo); const [e, b] = exponer(ojo.x, ojo.z);
+    renderer.toneMappingExposure = e; mats.comun.brilloExterior.value = b;
     for (const s of espejos) { const d = (ojo.x - s.p.x) * s.n.x + (ojo.z - s.p.z) * s.n.z, v = modo === 'dentro' && d > 0 && d < 3.2 && Math.hypot(ojo.x - s.p.x, ojo.z - s.p.z) < 3.5; s.r.visible = v; s.m.visible = !v; }
   };
 
@@ -165,8 +176,8 @@ export async function crearEscena(piso, { renderer, calidad = 'alta', alProgresa
   return {
     raiz, medibles, actualizar, ponerMuebles,
     verTechos(si) { techos = !!si; refrescar(); },
-    modo(m) { modo = m; expo.valor = null; refrescar(); },
-    paraExportar: ({ muebles = false } = {}) => grupoParaExportar(piso, { muebles, recursos }),
+    modo(m) { modo = m; refrescar(); },
+    paraExportar: ({ muebles = false } = {}) => grupoParaExportar(piso, { muebles, recursos, texturas, medias }),
     destruir() {
       renderer.domElement.removeEventListener('webglcontextrestored', alVolver); raiz.removeFromParent();
       raiz.traverse((o) => { o.geometry?.dispose(); }); espejos.forEach((e) => e.r.dispose()); domo.material.dispose(); verde?.material.dispose(); mats.destruir(); luzSol.dispose(); pmrem?.dispose();

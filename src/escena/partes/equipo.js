@@ -1,7 +1,8 @@
 // Lo fijo: cocina, baños, armario empotrado, cuadros, terraza, y los puntos de luz, enchufes y rejillas.
 import { anillo, direccion } from '../obra.js';
+import { junta } from './huecos.js';
 
-const INOX = ['liso', '#b4b6b6', 0.34, 1], CROMO = ['liso', '#d4d6d8', 0.12, 1], ALU = ['liso', '#a9abac', 0.4, 1];
+const INOX = ['liso', '#b4b6b6', 0.34, 1], CROMO = ['liso', '#d4d6d8', 0.12, 1], ALU = ['liso', '#b6b8b9', 0.45, 0.55]; // aluminio satinado: ni espejo ni negro donde refleja poco
 const NEGRO = ['liso', '#0b0c0e', 0.06], LOZA = ['liso', '#f3f3f1', 0.12];
 const J = 0.0015; // media junta entre frentes
 
@@ -33,31 +34,34 @@ function tapaConHueco(o, [a0, b0], [a1, b1], [h0, k0], [h1, k1], z) {
   q(a0, b0, h0, b1); q(h1, b0, a1, b1); q(h0, b0, h1, k0); q(h0, k1, h1, b1);
 }
 
+/** Zócalo de aluminio de los muebles que no llegan al suelo. */
+const zocalo = (o, q, W, D) => { o.con(...ALU); o.caja([0, 0, -q.z[0]], [W, D - 0.05, 0], { sin: ['-b', '-c', '+c'] }); };
+/** Anillo plano entre dos contornos; sin el segundo, se cierra en el centro. */
+function cara(o, fuera, dentro) {
+  const n = fuera.length, m = fuera.reduce((s, v) => [s[0] + v[0] / n, s[1] + v[1] / n, v[2]], [0, 0, 0]);
+  return o.rejilla(n, 1, (i, j) => (j ? (dentro ? dentro[i % n] : m) : fuera[i % n]), { cierraU: true, normal: () => [0, 0, 1], uv: () => [0, 0] });
+}
+
 const TIPOS = {
-  muebleBajo(o, q, { col, W, D, H }) {
-    const gola = 0.035;
-    o.con('liso', col, 0.62); o.caja([0, 0, 0], [W, D - 0.055, H], { sin: ['-b', '+c'] });
-    o.con('liso', '#2a2b2d', 0.6); o.caja([0, 0, -q.z[0]], [W, D - 0.07, 0], { sin: ['-b', '-c', '+c'] });
-    o.con(...ALU); // gola: perfil de aluminio bajo la encimera
-    o.caja([0, D - 0.055, H - gola - 0.018], [W, D - 0.052, H], { sin: ['-b', '-a', '+a'] }); o.caja([0, D - 0.052, H - 0.004], [W, D - 0.004, H - 0.001], { sin: ['-a', '+a'] });
-    const alto = H - gola, r = { 'tres cajones': [0.42, 0.29, 0.29], 'dos cajones': [0.5, 0.5] }[q.reparto] ?? [1];
-    let z = 0;
-    r.forEach((f, i) => {
-      const h = f * alto; o.con('liso', col, 0.62);
-      frente(o, 0, W, D - 0.019, D, z, z + h - (i < r.length - 1 ? 0.022 : 0)); // el canto superior deja la uña
-      if (i < r.length - 1) { o.con(...ALU); o.caja([0, D - 0.055, z + h - 0.03], [W, D - 0.045, z + h + 0.01], { sin: ['-a', '+a', '-b'] }); }
-      z += h;
-    });
+  muebleBajo(o, q, { col, W, D, H }) { // una sola línea de tirador de aluminio, corrida a media altura
+    const linea = q.reparto === 'una puerta' ? 0 : 0.03, zl = H / 2 - linea / 2, arriba = q.reparto === 'tres cajones' ? 2 : 1;
+    o.con('liso', col, 0.62); o.caja([0, 0, 0], [W, D - (linea ? 0.04 : 0.0205), H], { sin: ['-b', '+c'] });
+    zocalo(o, q, W, D);
+    o.con('liso', col, 0.62); if (!linea) { frente(o, 0, W, D - 0.019, D, 0, H); return; }
+    frente(o, 0, W, D - 0.019, D, 0, zl);
+    const h = (H - zl - linea) / arriba; for (let k = 0; k < arriba; k++) frente(o, 0, W, D - 0.019, D, zl + linea + k * h, zl + linea + (k + 1) * h);
+    o.con(...ALU); o.caja([0, D - 0.022, zl - 0.003], [W, D - 0.012, zl + linea + 0.003], { sin: ['-b', '-a', '+a'] }); o.caja([0, D - 0.019, zl + J], [W, D - 0.001, zl + 0.005], { sin: ['-b', '-a', '+a'] });
   },
   muebleAlto(o, q, { col, W, D, H }) {
-    o.con('liso', col, 0.62); o.caja([0, 0, 0.002], [W, D - 0.02, H], { sin: ['-b', '+c'] });
-    if (q.reparto === 'microondas') {
+    o.con('liso', col, 0.62); o.caja([0, 0, 0.004], [W, D - 0.0195, H], { sin: ['-b', '-c', '+c'] });
+    o.con('liso', '#eeeeec', 0.5); o.caja([0, 0, 0.0015], [W, D - 0.0195, 0.004], { sin: ['-b', '+c'] }); // por debajo son blancos
+    if (q.reparto === 'microondas') { // mirando al sur, la derecha es la a pequeña
       const h = 0.39;
       o.con('liso', '#141517', 0.35); frente(o, 0, W, D - 0.02, D, 0, h);
-      o.con(...NEGRO); o.redonda([0.03, D, 0.03], [W - 0.13, D + 0.004, h - 0.03], 0.002, { seg: 1, paso: 9 });
-      o.con('liso', '#1d1f22', 0.2); o.redonda([W - 0.12, D, 0.03], [W - 0.03, D + 0.004, h - 0.03], 0.002, { seg: 1, paso: 9 });
-      o.con(...ALU); o.cilindro([W - 0.075, D + 0.004, 0.12], [W - 0.075, D + 0.018, 0.12], 0.02, 0.019, 24);
-      o.con('liso', '#6fc3d6', 0.4, 0, 0.5); o.caja([W - 0.1, D + 0.004, 0.29], [W - 0.05, D + 0.0046, 0.31]);
+      o.con(...NEGRO); o.redonda([0.13, D, 0.03], [W - 0.03, D + 0.004, h - 0.03], 0.002, { seg: 1, paso: 9 });
+      o.con('liso', '#1d1f22', 0.2); o.redonda([0.03, D, 0.03], [0.12, D + 0.004, h - 0.03], 0.002, { seg: 1, paso: 9 });
+      o.con(...ALU); o.cilindro([0.075, D + 0.004, 0.12], [0.075, D + 0.018, 0.12], 0.02, 0.019, 24);
+      o.con('liso', '#6fc3d6', 0.4, 0, 0.5); o.caja([0.05, D + 0.004, 0.29], [0.1, D + 0.0046, 0.31]);
       o.con('liso', col, 0.62); frente(o, 0, W, D - 0.019, D, h, H);
     } else { o.con('liso', col, 0.62); frente(o, 0, W, D - 0.019, D, 0, H); }
   },
@@ -68,32 +72,26 @@ const TIPOS = {
     const n = Math.max(1, Math.round(W / 0.6)), w = W / n;
     for (let i = 0; i < n; i++) { frente(o, i * w, (i + 1) * w, D - 0.019, D, zs[0], zs[1]); frente(o, i * w, (i + 1) * w, D - 0.019, D, 0.87, H); }
     o.con(...ALU); o.caja([0, D - 0.05, 0.83], [W, D - 0.018, 0.875], { sin: ['-b', '-a', '+a'] });
-    o.con('liso', '#2a2b2d', 0.6); o.caja([0, D - 0.0205, 0], [W, D - 0.0195, 0.1], { sin: ['-b', '-c'] });
+    o.caja([0, D - 0.0205, 0], [W, D - 0.0195, 0.1], { sin: ['-b', '-c'] }); // zócalo
   },
   huecoAparato(o, q, { W, D, H }) {
     o.con('liso', '#eeeeec', 0.5);
     o.caja([0, 0.02, 0], [0.004, D - 0.03, H], { sin: ['-a', '-c', '+c'] }); o.caja([W - 0.004, 0.02, 0], [W, D - 0.03, H], { sin: ['+a', '-c', '+c'] });
     o.con('liso', '#f1f0ec', 0.9); o.caja([0.004, 0, 0], [W - 0.004, 0.02, H], { sin: ['-a', '+a', '-b', '-c', '+c'] });
-    o.con(...ALU); o.caja([0, D - 0.055, H - 0.05], [W, D - 0.05, H], { sin: ['-a', '+a'] });
     // toma de agua y desagüe a la vista
     o.con('liso', '#e8e8e6', 0.4); o.redonda([W * 0.62, 0.02, 0.38], [W * 0.62 + 0.08, 0.03, 0.46], 0.004);
     o.con(...CROMO); o.cilindro([W * 0.3, 0.02, 0.42], [W * 0.3, 0.06, 0.42], 0.012, 0.012, 12); o.cilindro([W * 0.3, 0.05, 0.42], [W * 0.3, 0.05, 0.46], 0.016, 0.016, 10);
   },
-  horno(o, q, { W, D, H, piso }) {
-    const col = piso.datos.acabados.antracita.color, h = 0.595, z1 = H - 0.02, z0 = z1 - h;
-    o.con('liso', col, 0.62); o.caja([0, 0, 0], [W, D - 0.02, H], { sin: ['-b', '+c'] });
-    o.con('liso', '#2a2b2d', 0.6); o.caja([0, 0, -q.z[0]], [W, D - 0.07, 0], { sin: ['-b', '-c', '+c'] });
-    o.con('liso', col, 0.62); frente(o, 0, W, D - 0.019, D, 0, z0 - 0.003);
-    o.con(...ALU); o.caja([0, D - 0.02, z1], [W, D - 0.015, H], { sin: ['-b', '-a', '+a'] });
-    o.con(...INOX); frente(o, 0.002, W - 0.002, D - 0.02, D, z1 - 0.115, z1, 0.002); frente(o, 0.002, W - 0.002, D - 0.02, D, z0, z0 + 0.05, 0.002);
-    o.con(...NEGRO); frente(o, 0.002, W - 0.002, D - 0.02, D + 0.004, z0 + 0.05, z1 - 0.118, 0.002);
-    o.con('liso', '#050506', 0.15); o.redonda([0.09, D + 0.004, z0 + 0.13], [W - 0.09, D + 0.0046, z1 - 0.22], 0.0003, { seg: 1, paso: 9 });
-    o.con(...INOX); const zt = z1 - 0.165;
+  horno(o, q, { W, D, H, piso }) { // panel de acero con dos mandos y puerta de cristal hasta el zócalo
+    const z1 = H - 0.003, zp = z1 - 0.115;
+    o.con('liso', piso.datos.acabados.antracita.color, 0.62); o.caja([0, 0, 0], [W, D - 0.02, H], { sin: ['-b', '+c'] }); zocalo(o, q, W, D);
+    o.con(...INOX); frente(o, 0.002, W - 0.002, D - 0.02, D, zp, z1, 0.002);
+    o.con(...NEGRO); frente(o, 0.002, W - 0.002, D - 0.02, D + 0.004, 0, zp, 0.002);
+    o.con('liso', '#050506', 0.15); o.redonda([0.09, D + 0.004, 0.13], [W - 0.09, D + 0.0046, zp - 0.12], 0.0003, { seg: 1, paso: 9 });
+    o.con(...INOX); const zt = zp - 0.05;
     o.cilindro([0.05, D + 0.045, zt], [W - 0.05, D + 0.045, zt], 0.0085, 0.0085, 14);
     for (const a of [0.085, W - 0.085]) o.cilindro([a, D, zt], [a, D + 0.045, zt], 0.007, 0.007, 10);
-    for (const a of [0.1, W - 0.1]) { o.cilindro([a, D, z1 - 0.057], [a, D + 0.022, z1 - 0.057], 0.021, 0.019, 24); }
-    o.con(...NEGRO); o.redonda([W / 2 - 0.075, D, z1 - 0.078], [W / 2 + 0.075, D + 0.002, z1 - 0.036], 0.001, { seg: 1, paso: 9 });
-    o.con('liso', '#d8e6ea', 0.4, 0, 0.7); for (const k of [-0.028, -0.014, 0.008, 0.022]) o.caja([W / 2 + k, D + 0.002, z1 - 0.065], [W / 2 + k + 0.006, D + 0.0024, z1 - 0.05]);
+    for (const a of [0.13, W - 0.13]) o.cilindro([a, D, zp + 0.057], [a, D + 0.022, zp + 0.057], 0.021, 0.019, 24);
   },
   encimera(o, q, { col, piso, W, D, H }) {
     const f = piso.datos.equipamiento.find((k) => k.tipo === 'fregadero' && k.caja[0] >= q.caja[0] && k.caja[2] <= q.caja[2] && k.caja[1] >= q.caja[1]);
@@ -119,62 +117,62 @@ const TIPOS = {
     cuenco(o, 0.004, W - 0.004, 0.004, D - 0.004, H + 0.0015, H - 0.004, 0.05);
     o.con(...CROMO); o.torno([W / 2, D / 2, 0.006], [[0, 0.004], [0.03, 0.003], [0.042, 0.001], [0.045, -0.004]], 28);
   },
-  grifo(o, q, { W, D, H }) { // caño alto en arco hacia el frente
-    const a = W / 2, b = 0.03; o.con(...CROMO);
-    o.torno([a, b, 0], [[0.026, 0], [0.026, 0.006], [0.021, 0.01], [0.021, 0.085], [0.012, 0.095]], 24);
-    const R = 0.09, c = []; for (let k = 0; k <= 12; k++) { const t = Math.PI * (1 - k / 12); c.push([a, b + R + R * Math.cos(t), H - R - 0.012 + R * Math.sin(t)]); }
-    o.tubo([[a, b, 0.09], ...c, [a, b + 2 * R, H - R - 0.05]], 0.0105, 14);
-    o.cilindro([a, b + 2 * R, H - R - 0.05], [a, b + 2 * R, H - R - 0.075], 0.0125, 0.012, 14);
-    o.tubo([[a + 0.02, b, 0.06], [a + 0.045, b, 0.07], [a + 0.075, b + 0.005, 0.1]], 0.0055, 8);
+  grifo(o, q, { W }) { // monomando de caño recto y bajo
+    const a = W / 2, b = 0.03, z = 0.115; o.con(...CROMO);
+    o.torno([a, b, 0], [[0.026, 0], [0.026, 0.006], [0.022, 0.01], [0.022, 0.135], [0.02, 0.14], [0, 0.14]], 24);
+    o.cilindro([a, b, z - 0.01], [a, b + 0.205, z + 0.012], 0.0125, 0.0115, 16); o.cilindro([a, b + 0.193, z + 0.012], [a, b + 0.193, z - 0.014], 0.0105, 0.0105, 14);
+    o.cilindro([a, b, 0.141], [a, b, 0.158], 0.02, 0.019, 20); o.redonda([a - 0.008, b - 0.01, 0.158], [a + 0.008, b + 0.095, 0.166], 0.0035);
   },
-  armarioEmpotrado(o, q, { col, W, D, H, piso }) {
-    const arriba = piso.espacio.get('armario')?.techo.z ?? piso.techoEn((q.caja[0] + q.caja[2]) / 2, (q.caja[1] + q.caja[3]) / 2), w = W / q.hojas;
-    o.con('liso', col, 0.42);
-    for (let i = 0; i < q.hojas; i++) frente(o, i * w, (i + 1) * w, D - 0.022, D - 0.002, 0.012, H - 0.003, 0.002);
-    o.con('liso', '#8c8b88', 0.8); o.caja([0, D - 0.035, 0], [W, D - 0.03, H], { sin: ['-b', '-a', '+a'] }); // fondo de las juntas
-    if (arriba > H) { o.con('liso', piso.datos.acabados.blanco.color, 0.9); o.caja([0, D - 0.03, H], [W, D - 0.001, arriba], { sin: ['-a', '+a', '-b', '+c'] }); }
+  armarioEmpotrado(o, q, { col, W, D, H }) {
+    const w = W / q.hojas, b = D - 0.002; o.con('liso', col, 0.42);
+    for (let i = 0; i < q.hojas; i++) o.caja([i * w, D - 0.022, 0.012], [(i + 1) * w, b, H], { sin: ['-a', '+a', '-b', '+c'] });
+    for (let i = 0; i <= q.hojas; i++) junta(o, [i * w, b, 0.012], [i * w, b, H], [0, 1, 0]);
+    junta(o, [0, b, H], [W, b, H], [0, 1, 0]);
     o.con('liso', '#c4c6c6', 0.25, 1);
     for (let i = 0; i < q.hojas; i++) { const a = i % 2 ? i * w + 0.04 : (i + 1) * w - 0.04; o.local([a, D - 0.002, 1.02], [1, 0, 0], [0, 0, 1], [0, 1, 0], () => o.torno([0, 0, 0], [[0.005, 0], [0.005, 0.012], [0.0125, 0.016], [0.0125, 0.024], [0.01, 0.027], [0, 0.027]], 18)); }
   },
-  lavabo(o, q, { col, W, D, H }) {
-    const zT = H - 0.12, brillo = q.acabado === 'antracita' ? 0.5 : 0.12;
-    o.con('liso', col, brillo); o.caja([0.002, 0, 0], [W - 0.002, D - 0.022, zT], { sin: ['-b'] });
+  lavabo(o, q, { W, D, H }) {
+    const zT = H - 0.02, oscuro = q.acabado === 'antracita', tono = oscuro ? '#18191b' : '#f6f6f5', brillo = oscuro ? 0.5 : 0.1;
+    o.con('liso', tono, brillo); o.caja([0.002, 0, 0], [W - 0.002, D - 0.022, zT], { sin: ['-b', '+c'] });
     const h = zT / q.cajones;
-    for (let k = 0; k < q.cajones; k++) { o.con('liso', col, brillo); frente(o, 0.002, W - 0.002, D - 0.021, D - 0.002, k * h, (k + 1) * h - 0.018, 0.002); o.con('liso', '#1f2022', 0.5); o.caja([0.004, D - 0.03, (k + 1) * h - 0.02], [W - 0.004, D - 0.022, (k + 1) * h], { sin: ['-b'] }); }
-    // lavabo de una pieza con seno
+    for (let k = 0; k < q.cajones; k++) { o.con('liso', tono, brillo); frente(o, 0.002, W - 0.002, D - 0.021, D - 0.002, k * h, (k + 1) * h - 0.014, 0.002); o.con('liso', oscuro ? '#0c0c0d' : '#8d8e8f', 0.5); o.caja([0.004, D - 0.03, (k + 1) * h - 0.016], [W - 0.004, D - 0.0215, (k + 1) * h], { sin: ['-b'] }); }
+    if (!oscuro) { o.con(...ALU); for (const a of [0.05, W - 0.05]) for (const b of [0.06, D - 0.07]) o.cilindro([a, b, -q.z[0]], [a, b, 0], 0.014, 0.016, 14); } // patas
+    // encimera cerámica fina de una pieza, con el seno metido en el mueble
     o.con(...LOZA); const m = 0.035, tr = 0.11, z = H, s = [m, tr, W - m, D - m];
-    o.redonda([0, 0, zT], [W, D, z - 0.004], 0.004, { seg: 2, paso: 0.1, forma: (p, n) => (n[2] > 0.99 ? [p[0], p[1], zT + 0.004] : p) });
-    plancha(o, [0.003, 0.003, W - 0.003, D - 0.003], s, z, 0.045); o.anillos([contorno(0, W, 0, D, z - 0.005, 0.004), contorno(0.0006, W - 0.0006, 0.0006, D - 0.0006, z - 0.002, 0.004), contorno(0.003, W - 0.003, 0.003, D - 0.003, z, 0.003)], { tapas: [false, false] });
+    plancha(o, [0.003, 0.003, W - 0.003, D - 0.003], s, z, 0.045); o.anillos([contorno(0.004, W - 0.004, 0.004, D - 0.004, zT, 0.004), contorno(0, W, 0, D, zT + 0.002, 0.004), contorno(0, W, 0, D, z - 0.005, 0.004), contorno(0.0006, W - 0.0006, 0.0006, D - 0.0006, z - 0.002, 0.004), contorno(0.003, W - 0.003, 0.003, D - 0.003, z, 0.003)], { tapas: [false, false] });
     cuenco(o, s[0], s[2], s[1], s[3], z, 0.095, 0.045);
     o.con(...CROMO); o.torno([W / 2, (tr + D - m) / 2, z - 0.0955], [[0, 0.003], [0.02, 0.002], [0.023, 0]], 20);
     // grifo monomando
     const a = W / 2, b = 0.055; o.torno([a, b, z], [[0.024, 0], [0.022, 0.006], [0.02, 0.09], [0.021, 0.115], [0, 0.12]], 22);
     o.redonda([a - 0.013, b, z + 0.062], [a + 0.013, b + 0.125, z + 0.082], 0.006); o.redonda([a - 0.009, b - 0.012, z + 0.121], [a + 0.009, b + 0.08, z + 0.13], 0.004);
   },
-  espejo(o, q, { W, D, H }) {
-    const m = 0.022;
-    o.con('liso', '#c9cbcc', 0.4, 1); o.caja([0, 0, 0], [W, D - 0.004, H], { sin: ['-b'] });
-    if (q.luz) { o.con('liso', '#fffaf0', 0.5, 0, 5); for (const [a, b] of [[[0, 0], [W, m]], [[0, H - m], [W, H]], [[0, m], [m, H - m]], [[W - m, m], [W, H - m]]]) o.caja([a[0], D - 0.004, a[1]], [b[0], D, b[1]], { sin: ['-b'] }); }
-    const k = q.luz ? m : 0; o.con('espejo', '#ffffff', 0.02, 1);
-    o.quad([[k, D - 0.001, k], [W - k, D - 0.001, k], [W - k, D - 0.001, H - k], [k, D - 0.001, H - k]], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+  espejo(o, q, { W, D, H }) { // esquinas redondeadas y, si lleva luz, una banda metida 2 cm hacia dentro
+    const R = 0.05, n = 8, borde = (m, z) => contorno(m, W - m, m, H - m, z, R - m * 0.6, n);
+    o.local([0, 0, 0], [1, 0, 0], [0, 0, 1], [0, 1, 0], () => {
+      o.con('liso', '#c9cbcc', 0.4, 1); o.anillos([borde(0.012, 0), borde(0.012, D - 0.006), borde(0, D - 0.005), borde(0, D - 0.001)], { tapas: [false, false] });
+      o.con('espejo', '#ffffff', 0.02, 1); cara(o, borde(0, D - 0.001));
+      if (q.luz) { o.con('liso', '#fffdf8', 0.5, 0, 5); cara(o, borde(0.02, D + 0.0003), borde(0.036, D + 0.0003)); }
+    });
   },
   inodoro(o, q, { W, D, H }) {
     const c = W / 2, n = 32; o.con(...LOZA);
     const seccion = (z, b0, b1, w, e = 2.6) => anillo(c, (b0 + b1) / 2, z, w / 2, (b1 - b0) / 2, n, e);
-    o.anillos([seccion(0, 0.02, D * 0.8, W * 0.62, 4), seccion(0.03, 0.02, D * 0.8, W * 0.62, 4), seccion(0.2, 0.02, D * 0.84, W * 0.68, 3.4), seccion(0.32, 0.02, D * 0.96, W * 0.92, 2.8), seccion(0.385, 0.02, D * 0.99, W * 0.98, 2.7), seccion(0.395, 0.025, D * 0.985, W * 0.96, 2.7)]);
-    // asiento y tapa bajada
-    const t = 0.165; o.con('liso', '#f5f5f3', 0.18);
-    o.anillos([seccion(0.397, t, D, W * 0.98), seccion(0.402, t - 0.002, D, W), seccion(0.412, t - 0.002, D, W), seccion(0.415, t, D - 0.003, W * 0.985)]);
-    o.anillos([seccion(0.418, t, D - 0.002, W * 0.985), seccion(0.424, t - 0.002, D, W), seccion(0.436, t - 0.002, D, W), seccion(0.443, t + 0.004, D - 0.012, W * 0.95), seccion(0.446, t + 0.03, D - 0.05, W * 0.8)]);
+    o.anillos([seccion(0, 0.02, D * 0.8, W * 0.62, 4), seccion(0.03, 0.02, D * 0.8, W * 0.62, 4), seccion(0.2, 0.02, D * 0.84, W * 0.68, 4), seccion(0.32, 0.02, D * 0.96, W * 0.92, 4.6), seccion(0.385, 0.02, D * 0.99, W * 0.98, 5), seccion(0.395, 0.025, D * 0.985, W * 0.96, 5)]);
+    // asiento y tapa bajada: casi rectangulares, con las esquinas redondeadas
+    const t = 0.168, losa = (z, m) => contorno(m, W - m, t + m, D - m, z, 0.075 - m * 0.5, 7); o.con('liso', '#f5f5f3', 0.18);
+    o.anillos([losa(0.397, 0.004), losa(0.402, 0), losa(0.412, 0), losa(0.415, 0.003)]);
+    o.anillos([losa(0.418, 0.003), losa(0.424, 0), losa(0.436, 0), losa(0.442, 0.005), losa(0.4445, 0.025)]);
     o.con(...LOZA); o.redonda([0.005, 0, 0.36], [W - 0.005, 0.165, H - 0.035], 0.02, { paso: 0.12 }); o.redonda([0, 0, H - 0.036], [W, 0.17, H - 0.006], 0.01);
     o.con(...CROMO); o.torno([c, 0.085, H - 0.007], [[0.024, 0], [0.024, 0.005], [0.021, 0.007], [0, 0.007]], 24);
   },
-  platoDucha(o, q) { // en ejes del piso
+  platoDucha(o, q, { piso }) { // en ejes del piso
     const [x0, y0, x1, y1] = q.caja, z = q.z[1], b = 0.012;
     o.con('liso', '#f0f0ee', 0.35); o.redonda([x0, y0, 0], [x1, y1, z], 0.006, { paso: 0.2, seg: 2, forma: (p) => { const d = Math.min(p[0] - x0, x1 - p[0], p[1] - y0, y1 - p[1]); return p[2] > z - 1e-4 && d > 0.02 ? [p[0], p[1], z - b] : p; } });
-    const f = direccion(q.desague), s = 0.055, cx = f[0] ? (f[0] > 0 ? x1 - 0.14 : x0 + 0.14) : (x0 + x1) / 2, cy = f[1] ? (f[1] > 0 ? y1 - 0.14 : y0 + 0.14) : (y0 + y1) / 2;
-    o.con(...INOX); o.redonda([cx - s, cy - s, z - b], [cx + s, cy + s, z - b + 0.004], 0.0015, { seg: 1, paso: 0.05 });
-    o.con('liso', '#3a3c3d', 0.5, 1); for (let k = -2; k <= 2; k++) o.caja([cx - s * 0.7, cy + k * 0.018 - 0.003, z - b + 0.004], [cx + s * 0.7, cy + k * 0.018 + 0.003, z - b + 0.0045]);
+    // desagüe: placa cuadrada centrada en el lado largo, junto al borde por el que se entra (el que da al espacio)
+    const s = 0.06, m = 0.13, enX = x1 - x0 > y1 - y0, mx = (x0 + x1) / 2, my = (y0 + y1) / 2, abre = (x, y) => piso.espacioEn(x, y) !== null;
+    const [cx, cy] = enX ? [mx, abre(mx, y0 - 0.05) ? y0 + m : y1 - m] : [abre(x0 - 0.05, my) ? x0 + m : x1 - m, my];
+    o.con('liso', '#6d7071', 0.5, 1); o.caja([cx - s - 0.004, cy - s - 0.004, z - b], [cx + s + 0.004, cy + s + 0.004, z - b + 0.0006], { sin: ['-c'] });
+    o.con(...ALU); o.redonda([cx - s, cy - s, z - b], [cx + s, cy + s, z - b + 0.004], 0.0015, { seg: 1, paso: 0.05 });
     return true;
   },
   columnaDucha(o, q, { W, D, H }) {
@@ -225,19 +223,19 @@ const TIPOS = {
 };
 
 const PUNTOS = {
-  aplique(o, p) { // óvalo blanco con luz arriba y abajo
-    const w = p.ancho / 2, h = 0.05, f = 0.085, nu = 24, nv = 10; o.con('liso', '#f5f4f0', 0.5);
-    o.rejilla(nu, nv, (i, j) => { const t = (i / nu) * Math.PI, k = (j / nv) * 2 - 1, q = Math.sqrt(1 - (k * 0.82) ** 2); return [-w * Math.cos(t) * q, 0.004 + (f - 0.004) * Math.sin(t) * q, k * h]; }, { fuera: [0, 1, 0] });
-    for (const s of [-1, 1]) o.rejilla(nu, 1, (i, j) => { const t = (i / nu) * Math.PI, q = Math.sqrt(1 - 0.82 ** 2) * (1 - j); return [-w * Math.cos(t) * q, 0.004 + (f - 0.004) * Math.sin(t) * q, s * h]; }, { normal: () => [0, 0, s] });
-    o.caja([-w * 0.6, 0, -h * 0.9], [w * 0.6, 0.006, h * 0.9]);
+  aplique(o, p) { // disco plano pegado a la pared, con la cara hacia la estancia
+    const r = p.ancho / 2; o.local([0, 0, 0], [1, 0, 0], [0, 0, 1], [0, 1, 0], () => {
+      o.con('liso', '#e4e4e2', 0.5); o.torno([0, 0, 0], [[r * 0.93, 0], [r * 0.93, 0.008]], 40);
+      o.con('liso', '#f7f7f5', 0.35); o.torno([0, 0, 0], [[r * 0.93, 0.008], [r - 0.002, 0.009], [r, 0.012], [r, 0.03], [r - 0.003, 0.034], [r - 0.01, 0.036], [r * 0.5, 0.0372], [0, 0.0375]], 40);
+    });
   },
   plafon(o, p) { const r = p.ancho / 2; o.con('liso', '#f3f3f1', 0.5); o.torno([0, 0, 0], [[r * 0.94, 0], [r, 0.006], [r, 0.03], [r * 0.95, 0.036]], 40); o.con('liso', '#fff8ec', 0.5, 0, 4); o.torno([0, 0, 0], [[r * 0.95, 0.036], [r * 0.7, 0.044], [0, 0.046]], 40); },
   foco(o, p) { const r = p.ancho / 2; o.con('liso', '#f4f4f2', 0.4); o.torno([0, 0, 0], [[r, 0], [r, 0.003], [r * 0.72, 0.005], [r * 0.66, 0.001]], 32); o.con('liso', '#fff6e6', 0.5, 0, 9); o.torno([0, 0, 0], [[r * 0.66, 0.001], [0, 0.001]], 32); },
   rejilla(o, p) {
-    const W = p.ancho, H = p.alto, m = 0.018, n = Math.round((H - 2 * m) / 0.0125); o.con('liso', '#f3f3f1', 0.45);
+    const W = p.ancho, H = p.alto, m = 0.012, n = Math.round((H - 2 * m) / 0.0125), cara = (b, v) => o.quad([[-W / 2 + m, b, -H / 2 + m], [W / 2 - m, b, -H / 2 + m], [W / 2 - m, b, H / 2 - m], [-W / 2 + m, b, H / 2 - m]], [0, 1, 0], [[0, 0], [1, 0], [1, v], [0, v]]);
+    o.con('liso', '#f3f3f1', 0.45);
     for (const [a, b] of [[[-W / 2, -H / 2], [W / 2, -H / 2 + m]], [[-W / 2, H / 2 - m], [W / 2, H / 2]], [[-W / 2, -H / 2 + m], [-W / 2 + m, H / 2 - m]], [[W / 2 - m, -H / 2 + m], [W / 2, H / 2 - m]]]) o.caja([a[0], 0, a[1]], [b[0], 0.008, b[1]], { sin: ['-b'] });
-    for (let k = 0; k < n; k++) { const z = -H / 2 + m + ((k + 0.5) / n) * (H - 2 * m); o.quad([[-W / 2 + m, 0.007, z - 0.0045], [W / 2 - m, 0.007, z - 0.0045], [W / 2 - m, 0.001, z + 0.0045], [-W / 2 + m, 0.001, z + 0.0045]], [0, 0.83, 0.55], [[0, 0], [1, 0], [1, 1], [0, 1]]); }
-    o.con('liso', '#3a3a3a', 0.9); o.quad([[-W / 2 + m, 0.0006, -H / 2 + m], [W / 2 - m, 0.0006, -H / 2 + m], [W / 2 - m, 0.0006, H / 2 - m], [-W / 2 + m, 0.0006, H / 2 - m]], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    cara(0.005, 1); o.con('lamas', '#6c6e70', 0.9); cara(0.0056, n); // lamas casi cerradas: dibujadas con mipmaps, que de lejos no hacen aguas
   },
   enchufe(o) {
     const s = 0.041; o.con('liso', '#f4f4f2', 0.35); o.redonda([-s, 0, -s], [s, 0.009, s], 0.004, { seg: 2 });
@@ -245,11 +243,12 @@ const PUNTOS = {
     o.con('liso', '#1b1b1c', 0.5); for (const k of [-0.0095, 0.0095]) o.cilindro([k, 0.005, 0], [k, 0.0056, 0], 0.0026, 0.0026, 10);
   },
   interruptor(o) { const s = 0.041; o.con('liso', '#f4f4f2', 0.35); o.redonda([-s, 0, -s], [s, 0.009, s], 0.004, { seg: 2 }); o.redonda([-0.028, 0.008, -0.028], [0.028, 0.0125, 0.028], 0.002, { seg: 1 }); },
-  videoportero(o) {
+  videoportero(o) { o.local([0, 0, 0.11], [1, 0, 0], [0, 1, 0], [0, 0, 1], () => { // PENDIENTE: 11 cm más alto que su punto; quitar al subir z a 1,56 en los datos
     o.con('liso', '#f4f4f2', 0.3); o.redonda([-0.09, 0, -0.08], [0.09, 0.022, 0.08], 0.008, { seg: 3 });
     o.con(...NEGRO); o.redonda([-0.045, 0.022, -0.035], [0.08, 0.0235, 0.055], 0.001, { seg: 1, paso: 9 });
     o.con('liso', '#c8c8c6', 0.4); for (let k = 0; k < 3; k++) o.cilindro([-0.02 + k * 0.035, 0.022, -0.057], [-0.02 + k * 0.035, 0.0235, -0.057], 0.009, 0.009, 16);
     for (let k = 0; k < 5; k++) o.caja([-0.078, 0.022, -0.02 + k * 0.012], [-0.056, 0.0224, -0.017 + k * 0.012]);
+  });
   },
 };
 
