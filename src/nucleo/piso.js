@@ -63,6 +63,9 @@ function recortarGirado(muro, huecos) {
       const trozos = [];
       if (c1 - c0 > 1e-4) for (const [e, lado, signo] of [[k, 0, 1], [k, 1, -1], [1 - k, 0, 1], [1 - k, 1, -1]]) {
         if (!medio) break;
+        // El redondeo del plano a milímetros puede dejar una lámina opaca
+        // delante del vidrio. Si el corte llega al borde, usar el borde real.
+        if (medio.every(q => (q[e] - L[e][lado]) * signo >= -0.001)) continue;
         const fuera = mitad(medio, e, L[e][lado], signo); if (fuera) trozos.push(fuera);
         medio = mitad(medio, e, L[e][lado], -signo);
       } else medio = null;

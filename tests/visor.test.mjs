@@ -168,3 +168,16 @@ test('el rótulo de la estancia en L con testero oblicuo cae dentro',()=>{
   const poligono = [[0,0],[4,.3],[4,1],[1,1],[1,5],[0,5]];
   assert.ok(dentroPoligono(poligono,...centroInterior({poligono})));
 });
+
+import femu from '../proyectos/la-femu/piso.json' with {type:'json'};
+test('el redondeo a milímetros no tapa el vidrio en fachadas giradas',()=>{
+  const p = crearPiso(femu);
+  for (const h of femu.huecos.filter(h=>h.giro)) {
+    const [x,y,u,v] = h.caja, eje = u-x>v-y ? 1 : 0;
+    const extremos = [-1,1].map(s=>{
+      const q = [(x+u)/2,(y+v)/2]; q[eje]+=s*.25;
+      return [...aPlano(h,q),1.5];
+    });
+    assert.ok(!p.solidos.some(s=>s.muro===h.muro && atraviesa(s,...extremos)),h.id);
+  }
+});
