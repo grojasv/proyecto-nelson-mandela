@@ -83,11 +83,16 @@ function recortarGirado(muro, huecos) {
 export function conVariante(datos, id, posicion) {
   const v = id && datos.variantes?.find((k) => k.id === id);
   if (!v) return datos;
-  const quita = new Set(v.quita ?? []), d = { ...datos, variante: v.id }, cajas = v.posiciones?.find((p) => p.id === posicion)?.cajas ?? v.posiciones?.[0]?.cajas ?? {};
-  for (const k of ['espacios', 'muros', 'huecos', 'equipamiento', 'instalaciones', 'muebles'])
+  const quita = new Set(v.quita ?? []), lugar = v.posiciones?.find((p) => p.id === posicion) ?? v.posiciones?.[0], cajas = lugar?.cajas ?? {};
+  // `reforma`: qué versión es y qué ha cambiado, para rotularla y dibujarla. `posicion` siempre es una que existe.
+  const d = { ...datos, variante: v.id, reforma: { ...v, posicion: lugar, quitado: datos.huecos.filter((h) => quita.has(h.id)), nuevo: new Set(Object.values(v.pone ?? {}).flat().map((o) => o.id)) } };
+  for (const k of ['espacios', 'muros', 'huecos', 'equipamiento', 'instalaciones', 'muebles', 'recorrido'])
     d[k] = [...datos[k].filter((o) => !quita.has(o.id)), ...(v.pone?.[k] ?? [])].map((o) => ({ ...o, ...v.cambia?.[o.id], ...(cajas[o.id] && { caja: cajas[o.id] }) }));
   return d;
 }
+
+/** Carpeta de la luz horneada de esta versión, bajo `luz/`. */
+export const carpetaLuz = ({ proyecto, reforma: r }) => proyecto.id + (r ? `/${r.id}${r.posicion ? '-' + r.posicion.id : ''}` : '');
 
 /** Resta huecos (cajas 3D) a un muro y devuelve cajas 3D sin solape. */
 function recortar(muro, huecos) {
@@ -141,12 +146,22 @@ export function crearPiso(datos) {
   /** Superficie para rótulos y fichas: incluye lo que forma parte del espacio (p. ej. su armario empotrado). */
   const superficie = (id) => areaEspacio(id) + datos.espacios.filter((e) => e.parteDe === id).reduce((a, e) => a + areaEspacio(e.id), 0);
 
+  /** Estancias que una reforma une al quitar un tabique: [{hueco, espacios:[a,b], nombre, m2}]. Su superficie suma el suelo que ganan. */
+  const uniones = datos.reforma ? datos.huecos.filter((h) => h.tipo === 'paso' && datos.reforma.nuevo.has(h.id) && h.une[1]).map((hueco) => {
+    const [a, b] = hueco.une.map((k) => espacio.get(k));
+    return { hueco, espacios: hueco.une, nombre: `${a.nombre} y ${b.nombre.toLowerCase()}`, m2: superficie(a.id) + superficie(b.id) + areaCaja(hueco.caja) };
+  }) : [];
+
   /** Tabla de comparación con el promotor. */
   const superficies = () => {
     const filas = datos.tabla.filas.map((f) => {
       const modelo = f.espacios.reduce((a, k) => a + areaEspacio(k), 0) + (f.huecos ?? []).reduce((a, k) => a + areaCaja(hueco.get(k).caja), 0);
       return { ...f, modelo, diferencia: modelo - f.m2 };
     });
+    for (const u of uniones) {
+      const modelo = areaCaja(u.hueco.caja);
+      filas.push({ nombre: 'Suelo donde estaba el tabique', espacios: [], modelo, m2: 0, diferencia: modelo, nota: `${u.nombre}, unidos: ${num(u.m2)} m².` });
+    }
     const dentro = filas.filter((f) => !f.espacios.some((k) => espacio.get(k).exterior));
     return { filas, totalInterior: dentro.reduce((a, f) => a + f.modelo, 0), totalTabla: datos.tabla.totalInterior };
   };
@@ -252,7 +267,7 @@ export function crearPiso(datos) {
     };
   };
 
-  return { datos, espacio, muro, hueco, solidos, falsosTechos, areaEspacio, superficie, superficies, espacioEn, techoEn, obstaculos, mover, puntosIman, origenDePunto, medir };
+  return { datos, espacio, muro, hueco, solidos, falsosTechos, areaEspacio, superficie, uniones, superficies, espacioEn, techoEn, obstaculos, mover, puntosIman, origenDePunto, medir };
 }
 
 /** Margen en centímetros enteros, siempre hacia arriba: 0.0424 → 5. Lo usan pantalla, plano, PDF y DXF. */
