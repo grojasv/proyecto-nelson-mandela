@@ -1,4 +1,4 @@
-// Exportador PDF 1.4 vectorial A3 o A2 apaisado a escala exacta 1:50 (1 m = 20 mm).
+// Exportador PDF 1.4 vectorial A3 apaisado a escala exacta: 1:50 (1 m = 20 mm) o, si no cabe, 1:75.
 // Tipografía TrueType incrustada (Hanken Grotesk + IBM Plex Mono) con tildes, m² y signo menos «−».
 // Síncrono, sin DOM, sin peticiones externas, sin autor ni datos personales.
 import { num, cmMargen } from '../nucleo/piso.js';
@@ -12,6 +12,7 @@ export const A3_ANCHO_MM = 420;
 export const A3_ALTO_MM = 297;
 export const ESCALA_DENOM = 50; // 1:50 → 1 m = 20 mm exactos en papel
 export const MM_POR_METRO = 1000 / ESCALA_DENOM; // 20 mm
+const ESCALAS = [ESCALA_DENOM, 75, 100];
 export const PT_POR_METRO = MM_POR_METRO * PT_POR_MM; // 56.69291338582677 pt
 
 const t = (clave, datos = {}) =>
@@ -340,10 +341,10 @@ class HojaPdf {
   }
 }
 
-function dibujarEscalaGrafica(hoja, xMm, yMm) {
-  hoja.texto(`${t('pdf.escalaGrafica')} · ${t('pdf.escalaCorta')}`, xMm, yMm - 2.2, { fuente: 'negrita', tam: 7.2, color: '#1f1d1b' });
+function dibujarEscalaGrafica(hoja, xMm, yMm, escala) {
+  hoja.texto(`${t('pdf.escalaGrafica')} · ${t('pdf.escalaCorta', { escala })}`, xMm, yMm - 2.2, { fuente: 'negrita', tam: 7.2, color: '#1f1d1b' });
   const metros = 5;
-  const pasoMm = MM_POR_METRO; // 20 mm por metro exacto
+  const pasoMm = 1000 / escala;
   hoja.grosor(0.22);
   hoja.colorTrazo('#1f1d1b');
   for (let i = 0; i < metros; i++) {
@@ -592,44 +593,45 @@ function compilarDocumentoPdf(hojas, titulo) {
 }
 
 /**
- * Exporta un plano arquitectónico vectorial PDF en A3 o A2 apaisado a escala exacta 1:50.
+ * Exporta un plano arquitectónico vectorial PDF en A3 apaisado, a la mayor escala de ESCALAS en que cabe.
  * Contrato: exportarPDF(piso, { muebles, medidas, nombre, propuesta }) → Uint8Array
  */
 export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '', propuesta = null } = {}) {
-  const [minX, minY, maxX, maxY] = cajaPiso(piso, { incluirMuebles: muebles, acotar: 'total' });
-  const anchoPlanoMm = (maxX - minX) * MM_POR_METRO;
-  const altoPlanoMm = (maxY - minY) * MM_POR_METRO;
+  const encajar = (escala) => {
+    const papel = escala / ESCALA_DENOM, mm = 1000 / escala;
+    const [x0, y0, x1, y1] = cajaPiso(piso, { incluirMuebles: muebles, acotar: 'total', papel });
+    return { escala, papel, mm, minX: x0, minY: y0, anchoPlanoMm: (x1 - x0) * mm, altoPlanoMm: (y1 - y0) * mm };
+  };
+  const encajes = ESCALAS.map(encajar);
+  const { escala, papel, mm, minX, minY, anchoPlanoMm, altoPlanoMm } =
+    encajes.find((e) => e.altoPlanoMm <= 228 && e.anchoPlanoMm <= 366) ?? encajes.at(-1);
   const medidasValidas = (medidas ?? []).filter((m) => m?.a && m?.b);
   const prop = resolverPropuestaPdf(piso, { propuesta, nombre });
 
-  const grande = altoPlanoMm > 228 || anchoPlanoMm > 366;
-  const zonaPlantaW = grande ? 438 : 264;
-  const zonaPlantaH = grande ? 389 : 266;
-  const cabeConCartela = anchoPlanoMm + 30 <= zonaPlantaW && altoPlanoMm + 38 <= zonaPlantaH;
+  const zonaPlantaW = 264;
+  const cabeConCartela = anchoPlanoMm + 30 <= zonaPlantaW && altoPlanoMm + 38 <= 266;
 
   const fechaTexto = new Date().toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' });
   const sup = piso.superficies();
   const alturas = resumenAlturas(piso);
 
   const hoja1 = new HojaPdf();
-  if (grande) { hoja1.anchoMm = 594; hoja1.altoMm = 420; }
-  const extraX = hoja1.anchoMm - A3_ANCHO_MM, extraY = hoja1.altoMm - A3_ALTO_MM;
   hoja1.colorTrazo('#1f1d1b');
   hoja1.grosor(0.35);
-  hoja1.rect(10, 10, 400 + extraX, 277 + extraY, 'S');
+  hoja1.rect(10, 10, 400, 277, 'S');
 
   const dibujoX0 = 12;
   const dibujoY0 = 12;
-  const dibujoW = cabeConCartela ? zonaPlantaW : 396 + extraX;
-  const dibujoH = 273 + extraY;
+  const dibujoW = cabeConCartela ? zonaPlantaW : 396;
+  const dibujoH = 273;
 
-  const origX = dibujoX0 + (dibujoW - anchoPlanoMm) / 2 - minX * MM_POR_METRO + 6;
-  const origY = dibujoY0 + (dibujoH - 20 - altoPlanoMm) / 2 - minY * MM_POR_METRO + 8;
+  const origX = dibujoX0 + (dibujoW - anchoPlanoMm) / 2 - minX * mm + 6;
+  const origY = dibujoY0 + (dibujoH - 20 - altoPlanoMm) / 2 - minY * mm + 8;
 
-  dibujarPlantaEnPdf(hoja1, piso, { origX, origY, escala: MM_POR_METRO, anchoTextoMm, muebles, medidas: medidasValidas });
+  dibujarPlantaEnPdf(hoja1, piso, { origX, origY, escala: mm, papel, anchoTextoMm, muebles, medidas: medidasValidas });
 
-  dibujarEscalaGrafica(hoja1, 18, 272 + extraY);
-  hoja1.texto(t('pdf.norteNota'), 128, 276.5 + extraY, { fuente: 'regular', tam: 6.8, color: '#66615b' });
+  dibujarEscalaGrafica(hoja1, 18, 272, escala);
+  hoja1.texto(t('pdf.norteNota'), 128, 276.5, { fuente: 'regular', tam: 6.8, color: '#66615b' });
 
   const hojas = [hoja1];
   const hojaInfo = cabeConCartela ? hoja1 : new HojaPdf();
@@ -641,17 +643,17 @@ export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '', 
   } else {
     hoja1.colorTrazo('#d9d5cd');
     hoja1.grosor(0.28);
-    hoja1.linea(278 + extraX, 10, 278 + extraX, 287 + extraY);
+    hoja1.linea(278, 10, 278, 287);
   }
 
-  const cx = cabeConCartela ? 282 + extraX : 18;
+  const cx = cabeConCartela ? 282 : 18;
   const cw = cabeConCartela ? 124 : 180;
   let y = 17.5;
 
   // 1. Cabecera del proyecto
   hojaInfo.texto(piso.datos.proyecto.nombre, cx, y, { fuente: 'negrita', tam: 14, color: '#1f1d1b' });
   y += 5.0;
-  hojaInfo.texto(piso.datos.proyecto.subtitulo || t('pdf.subtitulo'), cx, y, { fuente: 'regular', tam: 8.2, color: '#66615b' });
+  hojaInfo.texto(piso.datos.proyecto.subtitulo || t('pdf.subtitulo', { escala }), cx, y, { fuente: 'regular', tam: 8.2, color: '#66615b' });
   y += 4.4;
   // Reservamos la línea de metadatos (fecha · muebles · hoja X de N) para escribir el total real al final
   const yMeta = y;
@@ -665,7 +667,7 @@ export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '', 
     y += 3.6;
   }
   y += 0.4;
-  hojaInfo.texto(t('pdf.escala', { papel: grande ? 'A2' : 'A3' }), cx, y, { fuente: 'negrita', tam: 7.0, color: '#1f1d1b' });
+  hojaInfo.texto(t('pdf.escala', { escala }), cx, y, { fuente: 'negrita', tam: 7.0, color: '#1f1d1b' });
   y += 3.2;
   hojaInfo.colorTrazo('#1f1d1b');
   hojaInfo.grosor(0.35);

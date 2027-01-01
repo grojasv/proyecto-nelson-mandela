@@ -1,6 +1,6 @@
 // Textos en español de la portada en lenguaje corriente.
 export default {
-  'titulo': 'El piso a escala, por dentro y en plano',
+  'titulo': 'Viviendas a escala, por dentro y en plano',
   'marca': 'Visita en 3D y plano',
   'subtitulo': 'Pasea por las habitaciones, prueba con o sin muebles, toma medidas y guarda tus ideas o descárgalas en PDF.',
   'proyectos.titulo': 'Viviendas',

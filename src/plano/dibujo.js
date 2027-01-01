@@ -91,13 +91,6 @@ function emitirTrazosSvg(g, trazos, { giro, caja: [x, y, u1, v] }) {
   }
 }
 
-/** Punto óptimo para la etiqueta de una estancia (delegado a la colocación conjunta). */
-export function puntoEtiquetaEspacio(piso, espacio, { incluirMuebles = true } = {}) {
-  const anot = disponerAnotaciones(piso, { incluirMuebles }).get(espacio.id);
-  if (anot) return { x: anot.etiqueta.x, y: anot.etiqueta.y, sobreMueble: anot.etiqueta.sobreMueble };
-  return { x: 0, y: 0, sobreMueble: false };
-}
-
 /** Dibuja un elemento de equipamiento fijo usando la descripción compartida de símbolos. */
 export function dibujarEquipamientoSvg(q, { simplificado = false } = {}) {
   const g = elSvg('g', { class: `pl-eq pl-eq--${q.tipo}`, 'data-id': q.id });

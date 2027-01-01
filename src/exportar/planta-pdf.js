@@ -6,6 +6,7 @@ import {
   disponerAnotaciones,
   lineasNombreEspacio,
   cotasExteriores,
+  areaSolapeCajas,
 } from '../plano/geometria.js';
 import {
   carpinteria, ordenarEquipamiento,
@@ -72,12 +73,12 @@ function dibujarTrazosPdf(hoja, trazos, mx, my, mm, { giro, caja: [x, y, u, v] }
   if (giro) hoja.restaurar();
 }
 
-/** Dibuja el plano arquitectónico en `hoja` a escala EXACTA 1:50 (1 m = 20 mm). */
-export function dibujarPlantaEnPdf(hoja, piso, { origX, origY, escala, anchoTextoMm, muebles, medidas }) {
+/** Dibuja el plano arquitectónico en `hoja` a escala exacta: `escala` mm por metro. `papel`: metros que ocupa un texto respecto a 1:50. */
+export function dibujarPlantaEnPdf(hoja, piso, { origX, origY, escala, papel, anchoTextoMm, muebles, medidas }) {
   const mx = (x) => origX + x * escala;
   const my = (y) => origY + y * escala;
   const mm = (v) => v * escala;
-  const anotaciones = disponerAnotaciones(piso, { incluirMuebles: muebles });
+  const anotaciones = disponerAnotaciones(piso, { incluirMuebles: muebles, papel });
 
   // 1. Suelos de estancias
   for (const e of piso.datos.espacios) {
@@ -112,7 +113,7 @@ export function dibujarPlantaEnPdf(hoja, piso, { origX, origY, escala, anchoText
   }
   hoja.restaurar();
 
-  // 5. Muros cortados y pilares (rellenos exactos a escala 1:50)
+  // 5. Muros cortados y pilares (rellenos exactos a escala)
   hoja.guardar();
   for (const s of solidosEnCorte(piso)) {
     const [x0, y0, x1, y1] = s.caja ?? [];
@@ -181,13 +182,14 @@ export function dibujarPlantaEnPdf(hoja, piso, { origX, origY, escala, anchoText
   // 7. Cotas interiores por estancia (evitando obstáculos, arcos y rótulos)
   hoja.guardar();
   const tk = 1.0;
-  const filas = cadenas(piso, true);
+  const filas = cadenas(piso, true, papel);
   for (const e of piso.datos.espacios) {
     if (e.parteDe) continue;
     const info = anotaciones.get(e.id);
     if (!info) continue;
     for (const c of [info.cotas.horizontal, info.cotas.vertical]) {
-      if (c.metros < 0.7) continue;
+      // A 1:75 en un distribuidor no caben rótulo y cota: se lee antes el nombre.
+      if (c.metros < 0.7 || areaSolapeCajas(c.cajaTexto, info.etiqueta.caja) > 0.02) continue;
       if (c.angulo != null) { filas.push(c); continue; }
       const x0 = mx(c.p0[0]), y0 = my(c.p0[1]);
       const x1 = mx(c.p1[0]), y1 = my(c.p1[1]);
@@ -219,10 +221,15 @@ export function dibujarPlantaEnPdf(hoja, piso, { origX, origY, escala, anchoText
   for (const c of filas) {
     hoja.colorTrazo('#66615b');
     hoja.grosor(0.16);
-    for (const [p, q] of [[c.p0, c.p1], ...remates(c)]) hoja.linea(mx(p[0]), my(p[1]), mx(q[0]), my(q[1]));
+    for (const [p, q] of [[c.p0, c.p1], ...remates(c, papel)]) hoja.linea(mx(p[0]), my(p[1]), mx(q[0]), my(q[1]));
     const x = mx(c.textoPos[0]), y = my(c.textoPos[1]);
     hoja.guardar();
     hoja.girar(x, y, c.angulo);
+    if (c.cajaTexto) { // dentro de la vivienda puede tener debajo un toldo o una trama
+      const tw = anchoTextoMm(num(c.metros, 2), 'mono', 6.8) + 1.4;
+      hoja.colorRelleno('#ffffff');
+      hoja.rect(x - tw / 2, y - 1.35, tw, 2.7, 'f', 0.4);
+    }
     hoja.texto(num(c.metros, 2), x, y + 0.85, { fuente: 'mono', tam: 6.8, color: '#1f1d1b', alinear: 'centro' });
     hoja.restaurar();
   }

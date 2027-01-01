@@ -1,13 +1,13 @@
 // Geometría arquitectónica 2D derivada de src/nucleo/piso.js (sin DOM, sin medidas fijas).
 // Usada por el plano interactivo SVG, la miniatura de portada, el DXF y el PDF a escala 1:50.
-import { cadenas } from './cadenas.js';
-import { escuadrar, esquinaAlineada, luzEntreCaras } from './luces.js';
+import { cadenas, aEscuadra } from './cadenas.js';
+import { escuadrar, esquinaAlineada } from './luces.js';
 import { aLocal, aPlano, planta, alBorde, dentroPoligono, num } from '../nucleo/piso.js';
 
 export const Z_CORTE_PLANTA = 1.2;
 
 /** Calcula la caja envolvente [minX, minY, maxX, maxY] de todo el piso. */
-export function cajaPiso(piso, { incluirMuebles = false, acotar = false } = {}) {
+export function cajaPiso(piso, { incluirMuebles = false, acotar = false, papel = 1 } = {}) {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   const mete = (x, y) => {
     if (x < minX) minX = x;
@@ -18,10 +18,10 @@ export function cajaPiso(piso, { incluirMuebles = false, acotar = false } = {}) 
   const { espacios, muros, huecos, equipamiento, muebles } = piso.datos;
   for (const o of [...espacios, ...muros, ...huecos, ...equipamiento, ...(incluirMuebles ? muebles : [])])
     for (const [x, y] of planta(o)) mete(x, y);
-  if (acotar) for (const c of cadenas(piso, acotar === 'total')) {
+  if (acotar) for (const c of cadenas(piso, acotar === 'total', papel)) {
     mete(...c.p0); mete(...c.p1);
-    const [x, y] = c.textoPos;
-    mete(x - 0.30, y - 0.30); mete(x + 0.30, y + 0.30);
+    const [x, y] = c.textoPos, r = 0.30 * papel;
+    mete(x - r, y - r); mete(x + r, y + r);
   }
   return [minX, minY, maxX, maxY];
 }
@@ -117,9 +117,9 @@ export function puntoEntradaEspacio(piso, espacio) {
 
 /**
  * Intervalos interiores de un polígono ortogonal/general a lo largo de una recta horizontal (y = val)
- * o vertical (x = val). Devuelve segmentos [[a, b], ...] ordenados.
+ * o vertical (x = val). Devuelve segmentos [[a, b], ...] ordenados, sin lo que tapen las cajas de `quita`.
  */
-function segmentosEnLinea(pol, eje, val) {
+function segmentosEnLinea(pol, eje, val, quita = []) {
   const cortes = [];
   for (let i = 0; i < pol.length; i++) {
     const a = pol[i], b = pol[(i + 1) % pol.length];
@@ -131,86 +131,18 @@ function segmentosEnLinea(pol, eje, val) {
     }
   }
   cortes.sort((a, b) => a - b);
-  const segs = [];
+  const segs = [], k = eje === 'x' ? 0 : 1;
   for (let i = 0; i + 1 < cortes.length; i += 2) {
-    if (cortes[i + 1] - cortes[i] > 0.05) segs.push([cortes[i], cortes[i + 1]]);
+    let [a, b] = [cortes[i], cortes[i + 1]];
+    for (const c of quita) {
+      if (val <= c[1 - k] || val >= c[3 - k]) continue;
+      // Están pegadas a una pared: acortan el tramo por ese lado.
+      if (c[k] <= a + 1e-6) a = Math.max(a, c[k + 2]);
+      else if (c[k + 2] >= b - 1e-6) b = Math.min(b, c[k]);
+    }
+    if (b - a > 0.05) segs.push([a, b]);
   }
   return segs;
-}
-
-/**
- * Calcula las cotas interiores principales (ancho horizontal y largo vertical) de una estancia
- * a partir de su polígono real, eligiendo las mayores luces libres y evitando pilares/muescas.
- */
-export function cotasInterioresEspacio(espacio, puntoReferencia = null) {
-  const pol = espacio.poligono;
-  const [x0, y0, x1, y1] = cajaPoligono(pol);
-  const centro = centroVisualEspacio(espacio);
-
-  // Recoger coordenadas únicas Y y X para encontrar franjas limpias entre vértices
-  const ys = [...new Set(pol.map((p) => p[1]))].sort((a, b) => a - b);
-  const xs = [...new Set(pol.map((p) => p[0]))].sort((a, b) => a - b);
-
-  // Mejor segmento horizontal (máxima luz libre; en empate, más alejado del centro visual para no pisar el nombre)
-  let mejorH = null;
-  for (let i = 0; i + 1 < ys.length; i++) {
-    if (ys[i + 1] - ys[i] < 0.08) continue;
-    const yMid = (ys[i] + ys[i + 1]) / 2;
-    for (const [a, b] of segmentosEnLinea(pol, 'x', yMid)) {
-      const len = b - a;
-      const franja = ys[i + 1] - ys[i];
-      if (!mejorH || len > mejorH.longitud + 1e-3 || (Math.abs(len - mejorH.longitud) <= 1e-3 && franja > mejorH.franja)) {
-        mejorH = { a, b, longitud: len, franja, yMin: ys[i], yMax: ys[i + 1] };
-      }
-    }
-  }
-
-  // Mejor segmento vertical (máxima luz libre)
-  let mejorV = null;
-  for (let i = 0; i + 1 < xs.length; i++) {
-    if (xs[i + 1] - xs[i] < 0.08) continue;
-    const xMid = (xs[i] + xs[i + 1]) / 2;
-    for (const [a, b] of segmentosEnLinea(pol, 'y', xMid)) {
-      const len = b - a;
-      const franja = xs[i + 1] - xs[i];
-      if (!mejorV || len > mejorV.longitud + 1e-3 || (Math.abs(len - mejorV.longitud) <= 1e-3 && franja > mejorV.franja)) {
-        mejorV = { a, b, longitud: len, franja, xMin: xs[i], xMax: xs[i + 1] };
-      }
-    }
-  }
-
-  // Posicionar las líneas de cota en el borde interior más despejado respecto al punto de referencia
-  const ref = puntoReferencia ?? centro;
-  const horizontal = mejorH ? (() => {
-    const margen = Math.min(0.24, Math.max(0.14, (mejorH.yMax - mejorH.yMin) * 0.14));
-    const yArriba = mejorH.yMin + margen;
-    const yAbajo = mejorH.yMax - margen;
-    const arribaMasLejos = Math.abs(yArriba - ref.y) >= Math.abs(yAbajo - ref.y);
-    const y = arribaMasLejos ? yArriba : yAbajo;
-    return { p0: [mejorH.a, y], p1: [mejorH.b, y], metros: mejorH.longitud, eje: 'x', ladoTexto: arribaMasLejos ? 1 : -1 };
-  })() : { p0: [x0, centro.y], p1: [x1, centro.y], metros: x1 - x0, eje: 'x', ladoTexto: -1 };
-
-  const vertical = mejorV ? (() => {
-    const margen = Math.min(0.24, Math.max(0.14, (mejorV.xMax - mejorV.xMin) * 0.14));
-    const xIzq = mejorV.xMin + margen;
-    const xDer = mejorV.xMax - margen;
-    const izqMasLejos = Math.abs(xIzq - ref.x) >= Math.abs(xDer - ref.x);
-    const x = izqMasLejos ? xIzq : xDer;
-    return { p0: [x, mejorV.a], p1: [x, mejorV.b], metros: mejorV.longitud, eje: 'y', ladoTexto: izqMasLejos ? 1 : -1 };
-  })() : { p0: [centro.x, y0], p1: [centro.x, y1], metros: y1 - y0, eje: 'y', ladoTexto: -1 };
-
-  if (pol.some(([x, y], i) => {
-    const [u, v] = pol[(i + 1) % pol.length];
-    return Math.abs((x - u) * (y - v)) > 1e-8;
-  })) {
-    for (const [eje, c] of [horizontal, vertical].entries()) {
-      const par = luzEntreCaras([pol], [centro.x, centro.y], eje);
-      if (!par) continue;
-      [c.p0, c.p1] = par;
-      c.metros = Math.hypot(c.p1[0] - c.p0[0], c.p1[1] - c.p0[1]);
-    }
-  }
-  return { horizontal, vertical, ancho: horizontal.metros, largo: vertical.metros };
 }
 
 /**
@@ -499,9 +431,9 @@ export function resumenAlturas(piso) {
 // arcos de puerta, cotas y otros rótulos (sin coordenadas fijas por estancia).
 // ============================================================================
 
-const EQ_NO_BLOQUEA = new Set(['losa', 'frente', 'espejo', 'muebleAlto', 'muebleBajo', 'cuadroInstalaciones']);
+const EQ_NO_BLOQUEA = new Set(['losa', 'frente', 'espejo', 'muebleAlto', 'muebleBajo', 'cuadroInstalaciones', 'toldo']);
 
-function areaSolapeCajas(a, b) {
+export function areaSolapeCajas(a, b) {
   const dx = Math.min(a[2], b[2]) - Math.max(a[0], b[0]);
   const dy = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
   return dx > 0 && dy > 0 ? dx * dy : 0;
@@ -611,39 +543,52 @@ function arcosPuertas(piso) {
   return arcos;
 }
 
+// Una pared inclinada no tuerce las cotas: solo giran donde casi todo va inclinado, como en el balcón.
 function giroEstancia(pol, muros) {
-  let giro = 0, largo = 0;
+  let giro = 0, largo = 0, recto = 0, torcido = 0;
   pol.forEach(([x, y], i) => {
     const [u, v] = pol[(i + 1) % pol.length], dx = u - x, dy = v - y;
     const l = Math.hypot(dx, dy);
-    if (Math.min(Math.abs(dx), Math.abs(dy)) < 1e-6 || l <= largo) return;
+    if (Math.min(Math.abs(dx), Math.abs(dy)) < 1e-6) { recto += l; return; }
+    torcido += l;
+    if (l <= largo) return;
     largo = l;
     const a = Math.atan2(dy, dx) * 180 / Math.PI;
     giro = a - 90 * Math.round(a / 90);
   });
+  if (torcido <= recto) return 0;
   // Las coordenadas de los vértices se redondean al milímetro en los datos.
-  return giro ? muros.find(m => m.giro && Math.abs(m.giro - giro) < 0.05)?.giro ?? giro : 0;
+  return muros.find(m => m.giro && Math.abs(m.giro - giro) < 0.05)?.giro ?? giro;
 }
 
-function franjasMaximas(pol, eje) {
-  const coords = [...new Set(pol.map((p) => p[eje === 'x' ? 1 : 0]))].sort((a, b) => a - b);
+function franjasMaximas(pol, eje, quita) {
+  const k = eje === 'x' ? 1 : 0;
+  const coords = [...new Set([...pol.map((p) => p[k]), ...quita.flatMap((c) => [c[k], c[k + 2]])])].sort((a, b) => a - b);
   const todas = [];
-  let maxLen = 0;
+  let mayor = null;
   for (let i = 0; i + 1 < coords.length; i++) {
     const v0 = coords[i], v1 = coords[i + 1];
     if (v1 - v0 < 0.08) continue;
     const mid = (v0 + v1) / 2;
-    for (const [a, b] of segmentosEnLinea(pol, eje, mid)) {
-      const len = b - a;
-      if (len > maxLen) maxLen = len;
-      todas.push({ a, b, len, vMin: v0, vMax: v1 });
+    for (const [a, b] of segmentosEnLinea(pol, eje, mid, quita)) {
+      const franja = { a, b, len: b - a, mid, vMin: v0, vMax: v1 };
+      if (!mayor || franja.len > mayor.len) mayor = franja;
+      todas.push(franja);
     }
   }
-  return { maxLen, franjas: todas.filter((f) => f.len >= maxLen - 0.015) };
+  if (!mayor) return { maxLen: 0, franjas: [] };
+  // Valen todas las franjas entre las dos mismas paredes, aunque una se acerque a la otra al avanzar.
+  const cerca = mayor.mid + (mayor.vMax - mayor.vMin) * 0.25;
+  const otra = segmentosEnLinea(pol, eje, cerca, quita).find(([a, b]) => a < mayor.b && b > mayor.a);
+  const pendiente = (otra[1] - otra[0] - mayor.len) / (cerca - mayor.mid);
+  return {
+    maxLen: mayor.len,
+    franjas: todas.filter((f) => Math.abs(f.len - mayor.len - pendiente * (f.mid - mayor.mid)) <= 0.015),
+  };
 }
 
-function cajaTextoCota(eje, pos, a, b, ladoTexto, tFrac) {
-  const tw = 0.44, th = 0.20, off = 0.13;
+function cajaTextoCota(eje, pos, a, b, ladoTexto, tFrac, papel) {
+  const tw = 0.44 * papel, th = 0.20 * papel, off = 0.13 * papel;
   if (eje === 'x') {
     const tx = a + (b - a) * tFrac;
     const ty = pos + ladoTexto * off;
@@ -654,7 +599,8 @@ function cajaTextoCota(eje, pos, a, b, ladoTexto, tFrac) {
   return { tx, ty, caja: [tx - th / 2, ty - tw / 2, tx + th / 2, ty + tw / 2] };
 }
 
-function generarCandidatosCota(pol, eje, franjas, obstaculos, arcos) {
+function generarCandidatosCota(pol, eje, quita, obstaculos, arcos, papel, aire) {
+  const { maxLen, franjas } = franjasMaximas(pol, eje, quita);
   const cands = [];
   const tOpciones = [0.5, 0.34, 0.66, 0.20, 0.80];
   for (const franja of franjas) {
@@ -684,17 +630,17 @@ function generarCandidatosCota(pol, eje, franjas, obstaculos, arcos) {
     for (const pos of vals) {
       // En un trapecio los extremos cambian al desplazar la línea.
       const medio = (franja.a + franja.b) / 2;
-      const tramo = segmentosEnLinea(pol, eje, pos).find(([a, b]) => a <= medio && b >= medio);
+      const tramo = segmentosEnLinea(pol, eje, pos, quita).find(([a, b]) => a <= medio && b >= medio);
       if (!tramo) continue;
       [fr.a, fr.b] = tramo;
       fr.len = fr.b - fr.a;
       let penLinea = 0;
       for (const ob of obstaculos) {
-        const sol = solapeSegCaja(eje, pos, fr.a, fr.b, ob.caja, 0.015);
+        const sol = solapeSegCaja(eje, pos, fr.a, fr.b, ob.caja, aire);
         if (sol > 0) penLinea += sol * ob.pesoLinea + (ob.pesoLinea >= 10 ? 6 : 0.8);
       }
       for (const ar of arcos) {
-        const sol = solapeSegArco(eje, pos, fr.a, fr.b, ar, 0.015);
+        const sol = solapeSegArco(eje, pos, fr.a, fr.b, ar, aire);
         if (sol > 0) penLinea += sol * 5 + 1.0;
       }
       const distBorde = Math.min(pos - fr.vMin, fr.vMax - pos);
@@ -705,7 +651,7 @@ function generarCandidatosCota(pol, eje, franjas, obstaculos, arcos) {
       for (const tFrac of tOpciones) {
         let mejorLado = null;
         for (const lado of [1, -1]) {
-          const { tx, ty, caja } = cajaTextoCota(eje, pos, fr.a, fr.b, lado, tFrac);
+          const { tx, ty, caja } = cajaTextoCota(eje, pos, fr.a, fr.b, lado, tFrac, papel);
           const fuera = puntosFueraPoligono(pol, expandirCaja(caja, 0.02));
           let penTxt = fuera * 35 + Math.abs(tFrac - 0.5) * 1.2;
           for (const ob of obstaculos) {
@@ -749,15 +695,15 @@ function generarCandidatosCota(pol, eje, franjas, obstaculos, arcos) {
       elegidos.push(c);
     }
   }
-  return elegidos.length ? elegidos : cands.slice(0, 8);
+  return { maxLen, cands: elegidos.length ? elegidos : cands.slice(0, 8) };
 }
 
 /**
  * Calcula una colocación conjunta libre de solapes para rótulos y cotas interiores
  * de todas las estancias, evitando equipamiento fijo, mobiliario, arcos de puerta,
- * cotas y otros rótulos.
+ * cotas y otros rótulos. `papel`: cuánto ocupa un texto en metros respecto a la escala 1:50.
  */
-export function disponerAnotaciones(piso, { incluirMuebles = true } = {}) {
+export function disponerAnotaciones(piso, { incluirMuebles = true, papel = 1 } = {}) {
   const arcosTodos = arcosPuertas(piso);
   const obsTodos = [];
 
@@ -803,8 +749,6 @@ export function disponerAnotaciones(piso, { incluirMuebles = true } = {}) {
     const obs = obsTodos.filter((o) => areaSolapeCajas(o.caja, cajaBusca) > 0);
     const arcos = arcosTodos.filter((a) => areaSolapeCajas(a.caja, cajaBusca) > 0);
 
-    // Buscar las dos cotas en los ejes de la pared oblicua más larga.
-    // El nombre se conserva horizontal, también en la lámina impresa.
     const giro = giroEstancia(pol, piso.datos.muros);
     const marco = { caja: cajaEsp, giro };
     const local = p => aLocal(marco, p);
@@ -815,19 +759,21 @@ export function disponerAnotaciones(piso, { incluirMuebles = true } = {}) {
       const [bx, by] = local([o.bx, o.by]);
       return { ...o, bx, by, caja: cajaLocal(o.caja) };
     }) : arcos;
-    const { maxLen: maxH, franjas: franjasH } = franjasMaximas(contorno, 'x');
-    const { maxLen: maxV, franjas: franjasV } = franjasMaximas(contorno, 'y');
-    const candsH = generarCandidatosCota(contorno, 'x', franjasH, obstaculos, barridos);
-    const candsV = generarCandidatosCota(contorno, 'y', franjasV, obstaculos, barridos);
+    // En las plantas giradas el paso de techo bajo no cuenta como parte de la habitación.
+    // Nelson Mandela está a escuadra y conserva sus cotas de siempre.
+    const recto = aEscuadra(piso), aire = recto ? 0.015 : 0.06 * papel;
+    const bajos = recto ? [] : (e.techosBajos ?? []).map((t) => cajaPoligono(planta(t).map(local)));
+    const { maxLen: maxH, cands: candsH } = generarCandidatosCota(contorno, 'x', bajos, obstaculos, barridos, papel, aire);
+    const { maxLen: maxV, cands: candsV } = generarCandidatosCota(contorno, 'y', bajos, obstaculos, barridos, papel, aire);
 
     const area = piso.superficie(e.id);
-    const compacto = maxH < 1.55 || maxV < 1.25;
+    const compacto = maxH < 1.55 * papel || maxV < 1.25 * papel;
     const lineas = lineasNombreEspacio(e.nombre, maxH);
     const areaTxt = `${num(area, 2)} m²`;
     const maxChars = Math.max(...lineas.map((l) => l.length), areaTxt.length);
     const tieneAltura = e.techo.z !== null && e.techo.z < piso.datos.alturas.libre.valor - 0.01;
-    const wEtiq = Math.max(0.46, Math.min(1.15, maxChars * (compacto ? 0.068 : 0.082) + 0.10));
-    const hEtiq = (lineas.length > 1 ? 0.44 : 0.30) + (tieneAltura ? 0.10 : 0);
+    const wEtiq = papel * Math.max(0.46, Math.min(1.15, maxChars * (compacto ? 0.068 : 0.082) + 0.10));
+    const hEtiq = papel * ((lineas.length > 1 ? 0.44 : 0.30) + (tieneAltura ? 0.10 : 0));
 
     const centro = centroVisualEspacio(e);
     const paso = Math.max(0.06, Math.min(0.14, Math.min(ew, eh) / 14));

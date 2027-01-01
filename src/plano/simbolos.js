@@ -60,11 +60,9 @@ export function trazosEquipamiento(q, { simplificado = false, omitirSecundarios 
   if (q.tipo === 'mampara') return q.tipoHoja === 'corredera'
     ? [eje(0, 0.54, -0.015), eje(0.46, 1, 0.015)] : [eje(0, 1, 0, 'barandillaVidrio')];
   if (q.tipo === 'barra') return [eje(0, 1, 0), eje(0, 0.08, r / 3), eje(0.92, 1, r / 3)];
-  if (q.tipo === 'celosiaLamas' || q.tipo === 'toldo') {
-    const n = q.tipo === 'toldo' ? 3 : 5;
-    return [rect(x0, y0, w, h, 'equipoContorno'), ...Array.from({ length: n - 1 }, (_, i) =>
-      eje(0, 1, r * ((i + 1) / n - 0.5), q.tipo === 'toldo' ? 'muebleAlto' : 'muebleTrazoSuave'))];
-  }
+  if (q.tipo === 'celosiaLamas') return [rect(x0, y0, w, h, 'equipoContorno'),
+    ...[1, 2, 3, 4].map(i => eje(0, 1, r * (i / 5 - 0.5), 'muebleTrazoSuave'))];
+  if (q.tipo === 'toldo') return [rect(x0, y0, w, h, 'muebleAlto')]; // recogido y en alto
   if (q.tipo === 'campana') return [rect(x0, y0, w, h, 'muebleAlto'),
     rect(x0 + w * 0.3, y0 + h * 0.3, w * 0.4, h * 0.4, 'muebleAlto')];
   if (q.tipo === 'lavadora' || q.tipo === 'climaExterior' || q.tipo === 'caldera') {

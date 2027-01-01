@@ -106,7 +106,7 @@
       <div class="bp-estado" id="estado-eventos">Listo.</div>
       <div class="bp-exportar">
         <button type="button" class="bp-btn" id="btn-dxf">DXF</button>
-        <button type="button" class="bp-btn" id="btn-pdf">PDF 1:50</button>
+        <button type="button" class="bp-btn" id="btn-pdf">PDF</button>
         <button type="button" class="bp-btn" id="btn-glb">GLB</button>
       </div>
       <div id="zona-propuestas"></div>
@@ -235,8 +235,8 @@ document.getElementById('btn-dxf').addEventListener('click', async () => {
 document.getElementById('btn-pdf').addEventListener('click', async () => {
   const { exportarPDF, descargar } = await import('../src/exportar/index.js');
   const pdf = exportarPDF(piso, { muebles, medidas, propuesta: propuestaActiva });
-  descargar(`${datos.proyecto.id}-1-50.pdf`, pdf, 'application/pdf');
-  estadoEl.textContent = `PDF 1:50 generado (${pdf.length} bytes).`;
+  descargar(`${datos.proyecto.id}.pdf`, pdf, 'application/pdf');
+  estadoEl.textContent = `PDF generado (${pdf.length} bytes).`;
 });
 document.getElementById('btn-glb').addEventListener('click', async () => {
   const { exportarGLB, descargar } = await import('../src/exportar/index.js');

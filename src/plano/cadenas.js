@@ -5,10 +5,15 @@ const dot = ([x, y], [u, v]) => x * u + y * v;
 const maximo = (pol, e) => Math.max(...pol.map(p => dot(p, e)));
 const minimo = (pol, e) => Math.min(...pol.map(p => dot(p, e)));
 
-export function cadenas(piso, totales = false) {
+export const aEscuadra = piso => piso.datos.muros.every(m => m.caja && !m.giro);
+
+/** `papel`: cuánto ocupa un texto en metros respecto a la escala 1:50. */
+export function cadenas(piso, totales = false, papel = 1) {
+  if (aEscuadra(piso)) return [];
   const { muros, huecos, espacios, equipamiento } = piso.datos;
-  if (!muros.some(m => m.giro || !m.caja)) return [];
-  const plantaCompleta = [...muros, ...espacios, ...equipamiento, ...huecos].flatMap(planta);
+  const piezas = [...muros, ...espacios.filter(e => e.exterior), ...equipamiento, ...huecos].map(planta);
+  const plantaCompleta = piezas.flat();
+  const ancho = 0.27 * papel; // medio rótulo
   const bandas = [], cotas = [];
   function fila(u, n, cortes) {
     const angulo = Math.atan2(u[1], u[0]) * 180 / Math.PI;
@@ -18,19 +23,19 @@ export function cadenas(piso, totales = false) {
     for (let i = 1; i < cortes.length; i++) {
       const a = cortes[i - 1], b = cortes[i];
       if (b - a < 0.001) continue;
-      const centro = Math.max((a + b) / 2, hasta + 0.27);
-      hasta = centro + 0.27;
+      const centro = Math.max((a + b) / 2, hasta + ancho);
+      hasta = centro + ancho;
       tramos.push({ a, b, centro });
     }
-    const a = cortes[0] - 0.30, b = Math.max(cortes.at(-1), hasta) + 0.12;
-    let d = maximo(plantaCompleta, n) + 0.27;
-    for (const banda of bandas) {
-      if (maximo(banda, u) < a || minimo(banda, u) > b) continue;
-      d = Math.max(d, maximo(banda, n) + 0.17);
-    }
-    bandas.push([punto(a, d - 0.10), punto(b, d - 0.10), punto(b, d + 0.32), punto(a, d + 0.32)]);
+    // Se pega a lo que mide: solo la aparta lo que tiene delante.
+    const a = Math.min(cortes[0], tramos[0].centro - ancho), b = Math.max(cortes.at(-1), hasta);
+    const delante = (lista, aire) => lista.filter(q => maximo(q, u) > a - aire && minimo(q, u) < b + aire);
+    let d = Math.max(...delante(piezas, -0.01).map(q => maximo(q, n))) + 0.27 * papel;
+    for (const q of delante(bandas, 0.12 * papel).sort((p, q) => minimo(p, n) - minimo(q, n)))
+      if (minimo(q, n) < d + 0.37 * papel && maximo(q, n) > d - 0.15 * papel) d = maximo(q, n) + 0.17 * papel;
+    bandas.push([punto(a, d - 0.10 * papel), punto(b, d - 0.10 * papel), punto(b, d + 0.32 * papel), punto(a, d + 0.32 * papel)]);
     for (const { a, b, centro } of tramos) {
-      cotas.push({ p0: punto(a, d), p1: punto(b, d), textoPos: punto(centro, d + 0.18),
+      cotas.push({ p0: punto(a, d), p1: punto(b, d), textoPos: punto(centro, d + 0.18 * papel),
         metros: b - a, angulo, eje: Math.abs(u[0]) > Math.abs(u[1]) ? 'x' : 'y' });
     }
   }
@@ -40,7 +45,8 @@ export function cadenas(piso, totales = false) {
     const largo = k => Math.max(...local.map(p => p[k])) - Math.min(...local.map(p => p[k]));
     const k = largo(0) >= largo(1) ? 0 : 1;
     const ventanas = huecos.filter(h => h.muro === m.id);
-    if ((!m.giro && !ventanas.length) || (!['fachada', 'medianera'].includes(m.tipo) && !m.giro)) continue;
+    if (!ventanas.length && (!m.giro || largo(k) < 2)) continue;
+    if (!m.giro && !['fachada', 'medianera'].includes(m.tipo)) continue;
     const origen = aPlano(m, [0, 0]);
     const u = aPlano(m, k ? [0, 1] : [1, 0]).map((v, i) => v - origen[i]);
     if (u[0] < -1e-8 || (Math.abs(u[0]) < 1e-8 && u[1] > 0)) { u[0] *= -1; u[1] *= -1; }
@@ -57,9 +63,9 @@ export function cadenas(piso, totales = false) {
   return cotas;
 }
 
-export function remates(c) {
+export function remates(c, papel = 1) {
   if (c.angulo == null) return [c.p0, c.p1].map(([u, v]) => [[u - 0.055, v + 0.055], [u + 0.055, v - 0.055]]);
   const a = (c.angulo - 45) * Math.PI / 180;
-  const x = 0.072 * Math.cos(a), y = 0.072 * Math.sin(a);
+  const x = 0.072 * papel * Math.cos(a), y = 0.072 * papel * Math.sin(a);
   return [c.p0, c.p1].map(([u, v]) => [[u - x, v - y], [u + x, v + y]]);
 }

@@ -53,34 +53,40 @@ export function esquinaAlineada(desde, elegida, caras, imanes, toque, radio) {
   return elegida;
 }
 
+// Lo primero que se encuentra a cada lado de `p`, con la normal de su cara.
+function choques(poligonos, p, dir) {
+  let izq = { t: -Infinity }, der = { t: Infinity };
+  const dentro = s => poligonos.some(pol => dentroPoligono(pol, ...avanzar(p, dir, s * 0.0001)));
+  for (const pol of poligonos) pol.forEach((a, i) => {
+    const b = pol[(i + 1) % pol.length], t = corte(p, dir, a, b);
+    if (t == null) return;
+    const [x, y] = resta(b, a), l = Math.hypot(x, y), cara = { t, n: [y / l, -x / l] };
+    const apoyado = Math.abs(t) < 1e-7;
+    if (apoyado ? dentro(-1) : t < 0) { if (t > izq.t) izq = cara; }
+    else if (!apoyado || dentro(1)) { if (t < der.t) der = cara; }
+  });
+  return [izq, der];
+}
+
+/**
+ * Distancia libre entre las dos caras que rodean a `p`. Siempre sale perpendicular a una de ellas:
+ * si alguna sigue los ejes manda esa, y solo entre dos inclinadas se inclina la medida.
+ */
 export function luzEntreCaras(poligonos, p, eje) {
-  const candidatos = [];
+  const inclinadas = [];
   for (const pol of poligonos) pol.forEach((a, i) => {
     const b = pol[(i + 1) % pol.length], [x, y] = resta(b, a), l = Math.hypot(x, y);
     if (l < 1e-6) return;
-    const n = [y / l, -x / l];
-    const empate = Math.abs(Math.abs(n[0]) - Math.abs(n[1])) < 1e-9;
-    if (empate ? (n[0] * n[1] > 0) !== (eje === 0) : Math.abs(n[eje]) < Math.SQRT1_2) return;
-    const dir = n[eje] < 0 ? [-n[0], -n[1]] : n;
-    const d = corte(p, dir, a, b);
-    if (d !== null) candidatos.push({ dir, d });
+    const n = (eje ? -x : y) < 0 ? [-y / l, x / l] : [y / l, -x / l];
+    if (n[eje] < Math.SQRT1_2 - 1e-9) return;
+    const d = corte(p, n, a, b);
+    if (d !== null) inclinadas.push({ n, d: Math.abs(d) });
   });
-  // La normal de la cara más cercana fija la dirección en estancias trapezoidales.
-  candidatos.sort((a, b) => Math.abs(a.d) - Math.abs(b.d));
-  for (const { dir, d } of candidatos) {
-    let izq = -Infinity, der = Infinity;
-    for (const pol of poligonos) pol.forEach((a, i) => {
-      const t = corte(p, dir, a, pol[(i + 1) % pol.length]);
-      if (t == null || Math.abs(t) < 1e-7) return;
-      if (t < 0) izq = Math.max(izq, t);
-      else der = Math.min(der, t);
-    });
-    if (Math.abs(d) < 1e-7) {
-      if (poligonos.some(pol => dentroPoligono(pol, ...avanzar(p, dir, -0.0001)))) izq = 0;
-      else der = 0;
-    }
-    if (!Number.isFinite(der - izq) || d < izq - 1e-6 || d > der + 1e-6) continue;
-    return [avanzar(p, dir, izq), avanzar(p, dir, der)];
+  inclinadas.sort((a, b) => a.d - b.d);
+  for (const dir of [eje ? [0, 1] : [1, 0], ...inclinadas.map(c => c.n)]) {
+    const [izq, der] = choques(poligonos, p, dir);
+    if (!Number.isFinite(der.t - izq.t)) continue;
+    if ([izq, der].some(({ n }) => Math.abs(cruz(n, dir)) < 1e-6)) return [avanzar(p, dir, izq.t), avanzar(p, dir, der.t)];
   }
   return null;
 }
