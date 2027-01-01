@@ -267,6 +267,7 @@ export function montarPanelPropuestas(contenedor, {
           notas: txtNotas.value,
           medidas: estado.medidas ?? [],
           vistas: vistasFinales,
+          reforma: estado.reforma, // la versión del piso; la de hoy no se apunta
         }
       : {
           formato: FORMATO_ACTUAL,
@@ -277,6 +278,7 @@ export function montarPanelPropuestas(contenedor, {
           medidas: estado.medidas ?? [],
           vistas: vistasFinales,
           cambios: [],
+          reforma: estado.reforma,
         };
   }
 

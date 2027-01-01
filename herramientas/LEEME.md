@@ -18,6 +18,13 @@ PROYECTO=la-femu scripts/turno.sh node herramientas/capturas.mjs capturas todas 
 scripts/turno.sh node herramientas/fallos.mjs                        # corta descargas: la escena debe abrirse igual
 ```
 
+Una reforma se hornea aparte, una vez por posición, y va a su carpeta:
+
+```sh
+node herramientas/exportar-luz.mjs la-femu cocina-abierta isla $T    # → public/escena/luz/la-femu/cocina-abierta-isla
+EXTRA='&variante=cocina-abierta&posicion=isla' PROYECTO=la-femu scripts/turno.sh node herramientas/capturas.mjs capturas abiertaCocina,abiertaSalon amueblado
+```
+
 - `texturas.py public/escena suelo` rehace solo ese grupo (`suelo`, `losas`, `telas`, `exterior`, `cielo`).
 - `mezclar.py` cambia la fuerza del cielo, el sol y los focos sin volver a hornear.
 - `horno.py $T 192 vacio-fijo` rehace solo las pasadas cuyo nombre contiene ese texto (`vacio-fijo-cartas-sol`, `amueblado-mueble`…). Así se puede partir el horneado en tandas y soltar el turno entre una y otra. En otro equipo: `GPU=CUDA`, `OPTIX`, `HIP`…

@@ -3,16 +3,16 @@ import { navegacion, distancia, rumboA, giro, limitar, limites, OJOS } from './g
 const inclinacion = -.17;
 
 export function crearVisita(piso, reducido, avisar) {
-  const {recorrido,espacios} = piso.datos;
-  const inicio = recorrido.find(p => p.espacio === 'estar') ?? recorrido[0];
+  const recorrido = () => piso.datos.recorrido; // cambia con la versión del piso
+  const inicio = recorrido().find(p => p.id && p.id === piso.datos.reforma?.inicio) ?? recorrido().find(p => p.espacio === 'estar') ?? recorrido()[0];
   const mapas = new Map();
-  let nav, ruta, meta, orientar, velocidad = 0, lateral = 0, frontal = 0, espera;
+  let nav, actual, ruta, meta, orientar, velocidad = 0, lateral = 0, frontal = 0, espera;
   const v = {
     modo:'paseo', p:inicio.en, rumbo:rumboA(inicio.en,inicio.mira), cabeceo:inclinacion,
     get enCamino(){ return !!ruta?.length; },
     paso:0, pausa:false, terminado:false, muebles:true, teclas:new Set(), palanca:[0,0],
-    orbita:{centro:limites(espacios.flatMap(e=>e.poligono)).centro,rumbo:-.25,cabeceo:-1.1,zoom:1},
-    parar, actualizar, mueblesVisibles, saltar, andar, parada, irA, restaurar, camara,
+    orbita:{centro:limites(piso.datos.espacios.flatMap(e=>e.poligono)).centro,rumbo:-.25,cabeceo:-1.1,zoom:1},
+    parar, actualizar, mueblesVisibles, saltar, andar, parada, irA, restaurar, camara, renovar,
   };
   mueblesVisibles(true);
   function parar() {
@@ -28,6 +28,18 @@ export function crearVisita(piso, reducido, avisar) {
     parar();
     v.p = nav.cerca(v.p,piso.espacioEn(...v.p)?.id) ?? nav.cerca(v.p);
     if (destino) andar(destino,mira);
+  }
+  /** El piso ha cambiado de versión: se sigue en el mismo sitio, o en el libre más cercano. En el recorrido, en la misma parada. */
+  function renovar() {
+    const antes=actual;
+    mapas.clear();
+    mueblesVisibles(v.muebles);
+    if (v.modo!=='recorrido') return;
+    actual=recorrido()[v.paso];
+    if (String(antes?.en)===String(actual.en) && String(antes?.mira)===String(actual.mira)) return;
+    if (v.enCamino) return andar(actual.en,actual.mira);
+    parar();
+    v.p=nav.cerca(actual.en,actual.espacio) ?? v.p; v.rumbo=rumboA(v.p,actual.mira); v.cabeceo=inclinacion;
   }
   function irA(modo) {
     parar();
@@ -60,8 +72,8 @@ export function crearVisita(piso, reducido, avisar) {
     parar();
   }
   function parada(i) {
-    v.paso = limitar(i,0,recorrido.length-1);
-    const s = recorrido[v.paso];
+    v.paso = limitar(i,0,recorrido().length-1);
+    const s = actual = recorrido()[v.paso];
     v.pausa = false; v.terminado=false; espera = 4;
     andar(s.en,s.mira);
   }
@@ -96,7 +108,7 @@ export function crearVisita(piso, reducido, avisar) {
     if (v.modo === 'recorrido') {
       espera -= dt;
       if (espera <= 0) {
-        if (v.paso===recorrido.length-1) v.pausa=v.terminado=true;
+        if (v.paso===recorrido().length-1) v.pausa=v.terminado=true;
         else { parada(v.paso+1); return true; }
       }
       return false;

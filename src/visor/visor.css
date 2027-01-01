@@ -52,6 +52,18 @@ button:disabled { opacity:.4; cursor:default; }
 #direccion { cursor:pointer; padding:0 5px; background:var(--papel); border:none; border-radius:var(--r); font-size:14px; }
 #pie { position:absolute; left:var(--iz); right:var(--de); bottom:var(--ab); display:flex; flex-direction:column; gap:10px; align-items:center; }
 #interfaz nav button { min-width:104px; min-height:48px; }
+/* Mandos de la versión: encima de las vistas; en móvil apaisado, a su lado. --ver es lo que ocupan de alto. */
+#barra,#version { display:flex; align-items:center; justify-content:center; gap:8px; }
+#barra { width:100%; flex-direction:column; }
+#posiciones,#cambia { order:1; }
+#posiciones { align-items:center; }
+#posiciones>span { padding:0 4px 0 10px; font-size:14px; color:var(--tinta-2); }
+#interfaz #cambia { min-height:52px; padding:0 16px; background:var(--hoja); border-radius:calc(var(--r) + 4px); color:var(--acento); }
+.versiones { --ver:60px; }
+#contenido .version { color:var(--acento); font-weight:600; }
+.obra { margin:0 0 18px; padding-left:20px; font-size:15px; line-height:1.4; }
+.obra li { margin:5px 0; }
+.obra::marker,.obra li::marker { color:var(--acento); }
 #interfaz #aviso { position:absolute; top:calc(var(--arr) + 60px); right:var(--de); max-width:min(310px,100% - var(--de) - var(--iz)); font-size:12px; line-height:1.25; padding:0; text-align:left; }
 #interfaz #aviso span { background:rgb(255 255 255/.94); border-radius:var(--r); padding:6px 9px; }
 #interfaz:has(#instrumento:not([hidden])) #aviso { left:var(--iz); right:auto; max-width:min(300px,100% - 316px); }
@@ -60,6 +72,7 @@ button:disabled { opacity:.4; cursor:default; }
 #cargandoMuebles { padding:8px 12px; }
 .sin-3d nav,.sin-3d .pl-ficha-acciones { display:none; }
 .sin-3d #plano2d { bottom:calc(var(--ab) + 78px); }
+.sin-3d.versiones #plano2d { bottom:calc(var(--ab) + 78px + var(--ver)); }
 #consejo,#guia,#lectura { font-size:15px; line-height:1.25; max-width:100%; }
 #consejo,#guia,#guia>div { display:flex; align-items:center; }
 #consejo { padding-left:14px; }
@@ -73,8 +86,8 @@ button:disabled { opacity:.4; cursor:default; }
 #palanca { display:none; position:absolute; bottom:calc(var(--ab) + 10px); left:var(--iz); width:94px; height:94px; border:1px solid white; border-radius:50%; padding:0; background:#ffffff40; box-shadow:0 0 0 1px #0002,inset 0 0 14px #0001; }
 #palanca>div { background:var(--hoja); width:37%; height:37%; border-radius:50%; box-shadow:var(--sombra); }
 @media(any-pointer:coarse) { #palanca { display:grid; place-items:center; } }
-#plano2d { position:absolute; inset:calc(var(--arr) + 62px) var(--de) calc(var(--ab) + 68px) var(--iz); }
-body:has(#instrumento:not([hidden])) #plano2d { top:calc(var(--arr) + 116px); bottom:calc(var(--ab) + 158px); }
+#plano2d { position:absolute; inset:calc(var(--arr) + 62px) var(--de) calc(var(--ab) + 68px + var(--ver,0px)) var(--iz); }
+body:has(#instrumento:not([hidden])) #plano2d { top:calc(var(--arr) + 116px); bottom:calc(var(--ab) + 158px + var(--ver,0px)); }
 #rotulos button { touch-action:none; user-select:none; -webkit-touch-callout:none; position:absolute; top:0; left:0; font-size:13px; padding:0; z-index:1; }
 #rotulos button>span { display:flex; flex-direction:column; gap:2px; padding:6px 9px; background:#fffffff5; }
 #rotulos .cifra { font-size:11px; }
@@ -121,7 +134,19 @@ body:has(#instrumento:not([hidden])) #plano2d { top:calc(var(--arr) + 116px); bo
   #pie { gap:7px; }
   #interfaz nav button { flex:1; min-width:0; font-size:12px; flex-direction:column; gap:3px; min-height:51px; padding:0 5px; }
   #interfaz nav { width:min(100%,390px); }
-  #palanca { width:82px; height:82px; bottom:calc(var(--ab) + 128px); }
+  #palanca { width:82px; height:82px; bottom:calc(var(--ab) + 128px + var(--ver,0px)); }
+  #version { flex-wrap:wrap; gap:6px; width:min(100%,390px); }
+  #variantes { order:2; width:100%; }
+  #interfaz #variantes button,#interfaz #posiciones button { flex:1; font-size:14px; padding:0 10px; }
+  #posiciones { flex:1; }
+  #posiciones>span { font-size:13px; padding:0 2px 0 6px; }
+  #interfaz #cambia { font-size:14px; padding:0 12px; }
+  #barra { gap:6px; }
+  .versiones { --ver:58px; }
+  .versiones.reformada { --ver:116px; }
+  /* Al medir manda la lectura: la mesa ya está donde se quiere. */
+  .versiones:has(#instrumento:not([hidden])) { --ver:58px; }
+  body:has(#instrumento:not([hidden])) :is(#posiciones,#cambia) { display:none; }
   #interfaz #aviso { max-width:min(215px,100% - 140px); }
   #consejo,#guia { font-size:14px; }
   #guia { flex-direction:column; gap:3px; padding:10px 12px 2px; }
@@ -145,9 +170,27 @@ body:has(#instrumento:not([hidden])) #plano2d { top:calc(var(--arr) + 116px); bo
   #guia { flex-direction:row; max-width:78%; padding:3px 5px 3px 12px; }
   #interfaz nav button { flex-direction:row; min-height:44px; }
   #lectura { align-self:flex-end; max-width:42%; }
-  #plano2d { inset:calc(var(--arr) + 56px) var(--de) calc(var(--ab) + 55px) var(--iz); }
+  #plano2d { inset:calc(var(--arr) + 56px) var(--de) calc(var(--ab) + 55px + var(--ver,0px)) var(--iz); }
   body:has(#instrumento:not([hidden])) #plano2d { inset:calc(var(--arr) + 56px) 48% calc(var(--ab) + 58px) var(--iz); }
   body[data-modo=plano] #lectura { position:fixed; right:var(--de); bottom:calc(var(--ab) + 62px); max-width:45%; }
+}
+@media(max-height:500px) {
+  .versiones,.versiones.reformada,.versiones:has(#instrumento:not([hidden])) { --ver:0px; }
+  .versiones #barra { flex-direction:row; justify-content:space-between; align-items:flex-end; }
+  .versiones #interfaz nav { width:auto; flex:0 1 350px; }
+  .versiones #interfaz nav button { padding:0 3px; }
+  #version { width:auto; flex-wrap:nowrap; }
+  .versiones #variantes { width:auto; }
+  #interfaz #variantes button,#interfaz #posiciones button { font-size:13px; padding:0 8px; flex:none; }
+  #interfaz #cambia { font-size:13px; padding:0 8px; }
+  .versiones #palanca,.versiones #interfaz:has(#consejo:not([hidden])) #palanca { bottom:calc(var(--ab) + 64px); }
+}
+@media(max-height:500px) and (max-width:819px) {
+  /* No cabe todo en una línea: las vistas se quedan en su icono (el nombre sigue ahí para quien lo escucha). */
+  .versiones #interfaz nav { flex:none; }
+  .versiones #interfaz nav button { font-size:0; gap:0; min-width:44px; }
+  #version,#barra { gap:5px; }
+  #interfaz #variantes button,#interfaz #posiciones button,#interfaz #cambia { padding:0 7px; }
 }
 /* Móvil apaisado: la barra de medir sube a la fila de arriba y el plano gana el ancho que ocupaba. */
 @media(max-height:500px) and (min-width:620px) {

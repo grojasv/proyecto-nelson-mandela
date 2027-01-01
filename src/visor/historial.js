@@ -2,7 +2,7 @@ import { $ } from './interfaz.js';
 
 // Una entrada por panel, aunque se navegue por varias secciones del menú.
 // Al cerrar con la X se consume la misma entrada que con Atrás.
-export function crearHistorial(visita, medidas, activa, abrir) {
+export function crearHistorial(visita, medidas, activa, abrir, direccion) {
   const panel=$('panel');
   const ficha=$('plano2d').querySelector('.pl-ficha');
   const hayFicha=()=>visita.modo==='plano' && ficha && !ficha.hidden;
@@ -22,7 +22,7 @@ export function crearHistorial(visita, medidas, activa, abrir) {
       vista.version=p.cambiada;
       vista.medidas=medidas.lista;
     }
-    history.replaceState({...history.state,visor:vista},'');
+    history.replaceState({...history.state,visor:vista},'',direccion());
   }
   function mostrar(id) {
     recordar();

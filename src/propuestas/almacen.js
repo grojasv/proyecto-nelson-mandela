@@ -223,7 +223,7 @@ export function crearAlmacen(idProyecto, storage) {
   if (storage === undefined) {
     try { storage = globalThis.localStorage; } catch { storage = null; }
   }
-  const claveBorrador = `arq:medidas:v1:${idProyecto}`;
+  const claveBorrador = (variante) => `arq:medidas:v1:${idProyecto}` + (variante ? `:${variante}` : ''); // cada versión del piso, sus medidas
   function escribir(clave, texto) {
     try {
       if (texto === null) storage.removeItem(clave);
@@ -234,16 +234,16 @@ export function crearAlmacen(idProyecto, storage) {
     }
   }
 
-  function leerBorrador() {
+  function leerBorrador(variante) {
     try {
-      const texto = storage?.getItem(claveBorrador);
+      const texto = storage?.getItem(claveBorrador(variante));
       return texto ? importarArchivo(texto).medidas : [];
     } catch { return []; }
   }
 
-  function guardarBorrador(medidas) {
+  function guardarBorrador(medidas, variante) {
     const borrador = validarPropuesta({ formato: FORMATO_ACTUAL, proyecto: idProyecto, nombre: '', medidas }, idProyecto);
-    escribir(claveBorrador, medidas.length ? JSON.stringify(borrador) : null);
+    escribir(claveBorrador(variante), medidas.length ? JSON.stringify(borrador) : null);
   }
 
   const claveStorage = `arq:propuestas:v1:${idProyecto}`;

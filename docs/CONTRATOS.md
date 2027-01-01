@@ -45,14 +45,21 @@ Cotas y «entre paredes» salen perpendiculares a una pared que siga los ejes; s
 - `alturas.zocalo.acabado`: acabado del rodapié (sin él, blanco).
 
 ## Variantes (reformas)
-`variantes[]`: `{ id, nombre, texto, quita: [ids], pone: { muros, huecos, equipamiento, instalaciones, muebles, espacios }, cambia: { <id>: { …campos } }, obra: { quita: [], pone: [], queda: [], confirmar: [] }, posiciones? }`. El núcleo da `conVariante(datos, id | null) → datos` y lo demás trabaja con esos datos sin saber que son una variante. Cada variante lleva su luz en `public/escena/luz/<proyecto>/<variante>/`. `posiciones`: juegos de cajas para los mismos muebles (`{ id, nombre, cajas: { <idMueble>: caja } }`).
+`variantes[]`: `{ id, nombre, texto, quita: [ids], pone: { muros, huecos, equipamiento, instalaciones, muebles, espacios }, cambia: { <id>: { …campos } }, obra: { quita: [], pone: [], queda: [], confirmar: [] }, posiciones?, posicionesDe?, inicio? }`. El núcleo da `conVariante(datos, id | null, posición?) → datos` y lo demás trabaja con esos datos. Cada versión y posición lleva su luz en `public/escena/luz/` + `carpetaLuz(datos)` (`<proyecto>/<variante>-<posición>/`). `posiciones`: juegos de cajas para los mismos muebles (`{ id, nombre, cajas: { <idMueble>: caja } }`); `posicionesDe` es su rótulo («Mesa»). De una a otra los muebles solo se trasladan: misma medida y sin giro, porque la escena mueve las mallas y cambia la luz sin rehacerse.
+- Las paradas de `recorrido` que cambian llevan `id` y van en `cambia`, como lo demás. `inicio`: parada en la que se empieza al abrir el enlace de esa versión.
+- `datos.reforma` (solo en una variante): la variante más `posicion`, `quitado` (huecos que se van) y `nuevo` (ids que se ponen). De ahí salen los trazos del plano, el PDF y la capa `REFORMA` del DXF (`src/plano/reforma.js`) y su nombre, `nombreReforma(piso)`.
+- Un hueco nuevo de tipo `paso` entre dos estancias las une: `piso.uniones` da su superficie conjunta. Con `junta: true` lleva un perfil donde cambia el suelo y, en la maqueta, lo que queda de muro encima se va con los techos.
+- Equipamiento `tiraLed`: tira de luz hacia abajo; `enchufe` es el id del punto al que baja su cable.
+- Visor: `?version=<variante>&<posicionesDe en minúsculas>=<posición>`. Lo que no existe abre la versión de hoy. En propuestas y vistas, `reforma: { variante, posicion }`; si falta, es la de hoy. El borrador de medidas es uno por variante.
 
 ## Núcleo (`src/nucleo/piso.js`)
 `crearPiso(datos)` → `solidos` (muros con huecos restados), `falsosTechos` (volúmenes: se ven su cara de abajo y también las laterales, p. ej. el escalón entre salón y pasillo, el dintel del paso al baño y el frente sobre el armario), `superficies()`, `areaEspacio(id)`, `superficie(id)` (la que se rotula: suma lo que tenga `parteDe: id`, como el armario empotrado, que no lleva rótulo propio), `espacioEn(x,y)`, `techoEn(x,y)`, `obstaculos({muebles})`, `mover(desde, hasta, radio, obstaculos)` (colisión), `puntosIman`, `origenDePunto([x,y,z])`, `medir(a,b)` → `{metros, horizontal, vertical, fuente, margen, extremos}`. `num(v, decimales)` da formato español. `cmMargen(m)` da el margen en cm enteros: es la única forma de rotularlo.
 
 ## Escena (`src/escena/index.js`)
 ```js
-const escena = await crearEscena(piso, { renderer, calidad: 'alta' | 'media', alProgresar(0..1) });
+const escena = await crearEscena(piso, { renderer, calidad: 'alta' | 'media', alProgresar(0..1), comunes? });
+escena.comunes            // texturas ya bajadas, para otra escena del mismo proyecto; las suelta la escena que las bajó: destruirla la última
+escena.ponerPosicion(piso, { deGolpe? }) // otra posición de la misma variante: desliza los muebles y luego cambia la luz; `escena.moviendo` mientras dura
 escena.raiz               // THREE.Group: se añade a la escena del visor (incluye luces, cielo y exterior)
 escena.ponerMuebles(bool) // también cambia lo que dependa de ello (sombras, mapas de luz)
 escena.verTechos(bool)    // false en casa de muñecas: fuera techos y falsos techos
@@ -67,7 +74,7 @@ Configura también lo que necesite en `renderer` (espacio de color, tono, sombra
 ## Plano 2D (`src/plano/index.js`)
 ```js
 const plano = crearPlano(contenedor, piso, { alTocarEspacio(id), alIrA([x,y]), alMedir(a,b) });
-plano.ponerMuebles(bool); plano.ponerMedidas(medidas); plano.ponerPosicion({x,y,rumbo} | null); plano.midiendo(bool); plano.ajustar(); plano.destruir();
+plano.ponerMuebles(bool); plano.ponerMedidas(medidas); plano.ponerPosicion({x,y,rumbo} | null); plano.midiendo(bool); plano.ajustar(); plano.renovar() /* `piso` ha cambiado de versión por dentro */; plano.destruir();
 ```
 SVG con arrastre, pellizco y rueda. `alIrA` se llama al pulsar «entrar aquí». `rumbo` en radianes, 0 = −y (arriba), positivo en sentido horario.
 
@@ -78,14 +85,14 @@ SVG con arrastre, pellizco y rueda. `alIrA` se llama al pulsar «entrar aquí».
 propuesta = { formato: 'propuesta/1', proyecto, id, nombre, creada, cambiada, notas, medidas: [], vistas: [], cambios: [] }
 vista = { id, nombre, modo, camara: { p: [x,y,z], rumbo, cabeceo, distancia? }, muebles: bool }
 crearAlmacen(idProyecto, storage = localStorage) → { lista(), leer(id), guardar(p), borrar(id), exportarArchivo(p) → Blob, importarArchivo(texto) → p, enlace(p, urlBase) → string, desdeEnlace(url) → p | null }
-montarPanelPropuestas(contenedor, { almacen, capturar() → {medidas, vistas}, aplicar(p), nuevaVista() → vista }) → { refrescar(), destruir() }
+montarPanelPropuestas(contenedor, { almacen, capturar() → {medidas, vistas, reforma?}, aplicar(p), nuevaVista() → vista }) → { refrescar(), destruir() }
 // src/exportar/index.js  (sin DOM salvo descargar; se cargan al usarse)
 exportarDXF(piso, { muebles, medidas }) → string; exportarPDF(piso, { muebles, medidas, nombre }) → Uint8Array; exportarGLB(grupo, { nombre, propuesta }) → Promise<ArrayBuffer>; nombreArchivo(id, propuesta) → string sin extensión; descargar(nombre, datos, tipo)
 ```
 `cambios` queda reservado para reformas futuras (tabiques, muebles, acabados respecto al estado actual); hoy va vacío y se conserva al leer y guardar. Lo que llega por enlace o archivo no es de fiar: se valida y nunca se inserta como HTML.
 
 ## Visor (`src/visor/`)
-Monta todo en `/<id>/`. Para las pruebas expone `window.visor = { listo: Promise, modo(), irA(modo), estado(), ponerCamara({ p:[x,y,z], R: 3×3 filas (derecha, abajo, delante) en ejes de datos, fovVertical }), medir(a,b) }`.
+Monta todo en `/<id>/`. Para las pruebas expone `window.visor = { listo: Promise, modo(), irA(modo), estado(), version(), elegirVersion({ variante, posicion }) → Promise, ponerCamara({ p:[x,y,z], R: 3×3 filas (derecha, abajo, delante) en ejes de datos, fovVertical }), medir(a,b) }`.
 
 ## Normas
 - Español, frases cortas, textos en `src/i18n/es/<seccion>.js`. Estilo y colores de `src/estilo.css`.

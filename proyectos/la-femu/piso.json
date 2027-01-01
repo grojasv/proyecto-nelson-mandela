@@ -303,7 +303,7 @@
   ],
   "variantes": [
     {
-      "id": "cocina-abierta", "nombre": "Cocina abierta", "posicionesDe": "Mesa", "texto": "La cocina y el salón se unen. Se aprovecha casi todo lo que ya hay para que la obra sea pequeña.",
+      "id": "cocina-abierta", "nombre": "Cocina abierta", "posicionesDe": "Mesa", "inicio": "parada-balcon", "texto": "La cocina y el salón se unen. Se aprovecha casi todo lo que ya hay para que la obra sea pequeña.",
       "quita": ["puerta-cocina", "enchufes-cocina-tv", "enchufe-cocina-bajo", "aplique-salon-1", "mesa-cocina", "silla-cocina-1", "silla-cocina-2"],
       "pone": {
         "huecos": [

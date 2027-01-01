@@ -1,6 +1,5 @@
 import * as T from 'three';
 import './visor.css';
-import { crearPiso } from '../nucleo/piso.js';
 import { descargarEscena } from './carga.js';
 import { cargar } from './modulos.js';
 import { $, t, icono, modos, montarUI, crearAviso } from './interfaz.js';
@@ -11,6 +10,7 @@ import { controles } from './controles.js';
 import { capas } from './capas.js';
 import { crearMedidas } from './medidas.js';
 import { crearPaneles } from './paneles.js';
+import { crearVersion, mandosVersion } from './version.js';
 
 const limpio = new URLSearchParams(location.search).has('limpio');
 const reducir = matchMedia('(prefers-reduced-motion: reduce)');
@@ -25,7 +25,10 @@ api.listo = preparar().catch(error=>{
 
 async function preparar() {
   const datos = await proyectos['../../proyectos/'+id+'/piso.json']();
-  const piso = crearPiso(datos);
+  const version = crearVersion(datos);
+  // Un solo `piso` para todo el visor: al cambiar de versión se le ponen dentro los datos nuevos.
+  // Las escenas, que conviven, reciben cada una el suyo.
+  const piso = version.piso();
   const avisar = montarUI(datos,limpio);
   const canvas = $('vista'), progreso = $('carga').querySelector('progress');
   const visita = crearVisita(piso,()=>reducir.matches,avisar);
@@ -36,10 +39,34 @@ async function preparar() {
   mundo.background = new T.Color(getComputedStyle(document.body).backgroundColor);
   let renderer, escena, ratio=tope();
   const hay3D=()=>!!escena;
+  const escenas=new Map(); // una por versión ya vista: volver a ella es inmediato
+  let comunes, vuelta=0;
+  function soltarEscenas() {
+    vuelta++;
+    // la primera bajó las texturas que usan las demás: es la última en irse
+    for (const e of [...escenas.values()].reverse()) e.escena?.destruir();
+    escenas.clear(); escena=comunes=null;
+  }
+  /** La escena de una versión, con la posición y los muebles con que se hizo. */
+  function traerEscena() {
+    const {variante,posicion}=version.actual, mia=vuelta;
+    if (!escenas.has(variante)) {
+      const e={posicion,muebles:visita.muebles};
+      escenas.set(variante,e);
+      e.promesa=descargarEscena(version.piso(),renderer,calidad,e.muebles,comunes).then(hecha=>{
+        if (mia!==vuelta) { hecha?.destruir(); return null; }
+        e.escena=hecha; comunes??=hecha?.comunes;
+        return hecha && e;
+      }).catch(error=>{
+        if (mia===vuelta) escenas.delete(variante);
+        throw error;
+      });
+    }
+    return escenas.get(variante).promesa;
+  }
   const calidad = (navigator.deviceMemory??8)<=4 || movil.matches ? 'media':'alta';
   function soloPlano(descarga=false) {
-    escena?.destruir();
-    escena=null;
+    soltarEscenas();
     visita.irA('plano');
     document.body.classList.add('sin-3d');
     $('sin3d').firstElementChild.textContent=t(descarga?'sinDescarga':'webgl');
@@ -49,7 +76,7 @@ async function preparar() {
   }
   async function prepararEscena() {
     try {
-      escena=await descargarEscena(piso,renderer,calidad,visita.muebles);
+      escena=(await traerEscena())?.escena;
     } catch {
       soloPlano(!renderer.getContext().isContextLost());
       return;
@@ -70,11 +97,13 @@ async function preparar() {
   else soloPlano();
   const aviso=crearAviso(datos.exterior.aviso);
   const camara = crearCamara(piso,visita,()=>escena);
-  const {situar,rotular,estancias} = capas(piso,camara,entrar);
+  const {situar,rotular,estancias,renovar:renovarMini} = capas(piso,camara,entrar);
+  const pintarVersion = mandosVersion(version,elegirVersion);
+  pintarVersion();
   let foto, sucio=true, raf, ultimo, etiquetas=true, seleccionado;
   let previa, tiempo=0, cuadros=0;
   let estadoGuia, ubicacion, mobiliario, msPorFotograma=null, fotogramas=0;
-  let historial, actualizandoMuebles;
+  let historial, actualizandoMuebles, pedidas=0;
   let renovar=true, muebles3D=visita.muebles;
   const matriz=new T.Matrix4(), proyeccion=new T.Matrix4();
   const plano = crearPlano($('plano2d'),piso,{
@@ -98,7 +127,7 @@ async function preparar() {
       renderer.setPixelRatio(ratio);
       renderer.setSize(innerWidth,innerHeight,false);
       const arriba=$('lugar').getBoundingClientRect().bottom;
-      const abajo=$('pie').querySelector('nav').getBoundingClientRect().top;
+      const abajo=$('barra').getBoundingClientRect().top;
       camara.tamano(innerWidth,innerHeight,arriba,limpio?innerHeight:abajo);
       renovar=true;
     }
@@ -106,13 +135,13 @@ async function preparar() {
     repintar();
   }
   function mostrarGuia() {
-    const {paso,pausa} = visita;
-    const final=paso===datos.recorrido.length-1;
+    const {paso,pausa} = visita, {recorrido}=piso.datos;
+    const final=paso===recorrido.length-1;
     const estado=paso+'-'+pausa+'-'+visita.terminado+'-'+visita.enCamino;
     if (estado===estadoGuia) return;
     estadoGuia=estado;
-    $('guia').querySelector('small').textContent=(paso+1)+' / '+datos.recorrido.length;
-    const destino=datos.recorrido[paso];
+    $('guia').querySelector('small').textContent=(paso+1)+' / '+recorrido.length;
+    const destino=recorrido[paso];
     $('guia').querySelector('span').textContent=visita.enCamino
       ? t('hacia',{estancia:piso.espacio.get(destino.espacio).nombre}) : destino.texto;
     $('anterior').disabled=!paso; $('siguiente').disabled=final;
@@ -124,8 +153,8 @@ async function preparar() {
     raf=null;
     const dt=Math.min(.08,ultimo ? (ahora-ultimo)/1000 : 1/60);
     ultimo=ahora;
-    const cambio = !foto && visita.actualizar(dt);
-    const modo=visita.modo;
+    const modo=visita.modo, mueve=modo!=='plano' && !!escena?.moviendo;
+    const cambio = (!foto && visita.actualizar(dt)) || mueve;
     if (modo==='recorrido') mostrarGuia();
     if (sucio || cambio) {
       sucio=false;
@@ -161,7 +190,7 @@ async function preparar() {
   canvas.addEventListener('webglcontextlost',perderEscena);
   function renderizar(dt,ahora) {
     const c=camara.c;
-    if (!renovar && matriz.equals(c.matrixWorld) && proyeccion.equals(c.projectionMatrix)) return true;
+    if (!renovar && !escena.moviendo && matriz.equals(c.matrixWorld) && proyeccion.equals(c.projectionMatrix)) return true;
     renovar=false;
     matriz.copy(c.matrixWorld); proyeccion.copy(c.projectionMatrix);
     try {
@@ -188,18 +217,66 @@ async function preparar() {
     });
     return true;
   }
+  /** Aviso breve mientras se prepara algo. Devuelve cómo quitarlo. */
+  function esperar(frase,ms) {
+    const aviso=$('cargandoMuebles');
+    const reloj=setTimeout(()=>{ aviso.textContent=frase; aviso.hidden=false; },ms);
+    return (quitar=true)=>{ clearTimeout(reloj); if (quitar) aviso.hidden=true; };
+  }
+  /** Cambia de versión o de posición. El plano y los datos, al momento; la escena, cuando esté: mientras, se ve la de antes. */
+  async function elegirVersion(pedida) {
+    if (version.igual(pedida)) return;
+    const antes=version.actual;
+    version.poner(pedida);
+    const {variante,posicion}=version.actual, mesa=antes.variante===variante;
+    Object.assign(piso,version.piso());
+    if (mesa && !visita.muebles) visita.mueblesVisibles(true); // mover la mesa sin verla no dice nada
+    estadoGuia=ubicacion=null;
+    seleccionado=piso.espacio.get(seleccionado?.id);
+    visita.renovar(); plano.renovar(); renovarMini(); pintarVersion();
+    medidas.cancelar();
+    historial?.alCambiarVersion();
+    sincronizar(true); tamano();
+    if (!escena) return;
+    const pide=++pedidas, sigue=()=>pide===pedidas && !!escena;
+    const listo=esperar(t(mesa?'ajustandoLuz':variante?'preparandoVersion':'preparandoHoy',{nombre:version.variante?.nombre}),mesa?600:120);
+    try {
+      await new Promise(resolve=>setTimeout(resolve,mesa?0:180)); // que se pinte el aviso antes de ponerse a ello
+      const e=sigue() && await traerEscena();
+      if (!e || !sigue()) return;
+      const nueva=e.escena, otra=nueva!==escena;
+      if (e.posicion!==posicion) {
+        e.posicion=posicion;
+        const puesta=nueva.ponerPosicion(version.piso(),{deGolpe:otra || reducir.matches || visita.modo==='plano'});
+        renovar=true; repintar();
+        await puesta;
+        if (!sigue()) return;
+      }
+      if (otra) {
+        if (e.muebles!==visita.muebles) { e.muebles=visita.muebles; await nueva.ponerMuebles(e.muebles); if (!sigue()) return; }
+        mundo.remove(escena.raiz); mundo.add(nueva.raiz);
+        escena=nueva; muebles3D=e.muebles;
+        escena.modo(visita.modo==='maqueta'?'maqueta':'dentro'); escena.verTechos(visita.modo!=='maqueta');
+        if (!limpio && !reducir.matches && visita.modo!=='plano') $('vista').animate([{opacity:.35},{opacity:1}],{duration:260,easing:'ease-out'});
+      }
+      renovar=true; sincronizar(true);
+    } catch {
+      if (!sigue()) return;
+      avisar('sinVersion'); elegirVersion(antes);
+    } finally { listo(pide===pedidas || !escena); }
+  }
   async function cambiarMuebles(actual,valor) {
     muebles3D=valor;
+    for (const e of escenas.values()) if (e.escena===actual) e.muebles=valor;
     $('muebles').disabled=true;
-    const reloj=setTimeout(()=>$('cargandoMuebles').hidden=false,300);
+    const listo=esperar(t('cargarMuebles'),300);
     try {
       await actual.ponerMuebles(valor);
       renovar=true; repintar();
     } catch {
       if (actual===escena) await reintentar();
     } finally {
-      clearTimeout(reloj);
-      $('cargandoMuebles').hidden=true;
+      listo();
       $('muebles').disabled=false;
     }
   }
@@ -207,7 +284,7 @@ async function preparar() {
     $('carga').hidden=false;
     $('reintentar').disabled=true;
     const modo=escena?visita.modo:'paseo';
-    escena?.destruir(); escena=null;
+    soltarEscenas();
     visita.irA('plano');
     await prepararEscena();
     if (escena) {
@@ -268,10 +345,10 @@ async function preparar() {
   }
   function entrar(e) {
     if (!escena) return;
-    const parada=datos.recorrido.find(p=>p.espacio===e.id);
+    const parada=piso.datos.recorrido.find(p=>p.espacio===e.id);
     const destino=parada?.en??centroInterior(e);
     // El distribuidor está en el tramo de entrada al salón, sin parada propia.
-    const mira=parada?.mira ?? datos.recorrido.find(p=>p.espacio==='estar')?.en;
+    const mira=parada?.mira ?? piso.datos.recorrido.find(p=>p.espacio==='estar')?.en;
     quitarConsejo(); normalizar();
     if (visita.modo==='paseo') visita.andar(destino,mira);
     else visita.saltar(destino,mira);
@@ -282,7 +359,7 @@ async function preparar() {
     if (!escena) return;
     const e=piso.espacioEn(...p);
     if (!e) return;
-    const parada=datos.recorrido.find(q=>q.espacio===e.id);
+    const parada=piso.datos.recorrido.find(q=>q.espacio===e.id);
     visita.saltar(p,parada?.mira); sincronizar();
   }
   for (const k of modos) $(k).onclick=()=>irA(k);
@@ -325,10 +402,10 @@ async function preparar() {
     $('consejo').hidden=limpio || !!localStorage.getItem(clave);
     if (!limpio) localStorage.setItem(clave,'1');
   } catch { $('consejo').hidden=limpio; }
-  if (!limpio) historial=await crearPaneles({piso,visita,obtenerEscena:()=>escena,hay3D,medidas,entrar,estancias,sincronizar,quitarConsejo});
+  if (!limpio) historial=await crearPaneles({piso,visita,obtenerEscena:()=>escena,hay3D,medidas,entrar,estancias,sincronizar,quitarConsejo,version,elegirVersion});
   await actualizandoMuebles;
   Object.assign(api,{
-    modo:()=>visita.modo, irA,
+    modo:()=>visita.modo, irA, elegirVersion, version:()=>version.actual,
     estado:()=>structuredClone({modo:visita.modo,espacio:piso.espacioEn(...visita.p)?.id,
       camara:foto??visita.camara(),muebles:visita.muebles,medidas:medidas.lista,paso:visita.paso,pausa:visita.pausa,ratio,msPorFotograma,fotogramas,hay3D:hay3D()}),
     ponerCamara(config) {

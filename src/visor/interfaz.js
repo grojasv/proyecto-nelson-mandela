@@ -62,14 +62,21 @@ export function montarUI(datos,limpio) {
       <button id="aviso" aria-expanded="false" hidden><span></span></button>
       <div id="pie">
         <div id="sin3d" class="papel" role="status" hidden><span></span><button id="reintentar" hidden>${t('reintentar')}</button></div>
-        <div id="cargandoMuebles" class="papel" role="status" hidden>${t('cargarMuebles')}</div>
+        <div id="cargandoMuebles" class="papel" role="status" hidden></div>
         <aside id="consejo" class="papel" hidden><span></span>${btn('entendido','cerrar','cerrar')}</aside>
         <section id="guia" class="papel" hidden>
           <div><small class="cifra"></small><span aria-live="polite"></span></div>
           <div>${btn('anterior')}${btn('pausa')}${btn('siguiente')}</div>
         </section>
         <output id="lectura" class="papel" hidden></output>
-        <nav class="papel" aria-label="${t('modos')}">${modos.map(m=>'<button id="'+m+'">'+icono(m)+t(m)+'</button>').join('')}</nav>
+        <div id="barra">
+          <div id="version" hidden>
+            <div id="posiciones" class="papel grupo" role="group" hidden></div>
+            <button id="cambia" class="papel" aria-haspopup="dialog" hidden>${t('cambia')}</button>
+            <div id="variantes" class="papel grupo" role="group" aria-label="${t('version')}"></div>
+          </div>
+          <nav class="papel" aria-label="${t('modos')}">${modos.map(m=>'<button id="'+m+'">'+icono(m)+t(m)+'</button>').join('')}</nav>
+        </div>
       </div>
       <div id="mensaje" role="status" hidden></div>
     </div>

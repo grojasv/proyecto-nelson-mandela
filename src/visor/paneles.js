@@ -3,6 +3,8 @@ import { crearHistorial } from './historial.js';
 import { cargar } from './modulos.js';
 import { textos } from '../i18n/index.js';
 import { num, cmMargen } from '../nucleo/piso.js';
+import { queCambia, rotuloVersion } from './version.js';
+import { nombreReforma } from '../plano/reforma.js';
 
 function superficies(piso) {
   const {filas,totalInterior,totalTabla} = piso.superficies();
@@ -23,14 +25,14 @@ function superficies(piso) {
 const tp=textos('propuestas');
 const archivos = {dxf:['DXF','application/dxf'],pdf:['PDF','application/pdf'],glb:['GLB','model/gltf-binary']};
 
-export async function crearPaneles({piso,visita,obtenerEscena,hay3D,medidas,entrar,estancias,sincronizar,quitarConsejo}) {
+export async function crearPaneles({piso,visita,obtenerEscena,hay3D,medidas,entrar,estancias,sincronizar,quitarConsejo,version,elegirVersion}) {
   const {proyecto} = piso.datos;
   const panel=$('panel'), contenido=$('contenido');
   const {crearAlmacen,montarPanelPropuestas} = await cargar('propuestas');
   const almacen=crearAlmacen(proyecto.id);
   let vistas = [], propuestas, compartida, guardada, origen, contador = 0;
   const activa=()=>propuestas?.activa;
-  const historial=crearHistorial(visita,medidas,activa,abrir);
+  const historial=crearHistorial(visita,medidas,activa,abrir,version.direccion);
   // Si se elige otra propuesta o el borrador desde un enlace, la dirección
   // debe dejar de apuntar a la recibida, también al cerrar el panel.
   function desvincularEnlace() {
@@ -42,7 +44,7 @@ export async function crearPaneles({piso,visita,obtenerEscena,hay3D,medidas,entr
   }
   function editor() {
     propuestas ??= montarPanelPropuestas($('propuestas'),{
-      almacen, capturar:()=>structuredClone({medidas:medidas.lista,vistas}), aplicar, nuevaVista,
+      almacen, capturar:()=>structuredClone({medidas:medidas.lista,vistas,reforma:version.dato}), aplicar, nuevaVista,
       alActivar(p) {
         vistas=p?.vistas ?? [];
         if (p) desvincularEnlace();
@@ -54,13 +56,19 @@ export async function crearPaneles({piso,visita,obtenerEscena,hay3D,medidas,entr
   function borrador() {
     propuestas?.destruir(); propuestas=null;
     compartida=null; vistas=[]; contador=0;
-    medidas.reemplazar(almacen.leerBorrador());
+    medidas.reemplazar(almacen.leerBorrador(version.actual.variante));
   }
+  // Una propuesta se queda con sus medidas aunque se mire en la otra versión; el borrador, no.
+  historial.alCambiarVersion=()=>{
+    if (!activa() && !compartida) medidas.reemplazar(almacen.leerBorrador(version.actual.variante));
+    historial.recordar();
+  };
   medidas.alCambiar=lista=>{
     if (activa()) historial.aplazar();
-    else if (!compartida) almacen.guardarBorrador(lista);
+    else if (!compartida) almacen.guardarBorrador(lista,version.actual.variante);
   };
   function verVista(vista) {
+    elegirVersion(vista.reforma);
     if (hay3D()) visita.restaurar(vista);
     else { visita.mueblesVisibles(vista.muebles); visita.irA('plano'); }
     sincronizar(); historial.cerrar();
@@ -68,6 +76,7 @@ export async function crearPaneles({piso,visita,obtenerEscena,hay3D,medidas,entr
   function aplicar(p) {
     compartida = null; guardada=false;
     contador = p.vistas.length;
+    elegirVersion(p.reforma);
     medidas.reemplazar(p.medidas);
     vistas=structuredClone(p.vistas);
     if (vistas.length) verVista(vistas[0]);
@@ -75,7 +84,7 @@ export async function crearPaneles({piso,visita,obtenerEscena,hay3D,medidas,entr
   }
   function nuevaVista() {
     return {id:identificador(),nombre:t('tituloVista',{numero:++contador}),
-      modo:visita.modo==='recorrido'?'paseo':visita.modo,camara:visita.camara(),muebles:visita.muebles};
+      modo:visita.modo==='recorrido'?'paseo':visita.modo,camara:visita.camara(),muebles:visita.muebles,...(version.dato && {reforma:version.dato})};
   }
   function recibida() {
     const p=compartida;
@@ -102,7 +111,7 @@ export async function crearPaneles({piso,visita,obtenerEscena,hay3D,medidas,entr
     guardar.hidden=!!guardada;
     if (guardada) estado.textContent=t('guardada');
     const gestionar=boton(t('misPropuestas'),'derecha',()=>abrir('propuestas'));
-    contenido.append(nombre,resumen,guardar,estado);
+    contenido.append(nombre,rotuloVersion(piso),resumen,guardar,estado);
     if (p.notas) contenido.append(notas);
     if (!hay3D() && p.vistas.some(v=>v.modo!=='plano')) {
       const aviso=document.createElement('p'); aviso.textContent=t('soloPlano'); contenido.append(aviso);
@@ -110,6 +119,7 @@ export async function crearPaneles({piso,visita,obtenerEscena,hay3D,medidas,entr
     contenido.append(gestionar);
   }
   function abrir(id,disparador) {
+    if (id==='cambia' && !version.variante) id='menu'; // se vuelve a un panel de la otra versión
     if (!panel.open) origen=disparador??$('menu');
     $('titulo').textContent=t(id);
     contenido.replaceChildren();
@@ -128,8 +138,13 @@ export async function crearPaneles({piso,visita,obtenerEscena,hay3D,medidas,entr
         b.dataset.espacio=e.id; b.append(s); contenido.append(b);
       }
     }
-    if (id==='medidas') medidas.panel(contenido,!(activa() || compartida));
+    if (id==='cambia') queCambia(contenido,version.variante);
+    if (id==='medidas') {
+      const caja=document.createElement('div'); contenido.append(caja);
+      medidas.panel(caja,!(activa() || compartida));
+    }
     if (id==='superficies') contenido.innerHTML=superficies(piso);
+    if (['medidas','superficies'].includes(id)) contenido.prepend(rotuloVersion(piso));
     if (id==='ayuda') {
       contenido.innerHTML=['Paseo','Maqueta','Plano','Recorrido','Medir'].map(k=>
         '<h2>'+t(k.toLowerCase())+'</h2><p>'+t('ayuda'+k)+'</p>').join('')+'<p class="precaucion">'+t('fiabilidad')+'</p>';
@@ -154,6 +169,7 @@ export async function crearPaneles({piso,visita,obtenerEscena,hay3D,medidas,entr
     }
     if (id==='exportar') {
       contenido.innerHTML='<p class="precaucion">'+t('fiabilidad')+'</p>';
+      contenido.prepend(rotuloVersion(piso));
       for (const [tipo,[ext,mime]] of Object.entries(archivos)) {
         if (tipo==='glb' && !hay3D()) continue;
         const b=boton(ext+' · '+t(tipo),'exportar',async()=>{
@@ -165,7 +181,7 @@ export async function crearPaneles({piso,visita,obtenerEscena,hay3D,medidas,entr
             const opciones={muebles:visita.muebles,medidas:medidas.lista,nombre:proyecto.nombre,propuesta:activa() ?? compartida};
             const datos=tipo==='glb' ? await api.exportarGLB(obtenerEscena().paraExportar({muebles:visita.muebles}),opciones)
               : await api['exportar'+ext](piso,opciones);
-            api.descargar(api.nombreArchivo(proyecto.id,opciones.propuesta?.nombre)+'.'+tipo,datos,mime); estado.remove();
+            api.descargar(api.nombreArchivo(proyecto.id,[nombreReforma(piso),opciones.propuesta?.nombre].filter(Boolean).join(' '))+'.'+tipo,datos,mime); estado.remove();
           } catch { estado.textContent=t('errorExportar'); }
           finally { b.disabled=false; }
         });
@@ -183,6 +199,7 @@ export async function crearPaneles({piso,visita,obtenerEscena,hay3D,medidas,entr
   for (const id of ['menu','lista']) $(id).setAttribute('aria-haspopup','dialog');
   $('menu').onclick=()=>abrir('menu',$('menu'));
   $('lugar').onclick=()=>abrir(hay3D()?'habitaciones':'superficies',$('lugar'));
+  $('cambia').onclick=()=>abrir('cambia',$('cambia'));
   $('lista').onclick=()=>abrir('medidas',$('lista'));
   panel.onclose=()=>{
     if (!panel.open) (origen?.getClientRects().length?origen:$('menu')).focus();

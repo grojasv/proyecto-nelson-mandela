@@ -14,6 +14,7 @@ import {
   calcularEscalaGrafica,
   solidosEnCorte,
 } from './geometria.js';
+import { nombreReforma } from './reforma.js';
 import { ajustarCotas, construirCapasPlano, elSvg, u, ESCALA_SVG } from './dibujo.js';
 
 const t = (clave, datos = {}) =>
@@ -40,12 +41,7 @@ export function crearPlano(contenedor, piso, {
   const conCotas = cajaPiso(piso, { acotar: true });
   const anchoPiso = maxX - minX;
   const altoPiso = maxY - minY;
-  const imanes = puntosIman2D(piso);
-  const caras = carasIman2D(piso);
-  const cajasPlanta = [
-    ...solidosEnCorte(piso).map((s) => cajaPoligono(s.poligono)),
-    ...piso.datos.espacios.map((e) => cajaPoligono(e.poligono)),
-  ];
+  let imanes, caras, cajasPlanta, capaMuebles, capaEtiquetas, capaCotas, anotaciones;
 
   const raiz = document.createElement('div');
   raiz.className = 'pl-raiz';
@@ -56,19 +52,30 @@ export function crearPlano(contenedor, piso, {
     'aria-label': t('aria.plano'),
     preserveAspectRatio: 'xMidYMid meet',
   });
-  const { raiz: capas, capaMuebles, capaEtiquetas, capaCotas, anotaciones } = construirCapasPlano(piso, {
-    miniatura: false,
-    conMuebles: false,
-    conCotas: true,
-    conEtiquetas: true,
-    conFalsosTechos: true,
-    nombreCorto: nombreCortoEspacio,
-  });
   const capaMedidas = elSvg('g', { class: 'pl-capa-medidas' });
   const capaPosicion = elSvg('g', { class: 'pl-capa-posicion' });
   const capaMira = elSvg('g', { class: 'pl-mira' });
-  capas.append(capaMedidas, capaPosicion, capaMira);
-  svg.append(capas);
+  /** Todo lo que sale de los datos. Se rehace si el piso cambia de versión. */
+  function levantar(conMuebles) {
+    imanes = puntosIman2D(piso);
+    caras = carasIman2D(piso);
+    cajasPlanta = [
+      ...solidosEnCorte(piso).map((s) => cajaPoligono(s.poligono)),
+      ...piso.datos.espacios.map((e) => cajaPoligono(e.poligono)),
+    ];
+    const capas = construirCapasPlano(piso, {
+      miniatura: false,
+      conMuebles,
+      conCotas: true,
+      conEtiquetas: true,
+      conFalsosTechos: true,
+      nombreCorto: nombreCortoEspacio,
+    });
+    ({ capaMuebles, capaEtiquetas, capaCotas, anotaciones } = capas);
+    capas.raiz.append(capaMedidas, capaPosicion, capaMira);
+    svg.replaceChildren(capas.raiz);
+  }
+  levantar(false);
 
   // Barra superior de ayuda en modo medir
   const barraMedir = document.createElement('div');
@@ -561,6 +568,12 @@ export function crearPlano(contenedor, piso, {
     h3.className = 'pl-ficha-titulo';
     h3.textContent = e.nombre;
     titWrap.append(h3);
+    if (piso.datos.reforma) {
+      const sub = document.createElement('p');
+      sub.className = 'pl-ficha-sub';
+      sub.textContent = nombreReforma(piso);
+      titWrap.append(sub);
+    }
 
     const btnCerrar = document.createElement('button');
     btnCerrar.type = 'button';
@@ -1230,6 +1243,16 @@ export function crearPlano(contenedor, piso, {
       }
     },
     ajustar,
+    /** El piso ha cambiado de versión: mismo encuadre y, si había una ficha de estancia, la misma al día. */
+    renovar() {
+      const id = activoEspacio;
+      limpiarSeleccion({ repintar: false });
+      levantar(capaMuebles.style.display !== 'none');
+      renderMedidas();
+      renderPosicion();
+      aplicarVista();
+      if (id) mostrarFichaEspacio(id);
+    },
     destruir() {
       detenerAnimacionMira(gesto);
       ro?.disconnect();

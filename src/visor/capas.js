@@ -29,15 +29,20 @@ export function capas(piso,camara,entrar) {
     return {p:[...p,0],b,nombre,corto,s};
   });
   const mini = $('mini').querySelector('div');
+  let puntero, zonas, salas;
+  function renovar() {
+  salas = piso.datos.espacios;
   mini.innerHTML = `<svg viewBox="${[caja.x0-.5,caja.y0-.5,caja.ancho+1,caja.alto+1].join(' ')}" aria-hidden="true">
-    ${espacios.map(e=>'<polygon class="zona" points="'+e.poligono.join(' ')+'"/>').join('')}
+    ${salas.map(e=>'<polygon class="zona" points="'+e.poligono.join(' ')+'"/>').join('')}
     ${piso.solidos.filter(s=>s.z[0]===0).map(({poligono})=>'<polygon style="fill:var(--tinta);stroke:var(--tinta);stroke-width:.055" points="'+poligono.join(' ')+'"/>').join('')}
     <g><path d="M0 0 -1.2 -1.9Q0 -2.6 1.2 -1.9Z"/><circle r=".35"/></g>
   </svg>`;
-  const puntero = mini.querySelector('g'), zonas = mini.querySelectorAll('.zona');
+  puntero = mini.querySelector('g'); zonas = mini.querySelectorAll('.zona');
+  }
+  renovar();
   function situar(p,rumbo,e) {
     puntero.setAttribute('transform','translate('+p.join(' ')+') rotate('+rumbo*180/Math.PI+')');
-    zonas.forEach((n,i)=>n.classList.toggle('actual',espacios[i]===e));
+    zonas.forEach((n,i)=>n.classList.toggle('actual',salas[i]===e));
   }
   function rotular() {
     const pocaInfo=compactas();
@@ -79,5 +84,5 @@ export function capas(piso,camara,entrar) {
       }
     }
   }
-  return { situar,rotular,estancias };
+  return { situar,rotular,estancias,renovar };
 }
