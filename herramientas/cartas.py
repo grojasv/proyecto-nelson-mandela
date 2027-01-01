@@ -61,12 +61,12 @@ def pulir(m, sitio, paso, umbral=0.05):
     r = np.log2(np.maximum(m, 1e-6)).astype('f4')
     for x, y, w, h in sitio:
         if min(w, h) < 12: continue
-        q = r[y:y + h, x:x + w].copy()
+        q = r[y:y + h, x:x + w].copy(); tope = umbral if min(w, h) > 30 else umbral * 4  # en una franja estrecha (sobre una puerta) el filtro de ruido deja nubes más marcadas
         for s in (paso, paso * 2, paso * 4):
             n = min(int(3 * s), min(w, h) - 1); b = cv2.GaussianBlur(np.pad(q, ((n, n), (n, n), (0, 0)), 'reflect', reflect_type='odd'), (0, 0), s)[n:-n, n:-n];  # bordes que siguen la pendiente: así dos cartas de la misma pared casan
             d = np.abs(b - q).max(2, keepdims=True); d = cv2.GaussianBlur(d, (0, 0), s)
             f = b.mean(2); e = np.hypot(*np.gradient(f)) * s; e = cv2.dilate(e, np.ones((2 * int(s) + 1,) * 2, 'u1'), borderType=cv2.BORDER_REPLICATE)  # una sombra sigue ahí tras alisar; el grano, no
-            q += (b - q) * np.exp(-(np.minimum(d, e) / umbral) ** 2)[..., None]
+            q += (b - q) * np.exp(-(np.minimum(d, e) / tope) ** 2)[..., None]
         a, b, c, d = min(2, y), min(2, m.shape[0] - y - h), min(2, x), min(2, m.shape[1] - x - w); r[y - a:y + h + b, x - c:x + w + d] = np.pad(q, ((a, b), (c, d), (0, 0)), 'edge')
     return np.exp2(r)
 
