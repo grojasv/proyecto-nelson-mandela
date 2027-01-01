@@ -310,25 +310,24 @@
           {"id": "paso-cocina-salon", "tipo": "paso", "muro": "tabique-cocina-salon", "caja": [2.409, 0.65, 2.506, 4.25], "z": [0, 2.4], "une": ["cocina", "estar"], "junta": true, "fuente": "supuesto", "margen": 0.05}
         ],
         "equipamiento": [
-          {"id": "nueva-bajo-relleno", "tipo": "muebleBajo", "caja": [0.605, 0, 0.665, 0.58], "z": [0.1, 0.88], "fuente": "supuesto", "margen": 0.05, "frente": "sur", "acabado": "lacadoBlanco", "reparto": "ciego"},
-          {"id": "nueva-bajo-1", "tipo": "muebleBajo", "caja": [0.665, 0, 1.246, 0.6], "z": [0.1, 0.88], "fuente": "supuesto", "margen": 0.05, "frente": "sur", "acabado": "lacadoBlanco", "reparto": "tres cajones", "tirador": "barra"},
+          {"id": "nueva-bajo-relleno", "tipo": "muebleBajo", "caja": [0.605, 0, 0.665, 0.53], "z": [0.1, 0.88], "fuente": "supuesto", "margen": 0.05, "frente": "sur", "acabado": "lacadoBlanco", "reparto": "ciego"},
+          {"id": "nueva-bajo-1", "tipo": "muebleBajo", "caja": [0.665, 0, 1.246, 0.55], "z": [0.1, 0.88], "fuente": "supuesto", "margen": 0.05, "frente": "sur", "acabado": "lacadoBlanco", "reparto": "tres cajones", "tirador": "barra"},
           {"id": "nueva-alto-1", "tipo": "muebleAlto", "caja": [0.665, 0, 1.246, 0.34], "z": [1.45, 2.4], "fuente": "supuesto", "margen": 0.05, "frente": "sur", "acabado": "lacadoBlanco", "reparto": "una puerta", "tirador": "barra", "mano": "derecha"},
-          {"id": "nueva-bajo-2", "tipo": "muebleBajo", "caja": [1.246, 0, 1.828, 0.6], "z": [0.1, 0.88], "fuente": "supuesto", "margen": 0.05, "frente": "sur", "acabado": "lacadoBlanco", "reparto": "cajón y puerta", "tirador": "barra", "mano": "derecha"},
+          {"id": "nueva-bajo-2", "tipo": "muebleBajo", "caja": [1.246, 0, 1.828, 0.55], "z": [0.1, 0.88], "fuente": "supuesto", "margen": 0.05, "frente": "sur", "acabado": "lacadoBlanco", "reparto": "cajón y puerta", "tirador": "barra", "mano": "derecha"},
           {"id": "nueva-alto-2", "tipo": "muebleAlto", "caja": [1.246, 0, 1.828, 0.34], "z": [1.45, 2.4], "fuente": "supuesto", "margen": 0.05, "frente": "sur", "acabado": "lacadoBlanco", "reparto": "una puerta", "tirador": "barra", "mano": "derecha"},
-          {"id": "nueva-bajo-3", "tipo": "muebleBajo", "caja": [1.828, 0, 2.409, 0.6], "z": [0.1, 0.88], "fuente": "supuesto", "margen": 0.05, "frente": "sur", "acabado": "lacadoBlanco", "reparto": "cajón y puerta", "tirador": "barra", "mano": "izquierda"},
+          {"id": "nueva-bajo-3", "tipo": "muebleBajo", "caja": [1.828, 0, 2.409, 0.55], "z": [0.1, 0.88], "fuente": "supuesto", "margen": 0.05, "frente": "sur", "acabado": "lacadoBlanco", "reparto": "cajón y puerta", "tirador": "barra", "mano": "izquierda"},
           {"id": "nueva-alto-3", "tipo": "muebleAlto", "caja": [1.828, 0, 2.409, 0.34], "z": [1.45, 2.4], "fuente": "supuesto", "margen": 0.05, "frente": "sur", "acabado": "lacadoBlanco", "reparto": "una puerta", "tirador": "barra", "mano": "izquierda"},
           {"id": "nueva-alto-relleno", "tipo": "muebleAlto", "caja": [0.605, 0, 0.665, 0.32], "z": [1.45, 2.4], "fuente": "supuesto", "margen": 0.05, "frente": "sur", "acabado": "lacadoBlanco", "reparto": "ciego"},
-          {"id": "nueva-encimera", "tipo": "encimera", "caja": [0.605, 0, 2.409, 0.63], "z": [0.88, 0.92], "fuente": "supuesto", "margen": 0.05, "frente": "sur", "acabado": "encimeraGris"},
+          {"id": "nueva-encimera", "tipo": "encimera", "caja": [0.605, 0, 2.409, 0.57], "z": [0.88, 0.92], "fuente": "supuesto", "margen": 0.05, "frente": "sur", "acabado": "encimeraGris"},
           {"id": "nueva-tira-led", "tipo": "tiraLed", "caja": [0.665, 0.27, 2.379, 0.29], "z": [1.435, 1.45], "fuente": "supuesto", "margen": 0.05, "frente": "sur", "enchufe": "enchufe-cocina-puerta"}
         ],
         "muebles": [
-          {"id": "mesa-alta", "tipo": "mesaAlta", "caja": [2.2, 1.7, 3.0, 3.7], "z": [0, 0.9], "frente": "este", "espacio": "cocina", "nombre": "Mesa alta de 200 × 80 cm"},
-          {"id": "taburete-1", "tipo": "taburete", "caja": [2.07, 1.92, 2.43, 2.28], "z": [0, 0.65], "frente": "este", "espacio": "cocina", "nombre": "Taburete"},
-          {"id": "taburete-2", "tipo": "taburete", "caja": [2.07, 2.52, 2.43, 2.88], "z": [0, 0.65], "frente": "este", "espacio": "cocina", "nombre": "Taburete"},
-          {"id": "taburete-3", "tipo": "taburete", "caja": [2.07, 3.12, 2.43, 3.48], "z": [0, 0.65], "frente": "este", "espacio": "cocina", "nombre": "Taburete"},
-          {"id": "taburete-4", "tipo": "taburete", "caja": [2.77, 1.92, 3.13, 2.28], "z": [0, 0.65], "frente": "oeste", "espacio": "estar", "nombre": "Taburete"},
-          {"id": "taburete-5", "tipo": "taburete", "caja": [2.77, 2.52, 3.13, 2.88], "z": [0, 0.65], "frente": "oeste", "espacio": "estar", "nombre": "Taburete"},
-          {"id": "taburete-6", "tipo": "taburete", "caja": [2.77, 3.12, 3.13, 3.48], "z": [0, 0.65], "frente": "oeste", "espacio": "estar", "nombre": "Taburete"}
+          {"id": "mesa-alta", "tipo": "mesaAlta", "caja": [2.2, 1.55, 3.0, 3.55], "z": [0, 0.9], "frente": "este", "espacio": "cocina", "nombre": "Mesa alta de 200 × 80 cm"},
+          {"id": "taburete-1", "tipo": "taburete", "caja": [2.07, 1.77, 2.43, 2.13], "z": [0, 0.65], "frente": "este", "espacio": "cocina", "nombre": "Taburete"},
+          {"id": "taburete-2", "tipo": "taburete", "caja": [2.07, 2.37, 2.43, 2.73], "z": [0, 0.65], "frente": "este", "espacio": "cocina", "nombre": "Taburete"},
+          {"id": "taburete-4", "tipo": "taburete", "caja": [2.77, 1.77, 3.13, 2.13], "z": [0, 0.65], "frente": "oeste", "espacio": "estar", "nombre": "Taburete"},
+          {"id": "taburete-5", "tipo": "taburete", "caja": [2.77, 2.37, 3.13, 2.73], "z": [0, 0.65], "frente": "oeste", "espacio": "estar", "nombre": "Taburete"},
+          {"id": "taburete-6", "tipo": "taburete", "caja": [2.77, 2.97, 3.13, 3.33], "z": [0, 0.65], "frente": "oeste", "espacio": "estar", "nombre": "Taburete"}
         ]
       },
       "cambia": {
@@ -348,7 +347,7 @@
           "Los enchufes y el aplique que están en ese tabique."
         ],
         "pone": [
-          "1,80 m de muebles de cocina donde estaba la puerta: bajos, encimera y altos, iguales a los actuales.",
+          "1,80 m de muebles de cocina donde estaba la puerta: bajos, encimera y altos, iguales a los actuales. Los bajos son unos 5 cm menos hondos, para que abra el frigorífico.",
           "Una tira de luz con enchufe bajo los muebles altos nuevos.",
           "Una mesa alta suelta de 2,00 × 0,80 m, con taburetes a los dos lados. Se puede mover.",
           "Una junta limpia entre el gres y la madera."
@@ -366,27 +365,29 @@
           "Qué permisos pide el ayuntamiento y la comunidad.",
           "Que la puerta de la galería abra sin rozar los taburetes.",
           "Qué ventilación necesita la cocina al quedar abierta al salón.",
-          "Si la puerta del frigorífico abre bien junto a los muebles nuevos. Si no, se cambian las bisagras de lado."
+          "Que la puerta del frigorífico abra bien junto a los muebles nuevos: el hueco es de unos 3 cm."
         ]
       },
       "posiciones": [
-        {"id": "isla", "nombre": "Isla", "cajas": {
-          "mesa-alta": [2.2, 1.7, 3.0, 3.7],
-          "taburete-1": [2.07, 1.92, 2.43, 2.28],
-          "taburete-4": [2.77, 1.92, 3.13, 2.28],
-          "taburete-2": [2.07, 2.52, 2.43, 2.88],
-          "taburete-5": [2.77, 2.52, 3.13, 2.88],
-          "taburete-3": [2.07, 3.12, 2.43, 3.48],
-          "taburete-6": [2.77, 3.12, 3.13, 3.48]
+        {"id": "isla", "nombre": "Isla",
+          "texto": "La mesa queda suelta y se pasa por los dos extremos: unos 90 cm junto al recibidor y 70 cm junto a la galería. Entre los taburetes y el sofá quedan unos 70 cm, justos para pasar si hay alguien sentado.",
+          "cajas": {
+          "mesa-alta": [2.2, 1.55, 3.0, 3.55],
+          "taburete-1": [2.07, 1.77, 2.43, 2.13],
+          "taburete-2": [2.07, 2.37, 2.43, 2.73],
+          "taburete-4": [2.77, 1.77, 3.13, 2.13],
+          "taburete-5": [2.77, 2.37, 3.13, 2.73],
+          "taburete-6": [2.77, 2.97, 3.13, 3.33]
         }},
-        {"id": "peninsula", "nombre": "Península", "cajas": {
+        {"id": "peninsula", "nombre": "Península",
+          "texto": "La mesa se arrima a la pared de la galería. Queda un paso ancho junto al recibidor, de 1,40 m, y se pierde el otro. Del lado de la cocina caben menos taburetes, porque ahí abre la puerta de la galería.",
+          "cajas": {
           "mesa-alta": [2.22, 2.25, 3.02, 4.25],
-          "taburete-1": [2.07, 2.47, 2.43, 2.83],
-          "taburete-4": [2.86, 2.47, 3.22, 2.83],
-          "taburete-2": [2.07, 3.07, 2.43, 3.43],
-          "taburete-5": [2.86, 3.07, 3.22, 3.43],
-          "taburete-3": [2.07, 3.67, 2.43, 4.03],
-          "taburete-6": [2.86, 3.67, 3.22, 4.03]
+          "taburete-1": [2.44, 2.05, 2.8, 2.41],
+          "taburete-2": [2.07, 2.67, 2.43, 3.03],
+          "taburete-4": [2.79, 2.47, 3.15, 2.83],
+          "taburete-5": [2.79, 3.07, 3.15, 3.43],
+          "taburete-6": [2.79, 3.67, 3.15, 4.03]
         }}
       ]
     }
