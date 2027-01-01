@@ -71,7 +71,7 @@
     }
   }
   @media (min-width: 900px) {
-    .bp-cuerpo { grid-template-columns: 1fr 370px; }
+    .bp-cuerpo:has(.bp-lateral:not([hidden])) { grid-template-columns: 1fr 370px; }
   }
   .bp-lateral[hidden] { display: none; }
   .bp-estado {

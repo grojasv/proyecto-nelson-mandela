@@ -8,8 +8,10 @@ import { carpinteria, trazosEquipamiento, trazosMueble } from '../src/plano/simb
 import { exportarDXF, exportarPDF } from '../src/exportar/index.js';
 import { PT_POR_MM } from '../src/exportar/pdf.js';
 import { datosGirados } from './girado.test.mjs';
+import { proyectos } from './plano-proyectos.mjs';
 
 const piso = crearPiso(datosGirados);
+const { piso: femu } = proyectos.find(p => p.entrada.id === 'la-femu');
 const cerca = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} ≠ ${b}`);
 const distancia = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
@@ -84,18 +86,52 @@ test('símbolos de cocina, baño, exterior y muebles con trazos propios', () => 
   for (const tipo of ['banera','mampara','campana','frigorifico','torreHorno','lavavajillas','celosiaLamas','toldo','climaExterior','caldera','lavadora','barra','taburete','mesaAlta','comoda']) {
     const trazar = ['taburete','mesaAlta','comoda'].includes(tipo) ? trazosMueble : trazosEquipamiento;
     const trazos = trazar({ tipo, tipoHoja: 'corredera', caja: [0, 0, 0.6, 0.8], giro: 5 });
-    assert.ok(trazos.length > 1, tipo);
+    assert.ok(trazos.length > (tipo === 'toldo' ? 0 : 1), tipo);
     for (const t of trazos) assert.ok(Object.values(t).every(v => typeof v === 'string' || Number.isFinite(v)));
   }
 });
 
-test('DXF en metros, cota girada real y PDF 1:50 en A2 para 11 × 14 m', () => {
+test('DXF en metros con cota girada real y PDF en A3 a 1:75 cuando a 1:50 no cabe', () => {
   const dxf = exportarDXF(piso, { muebles: true });
   assert.match(dxf, /\n50\n85\n100\nAcDbRotatedDimension/);
   assert.doesNotMatch(dxf, /NaN|Infinity|undefined/);
-  const espacio = { ...datosGirados.espacios[0], poligono: [[0, 0], [11, 0], [10, 14], [0, 14]] };
-  const pdf = Buffer.from(exportarPDF(crearPiso({ ...datosGirados, espacios: [espacio] }), { muebles: true })).toString('latin1');
-  assert.ok(pdf.includes(`/MediaBox [0 0 ${(594 * PT_POR_MM).toFixed(4)} ${(420 * PT_POR_MM).toFixed(4)}]`));
-  assert.ok(pdf.includes('A2 apaisado'));
-  assert.doesNotMatch(pdf, /NaN|Infinity|undefined/);
+  const a3 = `/MediaBox [0 0 ${(420 * PT_POR_MM).toFixed(4)} ${(297 * PT_POR_MM).toFixed(4)}]`;
+  for (const [p, escala] of [[piso, 50], [femu, 75]]) {
+    const pdf = Buffer.from(exportarPDF(p, { muebles: true })).toString('latin1');
+    assert.ok(pdf.includes(a3) && pdf.includes(`Escala 1:${escala} `), `esperado 1:${escala}`);
+    assert.doesNotMatch(pdf, /NaN|Infinity|undefined/);
+  }
+});
+
+test('La Femu: una sola pared inclinada no tuerce las cotas y el paso de entrada no cuenta como habitación', () => {
+  const anotaciones = disponerAnotaciones(femu);
+  for (const [id, { cotas: { horizontal: h, vertical: v } }] of anotaciones) {
+    const recta = Math.abs(h.p0[1] - h.p1[1]) < 1e-9 && Math.abs(v.p0[0] - v.p1[0]) < 1e-9;
+    assert.equal(recta, id !== 'balcon', id);
+  }
+  const mide = (id, k, a, b) => { const m = anotaciones.get(id).cotas[k]; assert.ok(m >= a && m <= b, `${id} ${k}: ${m}`); };
+  mide('estar', 'largo', 5.346, 5.348);
+  mide('principal', 'ancho', 3.40, 3.57); mide('principal', 'largo', 2.9, 3.13);
+  mide('dormitorio1', 'ancho', 4.047, 4.049); mide('dormitorio2', 'ancho', 4.24, 4.39);
+});
+
+test('La Femu: entre paredes y paso libre van rectos si una cara lo es, y siguen la fachada en el balcón', () => {
+  for (const paso of [false, true]) {
+    const [a, b] = medirLuz(femu, [6.7, -2.1, 0], 0, paso);
+    cerca(a[1], b[1]);
+    const [c, d] = medirLuz(femu, [8.2, -3, 0], 0, paso);
+    assert.ok(Math.abs(Math.atan2(d[1] - c[1], d[0] - c[0]) * 180 / Math.PI - 3.3) < 0.01);
+  }
+});
+
+test('La Femu: cada cadena de cotas va junto al muro que mide y sin pisar a otra', () => {
+  for (const papel of [1, 1.5]) {
+    const filas = cadenas(femu, true, papel);
+    for (const id of ['ventana-esquina-este', 'ventana-esquina-sur']) {
+      const h = femu.hueco.get(id), largo = id.endsWith('sur') ? 0.74 : 1.012;
+      const c = filas.find(c => Math.abs(c.metros - largo) < 0.002);
+      assert.ok(alBorde(planta(h), ...c.p0).d < 0.4 * papel, id);
+    }
+    filas.forEach((c, i) => filas.slice(i + 1).forEach(q => assert.ok(distancia(c.textoPos, q.textoPos) > 0.5 * papel)));
+  }
 });

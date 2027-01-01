@@ -618,8 +618,23 @@ export function crearPlano(contenedor, piso, {
     acciones.append(btnEntrar);
     ficha.append(acciones);
     ficha.hidden = false;
+    destapar(id);
 
     alTocarEspacio?.(id);
+  }
+
+  /** Si la ficha tapa la estancia tocada, mueve el plano lo justo hacia el hueco libre: encima o a la derecha. */
+  function destapar(id) {
+    const s = svg.querySelector(`.pl-espacio[data-espacio="${id}"]`).getBoundingClientRect();
+    const fi = ficha.getBoundingClientRect(), v = svg.getBoundingClientRect(), aire = 10;
+    if (s.left >= fi.right || s.right <= fi.left || s.top >= fi.bottom || s.bottom <= fi.top) return;
+    const encima = (fi.top - v.top) * v.width > (v.right - fi.right) * v.height;
+    const [x0, y0, x1, y1] = encima ? [v.left, v.top, v.right, fi.top] : [fi.right, v.top, v.right, v.bottom];
+    const mover = (a, b, c, d) => b - a > d - c - 2 * aire ? (c + d - a - b) / 2 : Math.max(0, c + aire - a) + Math.min(0, d - aire - b);
+    const pxPorMetro = escalaPxPorU() * ESCALA_SVG;
+    if (encima) vista.y -= mover(s.top, s.bottom, y0, y1) / pxPorMetro;
+    else vista.x -= mover(s.left, s.right, x0, x1) / pxPorMetro;
+    aplicarVista();
   }
 
   function mostrarFichaMuro(idMuro) {

@@ -6,6 +6,7 @@
 // - Conservación del encuadre/zoom al pulsar Medir
 // - Rótulos cortos en móvil sin m² hasta acercar o tocar, dentro de cada habitación
 // - Vista apaisada 640×360 con y sin Medir (y 360×640, 390×844, 1280×800)
+// - La ficha no tapa la estancia tocada y las cotas no se pisan al acercar (La Femu)
 // - Portada en 360×640 con «Abrir» visible sin desplazarse
 import assert from 'node:assert/strict';
 import indice from '../proyectos/indice.json' with { type: 'json' };
@@ -14,7 +15,15 @@ import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 
 await mkdir('capturas', { recursive: true });
-const server = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false }, logLevel: 'error' });
+// El 3D lo prueba visor-navegador.mjs: aquí una escena vacía evita descargarlo y pintarlo en cada página.
+const sinEscena = {
+  name: 'sin-escena', enforce: 'pre',
+  load: (id) => id.split('?')[0].endsWith('/src/escena/index.js') ? `
+    import { Group } from 'three';
+    const nada = () => {};
+    export const crearEscena = async () => ({ raiz: new Group(), medibles: [], ponerMuebles: nada, verTechos: nada, modo: nada, actualizar: nada, paraExportar: () => new Group(), destruir: nada });` : null,
+};
+const server = await createServer({ plugins: [sinEscena], server: { host: '127.0.0.1', port: 0, hmr: false }, logLevel: 'error' });
 let browser;
 
 try {
@@ -107,8 +116,36 @@ try {
       await comprobarRotulosDentro(page, id);
       await page.screenshot({ scale: 'css', path: `capturas/plano-${id}-${width}x${height}.png` });
     }
+
+    // La ficha deja a la vista la estancia tocada, y al acercar salen las cotas sin pisarse.
+    for (const [width, height] of [[390, 844], [844, 390]]) {
+      await page.setViewportSize({ width, height });
+      for (const e of ['galeria', 'estar', 'dormitorio1']) {
+        await page.locator('.pl-controles button:last-child').tap();
+        await page.locator(`.pl-etiqueta[data-espacio="${e}"]`).tap({ force: true }); // el toque lo recibe el suelo de debajo
+        const [ficha, sala] = await page.evaluate((id) => ['.pl-ficha', `.pl-espacio[data-espacio="${id}"]`].map((q) => {
+          const r = document.querySelector(q).getBoundingClientRect();
+          return [r.left, r.top, r.right, r.bottom];
+        }), e);
+        const tapado = Math.max(0, Math.min(ficha[2], sala[2]) - Math.max(ficha[0], sala[0])) * Math.max(0, Math.min(ficha[3], sala[3]) - Math.max(ficha[1], sala[1]));
+        assert.equal(tapado, 0, `${id} ${width}x${height}: la ficha tapa ${e}`);
+        await page.locator('.pl-ficha-cerrar').tap();
+      }
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    const centro = await page.locator('.pl-svg').boundingBox();
+    await page.mouse.move(centro.x + centro.width * 0.6, centro.y + centro.height * 0.45);
+    for (let i = 0; i < 6; i++) { await page.mouse.wheel(0, -120); await page.waitForTimeout(50); }
+    const textos = await page.evaluate(() => [...document.querySelectorAll('.pl-cota-texto-g, .pl-etiqueta')].map((e) => {
+      const r = e.getBoundingClientRect();
+      return [r.left, r.top, r.right, r.bottom, e.textContent];
+    }).filter((r) => r[2] > r[0]));
+    assert.ok(textos.filter((c) => /^\d,\d\d$/.test(c[4])).length >= 8, `${id}: faltan cotas al acercar`);
+    textos.forEach((a, i) => { for (const b of textos.slice(i + 1)) assert.ok(a[2] <= b[0] + 1 || b[2] <= a[0] + 1 || a[3] <= b[1] + 1 || b[3] <= a[1] + 1, `${id}: se pisan ${a[4]} y ${b[4]}`); });
+    await page.screenshot({ scale: 'css', path: `capturas/plano-${id}-ampliado.png` });
     assert.deepEqual(errores, []);
     await page.close();
+    console.log(`${id}: rótulos, ficha y cotas OK`);
   }
 
   // 2. Móvil 360×640: toques reales en jambas puerta dormitorio 3 (sin zoom y con zoom), zoom al pulsar Medir, rótulos cortos, escala gráfica

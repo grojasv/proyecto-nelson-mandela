@@ -1,12 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { proyectos } from './plano-proyectos.mjs';
-import { crearPiso, alBorde, dentroPoligono } from '../src/nucleo/piso.js';
+import { crearPiso, alBorde, dentroPoligono, planta } from '../src/nucleo/piso.js';
 import {
   cajaPiso,
   solidosEnCorte,
   geometriaHueco,
-  cotasInterioresEspacio,
   cotasExteriores,
   puntoEntradaEspacio,
   puntosIman2D,
@@ -62,18 +61,12 @@ for (const { entrada, datos, piso } of proyectos) test(entrada.id + ': geometria
   }
 });
 
-test('cotasInterioresEspacio obtiene luces reales sin depender de constantes fijas', () => {
-  const estar = cotasInterioresEspacio(piso.espacio.get('estar'));
-  assert.ok(Math.abs(estar.ancho - 2.856) < 1e-3, `estar ancho ${estar.ancho}`);
-  assert.ok(Math.abs(estar.largo - 6.094) < 1e-3, `estar largo ${estar.largo}`);
-
-  const cocina = cotasInterioresEspacio(piso.espacio.get('cocina'));
-  assert.ok(Math.abs(cocina.ancho - 4.13) < 1e-3);
-  assert.ok(Math.abs(cocina.largo - (8.033 - 6.174)) < 1e-3);
-
-  const d3 = cotasInterioresEspacio(piso.espacio.get('dormitorio3'));
-  assert.ok(Math.abs(d3.ancho - (5.391 - 2.936)) < 1e-3);
-  assert.ok(Math.abs(d3.largo - 5.113) < 1e-3);
+test('las cotas de cada estancia son sus luces reales', () => {
+  const anotaciones = disponerAnotaciones(piso);
+  for (const [id, ancho, largo] of [['estar', 2.856, 6.094], ['cocina', 4.13, 8.033 - 6.174], ['dormitorio3', 5.391 - 2.936, 5.113]]) {
+    const { cotas } = anotaciones.get(id);
+    assert.ok(Math.abs(cotas.ancho - ancho) < 1e-3 && Math.abs(cotas.largo - largo) < 1e-3, `${id}: ${cotas.ancho} × ${cotas.largo}`);
+  }
 });
 
 for (const { entrada, datos, piso } of proyectos) test(entrada.id + ': puntoEntradaEspacio cae dentro de cada estancia y despejado de obstáculos', () => {
@@ -195,16 +188,10 @@ for (const { entrada, datos, piso } of proyectos) test(entrada.id + ': las cotas
     const { etiqueta, cotas } = anotaciones.get(e.id);
     assert.ok(dentroPoligono(e.poligono, etiqueta.x, etiqueta.y), e.id);
     for (const c of [cotas.horizontal, cotas.vertical]) {
-      for (const p of [c.p0, c.p1]) assert.ok(alBorde(e.poligono, ...p).d < 0.001, e.id);
+      // También puede acabar en el escalón del techo bajo: el paso de entrada no es habitación.
+      const bordes = [e.poligono, ...(e.techosBajos ?? []).map(planta)];
+      for (const p of [c.p0, c.p1]) assert.ok(bordes.some(b => alBorde(b, ...p).d < 0.001), e.id);
       assert.ok(Math.abs(Math.hypot(c.p1[0] - c.p0[0], c.p1[1] - c.p0[1]) - c.metros) < 1e-6);
-    }
-    const pared = datos.muros.find(m => m.giro && datos.huecos.some(h => h.muro === m.id && h.une.includes(e.id)));
-    if (pared) {
-      const g = pared.giro * Math.PI / 180;
-      for (const [c, a] of [[cotas.horizontal, g], [cotas.vertical, g + Math.PI / 2]]) {
-        const d = (c.p1[0] - c.p0[0]) * Math.sin(a) - (c.p1[1] - c.p0[1]) * Math.cos(a);
-        assert.ok(Math.abs(d) < 0.001, e.id);
-      }
     }
   }
 });
