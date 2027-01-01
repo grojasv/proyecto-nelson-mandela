@@ -300,5 +300,89 @@
     {"espacio": "principal", "en": [4.3, -4.4], "mira": [7, -5.7], "texto": "Dormitorio principal, con salida al balcón."},
     {"espacio": "principal", "en": [6.9, -4.6], "mira": [3.2, -5.3], "texto": "Al fondo, el armario y el paso al baño."},
     {"espacio": "bano2", "en": [2.9, -5.35], "mira": [1.7, -7], "texto": "Baño 2, dentro del dormitorio principal, con ducha."}
+  ],
+  "variantes": [
+    {
+      "id": "cocina-abierta", "nombre": "Cocina abierta", "texto": "La cocina y el salón se unen. Se aprovecha casi todo lo que ya hay para que la obra sea pequeña.",
+      "quita": ["puerta-cocina", "enchufes-cocina-tv", "enchufe-cocina-bajo", "aplique-salon-1", "mesa-cocina", "silla-cocina-1", "silla-cocina-2"],
+      "pone": {
+        "huecos": [
+          {"id": "paso-cocina-salon", "tipo": "paso", "muro": "tabique-cocina-salon", "caja": [2.409, 0.65, 2.506, 4.25], "z": [0, 2.4], "une": ["cocina", "estar"], "fuente": "supuesto", "margen": 0.05}
+        ],
+        "equipamiento": [
+          {"id": "nueva-bajo-relleno", "tipo": "muebleBajo", "caja": [0.605, 0, 0.665, 0.58], "z": [0.1, 0.88], "fuente": "supuesto", "margen": 0.05, "frente": "sur", "acabado": "lacadoBlanco", "reparto": "ciego"},
+          {"id": "nueva-bajo-1", "tipo": "muebleBajo", "caja": [0.665, 0, 1.246, 0.6], "z": [0.1, 0.88], "fuente": "supuesto", "margen": 0.05, "frente": "sur", "acabado": "lacadoBlanco", "reparto": "tres cajones"},
+          {"id": "nueva-alto-1", "tipo": "muebleAlto", "caja": [0.665, 0, 1.246, 0.34], "z": [1.45, 2.4], "fuente": "supuesto", "margen": 0.05, "frente": "sur", "acabado": "lacadoBlanco", "reparto": "una puerta"},
+          {"id": "nueva-bajo-2", "tipo": "muebleBajo", "caja": [1.246, 0, 1.828, 0.6], "z": [0.1, 0.88], "fuente": "supuesto", "margen": 0.05, "frente": "sur", "acabado": "lacadoBlanco", "reparto": "cajón y puerta"},
+          {"id": "nueva-alto-2", "tipo": "muebleAlto", "caja": [1.246, 0, 1.828, 0.34], "z": [1.45, 2.4], "fuente": "supuesto", "margen": 0.05, "frente": "sur", "acabado": "lacadoBlanco", "reparto": "una puerta"},
+          {"id": "nueva-bajo-3", "tipo": "muebleBajo", "caja": [1.828, 0, 2.409, 0.6], "z": [0.1, 0.88], "fuente": "supuesto", "margen": 0.05, "frente": "sur", "acabado": "lacadoBlanco", "reparto": "cajón y puerta"},
+          {"id": "nueva-alto-3", "tipo": "muebleAlto", "caja": [1.828, 0, 2.409, 0.34], "z": [1.45, 2.4], "fuente": "supuesto", "margen": 0.05, "frente": "sur", "acabado": "lacadoBlanco", "reparto": "una puerta"},
+          {"id": "nueva-alto-relleno", "tipo": "muebleAlto", "caja": [0.605, 0, 0.665, 0.32], "z": [1.45, 2.4], "fuente": "supuesto", "margen": 0.05, "frente": "sur", "acabado": "lacadoBlanco", "reparto": "ciego"},
+          {"id": "nueva-encimera", "tipo": "encimera", "caja": [0.605, 0, 2.409, 0.63], "z": [0.88, 0.92], "fuente": "supuesto", "margen": 0.05, "acabado": "encimeraGris"},
+          {"id": "nueva-tira-led", "tipo": "tiraLed", "caja": [0.665, 0.27, 2.379, 0.29], "z": [1.435, 1.45], "fuente": "supuesto", "margen": 0.05, "frente": "sur"}
+        ],
+        "muebles": [
+          {"id": "mesa-alta", "tipo": "mesaAlta", "caja": [1.95, 1.7, 2.75, 3.7], "z": [0, 0.9], "frente": "este", "espacio": "cocina", "nombre": "Mesa alta de 200 × 80 cm"},
+          {"id": "taburete-1", "tipo": "taburete", "caja": [1.75, 1.92, 2.11, 2.28], "z": [0, 0.65], "frente": "este", "espacio": "cocina", "nombre": "Taburete"},
+          {"id": "taburete-2", "tipo": "taburete", "caja": [1.75, 2.52, 2.11, 2.88], "z": [0, 0.65], "frente": "este", "espacio": "cocina", "nombre": "Taburete"},
+          {"id": "taburete-3", "tipo": "taburete", "caja": [1.75, 3.12, 2.11, 3.48], "z": [0, 0.65], "frente": "este", "espacio": "cocina", "nombre": "Taburete"},
+          {"id": "taburete-4", "tipo": "taburete", "caja": [2.59, 1.92, 2.95, 2.28], "z": [0, 0.65], "frente": "oeste", "espacio": "estar", "nombre": "Taburete"},
+          {"id": "taburete-5", "tipo": "taburete", "caja": [2.59, 2.52, 2.95, 2.88], "z": [0, 0.65], "frente": "oeste", "espacio": "estar", "nombre": "Taburete"},
+          {"id": "taburete-6", "tipo": "taburete", "caja": [2.59, 3.12, 2.95, 3.48], "z": [0, 0.65], "frente": "oeste", "espacio": "estar", "nombre": "Taburete"}
+        ]
+      },
+      "cambia": {
+        "sofa": {"caja": [3.75, 1.35, 5.95, 2.25]},
+        "alfombra-salon": {"caja": [3.6, 1.85, 5.8, 3.7]},
+        "mesa-centro": {"caja": [4.3, 2.65, 5.4, 3.2]},
+        "mueble-tv": {"caja": [3.73, 3.84, 5.82, 4.24]}
+      },
+      "obra": {
+        "quita": [
+          "El tabique entre la cocina y el salón, menos 65 cm junto al recibidor.",
+          "La puerta de la cocina que da al recibidor. El hueco se cierra.",
+          "Los enchufes y el aplique que están en ese tabique."
+        ],
+        "pone": [
+          "1,80 m de muebles de cocina donde estaba la puerta: bajos, encimera y altos, iguales a los actuales.",
+          "Una tira de luz con enchufe bajo los muebles altos nuevos.",
+          "Una mesa alta suelta de 2,00 × 0,80 m, con taburetes a los dos lados. Se puede mover.",
+          "Una junta limpia entre el gres y la madera."
+        ],
+        "queda": [
+          "Los muebles y aparatos de la cocina, en su sitio.",
+          "El agua, el desagüe y la campana.",
+          "Las luces del techo.",
+          "El termostato y los interruptores, en el trozo de tabique que se conserva.",
+          "Los dos suelos."
+        ],
+        "confirmar": [
+          "Que el tabique no sujeta nada y qué cables o tubos lleva dentro.",
+          "Cómo queda la diferencia de altura entre los dos techos: unos 10 cm.",
+          "Qué permisos pide el ayuntamiento y la comunidad.",
+          "Qué ventilación necesita la cocina al quedar abierta al salón."
+        ]
+      },
+      "posiciones": [
+        {"id": "isla", "nombre": "Isla", "cajas": {
+          "mesa-alta": [1.95, 1.7, 2.75, 3.7],
+          "taburete-1": [1.75, 1.92, 2.11, 2.28],
+          "taburete-4": [2.59, 1.92, 2.95, 2.28],
+          "taburete-2": [1.75, 2.52, 2.11, 2.88],
+          "taburete-5": [2.59, 2.52, 2.95, 2.88],
+          "taburete-3": [1.75, 3.12, 2.11, 3.48],
+          "taburete-6": [2.59, 3.12, 2.95, 3.48]
+        }},
+        {"id": "peninsula", "nombre": "Península", "cajas": {
+          "mesa-alta": [2.22, 2.25, 3.02, 4.25],
+          "taburete-1": [2.02, 2.47, 2.38, 2.83],
+          "taburete-4": [2.86, 2.47, 3.22, 2.83],
+          "taburete-2": [2.02, 3.07, 2.38, 3.43],
+          "taburete-5": [2.86, 3.07, 3.22, 3.43],
+          "taburete-3": [2.02, 3.67, 2.38, 4.03],
+          "taburete-6": [2.86, 3.67, 3.22, 4.03]
+        }}
+      ]
+    }
   ]
 }
