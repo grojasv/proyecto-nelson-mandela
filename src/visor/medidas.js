@@ -1,12 +1,15 @@
 import { num } from '../nucleo/piso.js';
-import { entreParedes, limitar, limites } from './geometria.js';
+import { limitar } from './geometria.js';
+import { medirLuz } from '../plano/luces.js';
 import { $, t, describir, boton, identificador } from './interfaz.js';
 
 export function crearMedidas(piso,camara,plano,avisar,repintar) {
   let errorBorrador=false;
   let lista = [], historial = [], inicio, ensayo, visible;
   const eje = () => $('direccion').value;
-  const paredes = () => ['ancho','fondo'].includes(eje());
+  const pasos = ['pasoAncho','pasoFondo'];
+  for (const id of pasos) $('direccion').add(new Option(t(id), id));
+  const paredes = () => ['ancho','fondo', ...pasos].includes(eje());
   const m = { activa:false, activar, tocar, previsualizar, dibujar, panel, entre:paredes, paredPlano,
     get lista(){return lista;}, reemplazar, guardar, cancelar, desdePlano };
   function actualizar() {
@@ -16,28 +19,14 @@ export function crearMedidas(piso,camara,plano,avisar,repintar) {
     repintar();
   }
   const enPlano = () => !$('plano2d').hidden;
-  // El contrato del plano entrega solo el id al seleccionar una estancia.
-  // Recuperamos el punto del toque en el SVG respetando el zoom y sus unidades.
-  let puntoPlano;
-  $('plano2d').addEventListener('pointerup', ev => {
-    puntoPlano=null;
-    if (!m.activa || !paredes()) return;
-    const poligono=ev.target.closest('svg')?.querySelector('polygon[data-espacio]');
-    if (!poligono) return;
-    const e=piso.espacio.get(poligono.dataset.espacio);
-    const caja=limites(e.poligono), rect=poligono.getBBox();
-    const q=new DOMPoint(ev.clientX,ev.clientY).matrixTransform(poligono.getScreenCTM().inverse());
-    puntoPlano=[caja.x0+(q.x-rect.x)*caja.ancho/rect.width,caja.y0+(q.y-rect.y)*caja.alto/rect.height];
-  },true);
   function paredPlano(p) {
-    plano.midiendo(true); plano.midiendo(false);
-    const punto=Array.isArray(p)?p:puntoPlano;
-    tocar(punto && [...punto.slice(0,2),0]);
+    tocar(p && [...p.slice(0,2),0]);
   }
   function cancelar() {
     ensayo = inicio = visible = null;
     $('mira').hidden = true;
     plano.midiendo(false);
+    plano.entreParedes(m.activa && paredes());
     if (m.activa && !paredes()) plano.midiendo(true);
     actualizar();
   }
@@ -86,7 +75,7 @@ export function crearMedidas(piso,camara,plano,avisar,repintar) {
     ensayo=null; $('mira').hidden=true;
     if (!p) { avisar('noMedible'); repintar(); return; }
     if (paredes()) {
-      const par = entreParedes(piso,p,eje()==='ancho'?0:1);
+      const par = medirLuz(piso, p, ['ancho','pasoAncho'].includes(eje()) ? 0 : 1, pasos.includes(eje()), plano.muebles);
       if (par) guardar(...par);
       else avisar('sinPared');
     } else if (inicio) guardar(inicio,bloquear(inicio,p));

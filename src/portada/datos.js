@@ -18,6 +18,7 @@ export function resumirProyecto(entrada, datosPiso) {
     ruta: `./${encodeURIComponent(entrada.id)}/`,
     m2Interior: sup.totalInterior,
     m2Terraza,
+    variosExteriores: terrazas.length > 1,
     numEstancias,
     piso,
   };

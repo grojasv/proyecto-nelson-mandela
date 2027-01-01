@@ -9,6 +9,7 @@ export default {
   'proyectos.vacio': 'Todavía no hay viviendas publicadas.',
   'proyecto.abrir': 'Abrir',
   'proyecto.util': 'Interior útil',
+  'proyecto.exterior': 'Exterior',
   'proyecto.terraza': 'Terraza',
   'proyecto.estancias': 'Estancias',
   'pie.nota': 'Medidas sacadas de planos y fotos calibradas. Comprueba siempre con metro antes de encargar muebles o empezar una obra.',

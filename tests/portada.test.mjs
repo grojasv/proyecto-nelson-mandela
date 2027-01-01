@@ -1,24 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { crearPiso } from '../src/nucleo/piso.js';
+import { proyectos } from './plano-proyectos.mjs';
 import { resumirProyecto } from '../src/portada/datos.js';
 
-const indice = JSON.parse(fs.readFileSync(new URL('../proyectos/indice.json', import.meta.url), 'utf8'));
-const datos = JSON.parse(fs.readFileSync(new URL('../proyectos/nelson-mandela/piso.json', import.meta.url), 'utf8'));
-
-test('la portada calcula las métricas de cada proyecto a partir de sus datos reales', () => {
-  assert.ok(Array.isArray(indice) && indice.length >= 1);
-  const entrada = indice[0];
+for (const { entrada, datos, piso } of proyectos) test(`portada de ${entrada.id}: ruta, estado y superficies`, () => {
   const resumen = resumirProyecto(entrada, datos);
-  const piso = crearPiso(datos);
-  const sup = piso.superficies();
-
-  assert.equal(resumen.id, 'nelson-mandela');
-  assert.equal(resumen.ruta, './nelson-mandela/');
-  assert.ok(Math.abs(resumen.m2Interior - sup.totalInterior) < 1e-9);
-  assert.ok(Math.abs(resumen.m2Terraza - piso.areaEspacio('terraza')) < 1e-9);
-  assert.ok(resumen.numEstancias >= 8);
+  assert.equal(resumen.id, datos.proyecto.id);
+  assert.equal(resumen.ruta, `./${entrada.id}/`);
+  assert.equal(resumen.estado, entrada.estado);
+  assert.ok(Math.abs(resumen.m2Interior - piso.superficies().totalInterior) < 1e-9);
+  const terrazas = datos.espacios.filter(e => e.exterior);
+  const exterior = terrazas.reduce((s, e) => s + piso.areaEspacio(e.id), 0);
+  assert.ok(Math.abs(resumen.m2Terraza - exterior) < 1e-9);
+  assert.equal(resumen.numEstancias, datos.espacios.filter(e => !e.exterior && !e.parteDe).length);
 });
 
 test('portada tiene noindex, icono SVG propio y robots.txt que deja leer el noindex', () => {

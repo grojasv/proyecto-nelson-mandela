@@ -1,23 +1,10 @@
-// Exportador PDF 1.4 vectorial A3 apaisado (420 × 297 mm) a escala exacta 1:50 (1 m = 20 mm).
+// Exportador PDF 1.4 vectorial A3 o A2 apaisado a escala exacta 1:50 (1 m = 20 mm).
 // Tipografía TrueType incrustada (Hanken Grotesk + IBM Plex Mono) con tildes, m² y signo menos «−».
 // Síncrono, sin DOM, sin peticiones externas, sin autor ni datos personales.
 import { num, cmMargen } from '../nucleo/piso.js';
 import textosExp from '../i18n/es/exportar.js';
-import {
-  cajaPiso,
-  solidosEnCorte,
-  geometriaHueco,
-  disponerAnotaciones,
-  lineasNombreEspacio,
-  cotasExteriores,
-  resumenAlturas,
-} from '../plano/geometria.js';
-import {
-  ordenarEquipamiento,
-  ordenarMuebles,
-  trazosEquipamiento,
-  trazosMueble,
-} from '../plano/simbolos.js';
+import { cajaPiso, resumenAlturas } from '../plano/geometria.js';
+import { dibujarPlantaEnPdf } from './planta-pdf.js';
 import { FUENTES_PDF } from './fuentes-pdf.js';
 
 export const PT_POR_MM = 72 / 25.4;
@@ -232,17 +219,23 @@ const rgb = (hex) => {
 };
 
 /**
- * Lienzo vectorial de una página A3 apaisada en milímetros desde la esquina superior izquierda
+ * Lienzo vectorial de una página apaisada en milímetros desde la esquina superior izquierda
  * (x crece a la derecha, y crece hacia abajo). Convierte exactamente a puntos PDF (origen abajo-izquierda).
  */
 class HojaPdf {
   constructor() {
     this.ops = [];
     this.altoMm = A3_ALTO_MM;
+    this.anchoMm = A3_ANCHO_MM;
   }
   px(xMm) { return r(xMm * PT_POR_MM); }
   py(yMm) { return r((this.altoMm - yMm) * PT_POR_MM); }
 
+  girar(x, y, grados) {
+    const a = -grados * Math.PI / 180, c = +Math.cos(a).toFixed(9), s = +Math.sin(a).toFixed(9);
+    const u = this.px(x), v = this.py(y);
+    this.ops.push(`${c} ${s} ${-s} ${c} ${r(u * (1 - c) + v * s)} ${r(v * (1 - c) - u * s)} cm`);
+  }
   guardar() { this.ops.push('q'); }
   restaurar() { this.ops.push('Q'); }
   colorTrazo(hex) { this.ops.push(`${rgb(hex)} RG`); }
@@ -347,316 +340,6 @@ class HojaPdf {
   }
 }
 
-// Estilos gráficos PDF para las primitivas compartidas de src/plano/simbolos.js
-const ESTILO_PDF = {
-  lineaFina:        { relleno: '#d9d5cd', trazo: null },
-  losa:             { relleno: '#efede7', trazo: '#b8b2a8', grosor: 0.16 },
-  murete:           { relleno: '#9e9890', trazo: '#3a3632', grosor: 0.18 },
-  barandilla:       { relleno: '#e8e5de', trazo: '#524d47', grosor: 0.16 },
-  barandillaVidrio: { trazo: '#6e838f', grosor: 0.18 },
-  encimera:         { relleno: '#faf9f6', trazo: '#524d47', grosor: 0.24 },
-  moduloBajo:       { trazo: '#c5bfb6', grosor: 0.12 },
-  muebleAlto:       { trazo: '#9a948b', grosor: 0.14, discontinua: [1.2, 0.9] },
-  equipoLleno:      { relleno: '#ebe8e1', trazo: '#524d47', grosor: 0.18 },
-  equipoContorno:   { relleno: '#ffffff', trazo: '#3a3632', grosor: 0.18 },
-  equipoTrazo:      { trazo: '#66615b', grosor: 0.15 },
-  equipoPunto:      { relleno: '#524d47', trazo: null },
-  huecoAparato:     { trazo: '#8c867e', grosor: 0.14, discontinua: [1.0, 0.8] },
-  sanitario:        { relleno: '#ffffff', trazo: '#47433e', grosor: 0.18 },
-  duchaPendiente:   { trazo: '#b8b2a8', grosor: 0.12 },
-  armario:          { relleno: '#f4f2ec', trazo: '#66615b', grosor: 0.18 },
-  armarioBarra:     { trazo: '#7a746c', grosor: 0.15, discontinua: [1.2, 0.8] },
-  alfombra:         { relleno: '#f3f0e8', trazo: '#c5bfb6', grosor: 0.14 },
-  alfombraBorde:    { trazo: '#d8d3c9', grosor: 0.12, discontinua: [0.9, 0.7] },
-  muebleRelleno:    { relleno: '#f7f5f0', trazo: '#827c74', grosor: 0.16 },
-  muebleDetalle:    { relleno: '#edeae3', trazo: '#827c74', grosor: 0.14 },
-  muebleCabecero:   { relleno: '#827c74', trazo: '#66615b', grosor: 0.12 },
-  muebleTrazo:      { trazo: '#827c74', grosor: 0.14 },
-  muebleTrazoSuave: { trazo: '#aba59c', grosor: 0.12 },
-  planta:           { relleno: '#edf2eb', trazo: '#6b7d67', grosor: 0.16 },
-  plantaHoja:       { trazo: '#6b7d67', grosor: 0.14 },
-};
-
-function dibujarTrazosPdf(hoja, trazos, mx, my, mm) {
-  for (const p of trazos) {
-    const st = ESTILO_PDF[p.estilo] ?? ESTILO_PDF.equipoTrazo;
-    hoja.discontinua(st.discontinua ?? []);
-    if (st.trazo) {
-      hoja.colorTrazo(st.trazo);
-      hoja.grosor(st.grosor ?? 0.16);
-    }
-    if (st.relleno) hoja.colorRelleno(st.relleno);
-    const modo = st.relleno && st.trazo ? 'B' : st.relleno ? 'f' : 'S';
-
-    if (p.tipo === 'rect') {
-      hoja.rect(mx(p.x), my(p.y), mm(p.w), mm(p.h), modo, p.rx ? mm(p.rx) : 0);
-    } else if (p.tipo === 'linea') {
-      hoja.linea(mx(p.x1), my(p.y1), mx(p.x2), my(p.y2));
-    } else if (p.tipo === 'circulo') {
-      hoja.circulo(mx(p.cx), my(p.cy), mm(p.r), modo);
-    } else if (p.tipo === 'elipse') {
-      hoja.elipse(mx(p.cx), my(p.cy), mm(p.rx), mm(p.ry), modo);
-    }
-  }
-}
-
-/** Dibuja el plano arquitectónico en `hoja` a escala EXACTA 1:50 (1 m = 20 mm). */
-function dibujarPlantaEnPdf(hoja, piso, { origX, origY, muebles, medidas }) {
-  const mx = (x) => origX + x * MM_POR_METRO;
-  const my = (y) => origY + y * MM_POR_METRO;
-  const mm = (v) => v * MM_POR_METRO;
-  const anotaciones = disponerAnotaciones(piso, { incluirMuebles: muebles });
-
-  // 1. Suelos de estancias
-  for (const e of piso.datos.espacios) {
-    hoja.colorRelleno(e.exterior ? '#f2f0ea' : e.suelo === 'gres' ? '#f7f6f2' : '#ffffff');
-    hoja.poligono(e.poligono.map(([x, y]) => [mx(x), my(y)]), 'f');
-  }
-
-  // 2. Equipamiento fijo (símbolos compartidos; losa antes que murete y barandilla)
-  hoja.guardar();
-  for (const q of ordenarEquipamiento(piso.datos.equipamiento)) {
-    dibujarTrazosPdf(hoja, trazosEquipamiento(q, { omitirSecundarios: true }), mx, my, mm);
-  }
-  hoja.restaurar();
-
-  // 3. Mobiliario opcional (mismos símbolos detallados que en pantalla)
-  if (muebles) {
-    hoja.guardar();
-    for (const m of ordenarMuebles(piso.datos.muebles)) {
-      dibujarTrazosPdf(hoja, trazosMueble(m), mx, my, mm);
-    }
-    hoja.restaurar();
-  }
-
-  // 4. Falsos techos (discontinua)
-  hoja.guardar();
-  hoja.colorTrazo('#8c867e');
-  hoja.grosor(0.22);
-  hoja.discontinua([2.2, 1.4]);
-  for (const ft of piso.falsosTechos) {
-    if (piso.espacio.get(ft.espacio)?.parteDe) continue;
-    hoja.poligono(ft.poligono.map(([x, y]) => [mx(x), my(y)]), 'S');
-  }
-  hoja.restaurar();
-
-  // 5. Muros cortados y pilares (rellenos exactos a escala 1:50)
-  hoja.guardar();
-  for (const s of solidosEnCorte(piso)) {
-    const [x0, y0, x1, y1] = s.caja;
-    const fill = s.tipo === 'pilar' ? '#141210' : s.tipo === 'tabique' ? '#57524b' : '#2a2724';
-    hoja.colorRelleno(fill);
-    hoja.colorTrazo('#1f1d1b');
-    hoja.grosor(0.14);
-    hoja.rect(mx(x0), my(y0), mm(x1 - x0), mm(y1 - y0), 'B');
-  }
-  hoja.restaurar();
-
-  // 6. Huecos: carpintería, vidrios y arcos de apertura de puertas
-  hoja.guardar();
-  for (const h of piso.datos.huecos) {
-    const geo = geometriaHueco(piso, h);
-    const [x0, y0, x1, y1] = h.caja;
-    if (h.tipo === 'paso') {
-      hoja.colorTrazo('#9c958c');
-      hoja.grosor(0.16);
-      hoja.discontinua([1.5, 1.1]);
-      if (geo.horizontal) {
-        hoja.linea(mx(x0), my(y0), mx(x1), my(y0));
-        hoja.linea(mx(x0), my(y1), mx(x1), my(y1));
-      } else {
-        hoja.linea(mx(x0), my(y0), mx(x0), my(y1));
-        hoja.linea(mx(x1), my(y0), mx(x1), my(y1));
-      }
-      continue;
-    }
-
-    hoja.discontinua([]);
-    if (h.tipo === 'ventana' || h.tipo === 'balconera') {
-      hoja.colorRelleno('#ffffff');
-      hoja.colorTrazo('#524d47');
-      hoja.grosor(0.16);
-      hoja.rect(mx(x0), my(y0), mm(x1 - x0), mm(y1 - y0), 'B');
-      const sep = Math.min(0.024, geo.grosor * 0.14);
-      hoja.colorTrazo('#1f1d1b');
-      hoja.grosor(0.16);
-      if (geo.horizontal) {
-        hoja.linea(mx(x0), my(geo.cy - sep), mx(x1), my(geo.cy - sep));
-        hoja.linea(mx(x0), my(geo.cy + sep), mx(x1), my(geo.cy + sep));
-      } else {
-        hoja.linea(mx(geo.cx - sep), my(y0), mx(geo.cx - sep), my(y1));
-        hoja.linea(mx(geo.cx + sep), my(y0), mx(geo.cx + sep), my(y1));
-      }
-    }
-
-    for (const hj of geo.hojas) {
-      if (hj.tipo !== 'abatible' || !hj.dibujarArco) continue;
-      hoja.colorTrazo('#7a746c');
-      hoja.grosor(0.16);
-      hoja.discontinua([1.3, 1.0]);
-      hoja.arco(mx(hj.bisagra[0]), my(hj.bisagra[1]), mm(hj.len), hj.angCerrado, hj.angAbierto);
-      hoja.discontinua([]);
-      hoja.colorTrazo('#2a2724');
-      hoja.grosor(0.32);
-      hoja.linea(mx(hj.bisagra[0]), my(hj.bisagra[1]), mx(hj.abierto[0]), my(hj.abierto[1]));
-    }
-  }
-  hoja.restaurar();
-
-  // 7. Cotas interiores por estancia (evitando obstáculos, arcos y rótulos)
-  hoja.guardar();
-  const tk = 1.0;
-  for (const e of piso.datos.espacios) {
-    if (e.parteDe) continue;
-    const info = anotaciones.get(e.id);
-    if (!info) continue;
-    for (const c of [info.cotas.horizontal, info.cotas.vertical]) {
-      if (c.metros < 0.7) continue;
-      const x0 = mx(c.p0[0]), y0 = my(c.p0[1]);
-      const x1 = mx(c.p1[0]), y1 = my(c.p1[1]);
-      const tx = mx(c.textoPos[0]), ty = my(c.textoPos[1]);
-      hoja.colorTrazo('#948d84');
-      hoja.grosor(0.14);
-      hoja.linea(x0, y0, x1, y1);
-      hoja.colorTrazo('#66615b');
-      hoja.grosor(0.22);
-      hoja.linea(x0 - tk, y0 + tk, x0 + tk, y0 - tk);
-      hoja.linea(x1 - tk, y1 + tk, x1 + tk, y1 - tk);
-      const txt = num(c.metros, 2);
-      const tw = anchoTextoMm(txt, 'mono', 6.4) + 1.4;
-      if (c.eje === 'x') {
-        hoja.colorRelleno('#ffffff');
-        hoja.rect(tx - tw / 2, ty - 1.35, tw, 2.7, 'f', 0.4);
-        hoja.texto(txt, tx, ty + 0.85, { fuente: 'mono', tam: 6.4, color: '#4f4a44', alinear: 'centro' });
-      } else {
-        hoja.colorRelleno('#ffffff');
-        hoja.rect(tx - 1.35, ty - tw / 2, 2.7, tw, 'f', 0.4);
-        hoja.texto(txt, tx + 0.85, ty, { fuente: 'mono', tam: 6.4, color: '#4f4a44', alinear: 'centro', rot90: true });
-      }
-    }
-  }
-  hoja.restaurar();
-
-  // 8. Cotas exteriores (ancho total, cadena de huecos norte y fondos)
-  hoja.guardar();
-  const ext = cotasExteriores(piso);
-  const [emx0, emy0, emx1, emy1] = ext.envolventeMuros;
-  const [, allMinY, , allMaxY] = ext.envolventeTotal;
-
-  const dibujarCotaExtH = (a, b, yRef, yLinea) => {
-    const xa = mx(a), xb = mx(b), yl = my(yLinea), yr = my(yRef);
-    hoja.colorTrazo('#8c867e');
-    hoja.grosor(0.14);
-    hoja.linea(xa, yr - 1.2, xa, yl - 1.4);
-    hoja.linea(xb, yr - 1.2, xb, yl - 1.4);
-    hoja.linea(xa, yl, xb, yl);
-    hoja.colorTrazo('#3a3632');
-    hoja.grosor(0.24);
-    hoja.linea(xa - tk, yl + tk, xa + tk, yl - tk);
-    hoja.linea(xb - tk, yl + tk, xb + tk, yl - tk);
-    hoja.texto(num(b - a, 2), (xa + xb) / 2, yl - 1.2, { fuente: 'mono', tam: 6.8, color: '#1f1d1b', alinear: 'centro' });
-  };
-
-  const dibujarCotaExtV = (a, b, xRef, xLinea) => {
-    const ya = my(a), yb = my(b), xl = mx(xLinea), xr = mx(xRef);
-    hoja.colorTrazo('#8c867e');
-    hoja.grosor(0.14);
-    hoja.linea(xr - 1.2, ya, xl - 1.4, ya);
-    hoja.linea(xr - 1.2, yb, xl - 1.4, yb);
-    hoja.linea(xl, ya, xl, yb);
-    hoja.colorTrazo('#3a3632');
-    hoja.grosor(0.24);
-    hoja.linea(xl - tk, ya + tk, xl + tk, ya - tk);
-    hoja.linea(xl - tk, yb + tk, xl + tk, yb - tk);
-    hoja.texto(num(b - a, 2), xl - 1.3, (ya + yb) / 2, { fuente: 'mono', tam: 6.8, color: '#1f1d1b', alinear: 'centro', rot90: true });
-  };
-
-  const yCadena = allMinY - 0.55;
-  const yTotalNorte = allMinY - 1.05;
-  for (const [a, b] of ext.cadenaNorte) {
-    if (b - a >= 0.25) dibujarCotaExtH(a, b, emy0, yCadena);
-  }
-  dibujarCotaExtH(emx0, emx1, emy0, yTotalNorte);
-  dibujarCotaExtV(emy0, emy1, emx0, emx0 - 0.55);
-  if (allMinY < emy0 - 0.1) {
-    dibujarCotaExtV(allMinY, allMaxY, emx0, emx0 - 1.05);
-  }
-  hoja.restaurar();
-
-  // 9. Rótulos de estancias (colocación automática + fondo limpio)
-  for (const e of piso.datos.espacios) {
-    const area = piso.superficie(e.id);
-    if (e.parteDe || area < 1.0) continue;
-    const info = anotaciones.get(e.id);
-    if (!info) continue;
-    const pt = info.etiqueta;
-    const compacto = pt.compacto;
-    const lineas = lineasNombreEspacio(e.nombre, info.cotas.ancho);
-    const tamNom = compacto ? 6.4 : 7.4;
-    const tamNum = compacto ? 5.8 : 6.5;
-    const px = mx(pt.x), py = my(pt.y);
-
-    const areaTxt = `${num(area, 2)} m²`;
-    const tieneAltura = e.techo.z !== null && e.techo.z < piso.datos.alturas.libre.valor - 0.01;
-    const altTxt = tieneAltura ? `h ${num(e.techo.z, 2)} m` : '';
-    const wCaja = Math.max(
-      ...lineas.map((l) => anchoTextoMm(l, 'negrita', tamNom)),
-      anchoTextoMm(areaTxt, 'mono', tamNum),
-      altTxt ? anchoTextoMm(altTxt, 'mono', 5.2) : 0,
-    ) + 2.4;
-    const interNom = compacto ? 2.4 : 2.8;
-    const hCaja = lineas.length * interNom + 2.6 + (tieneAltura ? 2.1 : 0) + 1.4;
-    hoja.colorRelleno('#ffffff');
-    hoja.rect(px - wCaja / 2, py - hCaja / 2, wCaja, hCaja, 'f', 0.6);
-
-    let yCur = py - hCaja / 2 + 2.5;
-    for (const lin of lineas) {
-      hoja.texto(lin, px, yCur, { fuente: 'negrita', tam: tamNom, color: '#1f1d1b', alinear: 'centro' });
-      yCur += interNom;
-    }
-    hoja.texto(areaTxt, px, yCur, { fuente: 'mono', tam: tamNum, color: '#66615b', alinear: 'centro' });
-    if (tieneAltura) {
-      hoja.texto(altTxt, px, yCur + 2.1, { fuente: 'mono', tam: 5.2, color: '#66615b', alinear: 'centro' });
-    }
-  }
-
-  // 10. Medidas de la propuesta sobre el plano (evitando solapes entre etiquetas)
-  const hexFuente = { foto: '#2f6b4f', plano: '#2c5b86', tabla: '#2c5b86', supuesto: '#a5620c' };
-  const cajasMed = [];
-  (medidas ?? []).forEach((med, idx) => {
-    if (!med?.a || !med?.b) return;
-    const res = piso.medir(med.a, med.b);
-    const col = hexFuente[res.fuente] ?? '#9c4a2b';
-    const x0 = mx(med.a[0]), y0 = my(med.a[1]);
-    const x1 = mx(med.b[0]), y1 = my(med.b[1]);
-    hoja.guardar();
-    hoja.colorTrazo(col);
-    hoja.colorRelleno(col);
-    hoja.grosor(0.35);
-    hoja.linea(x0, y0, x1, y1);
-    hoja.circulo(x0, y0, 0.85, 'f');
-    hoja.circulo(x1, y1, 0.85, 'f');
-
-    const etiq = `#${idx + 1} ${num(res.metros, 2)} m`;
-    const cx = (x0 + x1) / 2;
-    let cy = (y0 + y1) / 2;
-    const bw = anchoTextoMm(etiq, 'mono', 6.4) + 2.4;
-    const bh = 3.6;
-    for (let k = 0; k < 6; k++) {
-      const choca = cajasMed.some((c) => Math.abs(c.cx - cx) < (c.bw + bw) / 2 + 1 && Math.abs(c.cy - cy) < bh + 1);
-      if (!choca) break;
-      cy += (k % 2 === 0 ? 1 : -1) * (bh + 1.4) * Math.ceil((k + 1) / 2);
-    }
-    cajasMed.push({ cx, cy, bw });
-    hoja.colorRelleno('#ffffff');
-    hoja.grosor(0.22);
-    hoja.rect(cx - bw / 2, cy - 2.3, bw, bh, 'B', 0.5);
-    hoja.texto(etiq, cx, cy + 0.3, { fuente: 'mono', tam: 6.4, color: col, alinear: 'centro' });
-    hoja.restaurar();
-  });
-}
-
-/** Dibuja la escala gráfica exacta a 1:50 (5 metros = 100 mm exactos). */
 function dibujarEscalaGrafica(hoja, xMm, yMm) {
   hoja.texto(`${t('pdf.escalaGrafica')} · ${t('pdf.escalaCorta')}`, xMm, yMm - 2.2, { fuente: 'negrita', tam: 7.2, color: '#1f1d1b' });
   const metros = 5;
@@ -866,7 +549,7 @@ function compilarDocumentoPdf(hojas, titulo) {
     ]));
     const idPage = anadirObj(strBytes(
       `<< /Type /Page /Parent ${idPages} 0 R `
-      + `/MediaBox [0 0 ${r(A3_ANCHO_MM * PT_POR_MM)} ${r(A3_ALTO_MM * PT_POR_MM)}] `
+      + `/MediaBox [0 0 ${r(hoja.anchoMm * PT_POR_MM)} ${r(hoja.altoMm * PT_POR_MM)}] `
       + `/Resources << /Font << /F1 ${idsFuentes.F1} 0 R /F2 ${idsFuentes.F2} 0 R /F3 ${idsFuentes.F3} 0 R >> >> `
       + `/Contents ${idCont} 0 R >>`
     ));
@@ -909,18 +592,19 @@ function compilarDocumentoPdf(hojas, titulo) {
 }
 
 /**
- * Exporta un plano arquitectónico vectorial PDF en A3 apaisado a escala exacta 1:50.
+ * Exporta un plano arquitectónico vectorial PDF en A3 o A2 apaisado a escala exacta 1:50.
  * Contrato: exportarPDF(piso, { muebles, medidas, nombre, propuesta }) → Uint8Array
  */
 export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '', propuesta = null } = {}) {
-  const [minX, minY, maxX, maxY] = cajaPiso(piso, { incluirMuebles: muebles });
+  const [minX, minY, maxX, maxY] = cajaPiso(piso, { incluirMuebles: muebles, acotar: 'total' });
   const anchoPlanoMm = (maxX - minX) * MM_POR_METRO;
   const altoPlanoMm = (maxY - minY) * MM_POR_METRO;
   const medidasValidas = (medidas ?? []).filter((m) => m?.a && m?.b);
   const prop = resolverPropuestaPdf(piso, { propuesta, nombre });
 
-  const zonaPlantaW = 264;
-  const zonaPlantaH = 266;
+  const grande = altoPlanoMm > 228 || anchoPlanoMm > 366;
+  const zonaPlantaW = grande ? 438 : 264;
+  const zonaPlantaH = grande ? 389 : 266;
   const cabeConCartela = anchoPlanoMm + 30 <= zonaPlantaW && altoPlanoMm + 38 <= zonaPlantaH;
 
   const fechaTexto = new Date().toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -928,22 +612,24 @@ export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '', 
   const alturas = resumenAlturas(piso);
 
   const hoja1 = new HojaPdf();
+  if (grande) { hoja1.anchoMm = 594; hoja1.altoMm = 420; }
+  const extraX = hoja1.anchoMm - A3_ANCHO_MM, extraY = hoja1.altoMm - A3_ALTO_MM;
   hoja1.colorTrazo('#1f1d1b');
   hoja1.grosor(0.35);
-  hoja1.rect(10, 10, 400, 277, 'S');
+  hoja1.rect(10, 10, 400 + extraX, 277 + extraY, 'S');
 
   const dibujoX0 = 12;
   const dibujoY0 = 12;
-  const dibujoW = cabeConCartela ? 264 : 396;
-  const dibujoH = 273;
+  const dibujoW = cabeConCartela ? zonaPlantaW : 396 + extraX;
+  const dibujoH = 273 + extraY;
 
   const origX = dibujoX0 + (dibujoW - anchoPlanoMm) / 2 - minX * MM_POR_METRO + 6;
   const origY = dibujoY0 + (dibujoH - 20 - altoPlanoMm) / 2 - minY * MM_POR_METRO + 8;
 
-  dibujarPlantaEnPdf(hoja1, piso, { origX, origY, muebles, medidas: medidasValidas });
+  dibujarPlantaEnPdf(hoja1, piso, { origX, origY, escala: MM_POR_METRO, anchoTextoMm, muebles, medidas: medidasValidas });
 
-  dibujarEscalaGrafica(hoja1, 18, 272);
-  hoja1.texto(t('pdf.norteNota'), 128, 276.5, { fuente: 'regular', tam: 6.8, color: '#66615b' });
+  dibujarEscalaGrafica(hoja1, 18, 272 + extraY);
+  hoja1.texto(t('pdf.norteNota'), 128, 276.5 + extraY, { fuente: 'regular', tam: 6.8, color: '#66615b' });
 
   const hojas = [hoja1];
   const hojaInfo = cabeConCartela ? hoja1 : new HojaPdf();
@@ -955,10 +641,10 @@ export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '', 
   } else {
     hoja1.colorTrazo('#d9d5cd');
     hoja1.grosor(0.28);
-    hoja1.linea(278, 10, 278, 287);
+    hoja1.linea(278 + extraX, 10, 278 + extraX, 287 + extraY);
   }
 
-  const cx = cabeConCartela ? 282 : 18;
+  const cx = cabeConCartela ? 282 + extraX : 18;
   const cw = cabeConCartela ? 124 : 180;
   let y = 17.5;
 
@@ -979,7 +665,7 @@ export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '', 
     y += 3.6;
   }
   y += 0.4;
-  hojaInfo.texto(t('pdf.escala'), cx, y, { fuente: 'negrita', tam: 7.0, color: '#1f1d1b' });
+  hojaInfo.texto(t('pdf.escala', { papel: grande ? 'A2' : 'A3' }), cx, y, { fuente: 'negrita', tam: 7.0, color: '#1f1d1b' });
   y += 3.2;
   hojaInfo.colorTrazo('#1f1d1b');
   hojaInfo.grosor(0.35);
@@ -1099,7 +785,8 @@ export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '', 
     hojaInfo.texto(`±${cmMargen(mrg)} cm`, cx + cw - 1, y, { fuente: 'mono', tam: 6.7, color: hex, alinear: 'der' });
     y += 3.6;
   }
-  hojaInfo.texto(t('pdf.fiabilidadNota'), cx + 1, y, { fuente: 'regular', tam: 6.3, color: '#66615b' });
+  const margenPlano = piso.datos.fuentes.plano.margen;
+  hojaInfo.texto(t('pdf.fiabilidadNota', { punto: cmMargen(margenPlano), distancia: cmMargen(Math.hypot(margenPlano, margenPlano)) }), cx + 1, y, { fuente: 'regular', tam: 6.3, color: '#66615b' });
   y += 3.4;
 
   y += 1.2;
@@ -1119,7 +806,7 @@ export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '', 
   y += 5.4;
 
   // 6. Notas de la propuesta y medidas (en Hoja 1 si caben; si no, pasan a Hoja 2+)
-  const yLimiteHoja1 = 281;
+  const yLimiteHoja1 = hojaInfo.altoMm - 16;
   const lineasNotasCartela = prop.notas ? envolverParrafos(prop.notas, 'regular', 6.9, cw - 5) : [];
   const altoNotasCartela = altoBloqueNotas(lineasNotasCartela, { pasoLinea: 3.05, pasoVacio: 1.8 });
   const altoMedCartela = altoTablaMedidas(piso, medidasValidas, cw);

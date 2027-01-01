@@ -115,12 +115,18 @@
 </div>
 <script type="module">
 import * as THREE from 'three';
-import datos from '../proyectos/nelson-mandela/piso.json';
+import indice from '../proyectos/indice.json';
+const archivos = import.meta.glob('../proyectos/*/*.json', { import: 'default' });
+const id = new URLSearchParams(location.search).get('proyecto');
+const entrada = indice.find(p => p.id === id) ?? indice[0];
+const datos = await archivos[`../proyectos/${entrada.id}/${entrada.datos ?? 'piso.json'}`]();
 import { crearPiso, num, cmMargen } from '../src/nucleo/piso.js';
+import { puntoEntradaEspacio } from '../src/plano/geometria.js';
 import { crearPlano } from '../src/plano/index.js';
 import { crearAlmacen, montarPanelPropuestas, generarId } from '../src/propuestas/index.js';
 
 const piso = crearPiso(datos);
+const [x, y] = puntoEntradaEspacio(piso, piso.espacio.get('estar') ?? datos.espacios[0]);
 document.getElementById('titulo-proyecto').textContent = datos.proyecto.nombre;
 
 const estadoEl = document.getElementById('estado-eventos');
@@ -183,7 +189,7 @@ const panel = montarPanelPropuestas(zonaProp, {
     id: generarId('v'),
     nombre: `Vista ${vistas.length + 1}`,
     modo: 'dentro',
-    camara: { p: [2.35, 5.65, 1.6], rumbo: -0.25, cabeceo: 0 },
+    camara: { p: [x, y, 1.6], rumbo: -0.25, cabeceo: 0 },
     muebles,
   }),
 });
@@ -212,7 +218,7 @@ btnMedir.addEventListener('click', () => {
 btnPos.addEventListener('click', () => {
   mostrarPos = !mostrarPos;
   btnPos.setAttribute('aria-pressed', String(mostrarPos));
-  plano.ponerPosicion(mostrarPos ? { x: 2.35, y: 5.65, rumbo: -0.28 } : null);
+  plano.ponerPosicion(mostrarPos ? { x, y, rumbo: -0.28 } : null);
 });
 btnPanel.addEventListener('click', () => {
   zonaLateral.hidden = !zonaLateral.hidden;
@@ -237,14 +243,15 @@ document.getElementById('btn-glb').addEventListener('click', async () => {
   const grupo = new THREE.Group();
   grupo.name = datos.proyecto.id;
   for (const s of piso.solidos) {
-    const [x0, y0, x1, y1] = s.caja;
+    const forma = new THREE.Shape(s.poligono.map(([x, y]) => new THREE.Vector2(x, -y)));
     const [z0, z1] = s.z;
     const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(x1 - x0, z1 - z0, y1 - y0),
+      new THREE.ExtrudeGeometry(forma, { depth: z1 - z0, bevelEnabled: false }),
       new THREE.MeshStandardMaterial({ color: 0xcccccc }),
     );
     mesh.name = s.muro;
-    mesh.position.set((x0 + x1) / 2, (z0 + z1) / 2, (y0 + y1) / 2);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.y = z0;
     grupo.add(mesh);
   }
   const glb = await exportarGLB(grupo);
