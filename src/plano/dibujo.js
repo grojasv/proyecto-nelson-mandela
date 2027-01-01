@@ -193,6 +193,9 @@ export function construirCapasPlano(piso, {
 
   // 1. Suelos de estancias
   const capaSuelos = elSvg('g', { class: 'pl-capa-suelos' });
+  const [losas, equipamiento] = [true, false].map((v) => ordenarEquipamiento(piso.datos.equipamiento).filter((q) => (q.tipo === 'losa') === v));
+  // Las losas van debajo de su estancia, para que al tocarla se vea el color.
+  for (const q of losas) capaSuelos.append(dibujarEquipamientoSvg(q, { simplificado: miniatura }));
   for (const e of piso.datos.espacios) {
     const cls = ['pl-espacio', e.exterior ? 'pl-espacio--exterior' : '', e.suelo === 'gres' ? 'pl-espacio--humedo' : ''].filter(Boolean).join(' ');
     capaSuelos.append(elSvg('polygon', {
@@ -205,7 +208,7 @@ export function construirCapasPlano(piso, {
 
   // 2. Equipamiento fijo
   const capaEq = elSvg('g', { class: 'pl-capa-equipamiento' });
-  for (const q of ordenarEquipamiento(piso.datos.equipamiento)) {
+  for (const q of equipamiento) {
     if (miniatura && (q.tipo === 'muebleBajo' || q.tipo === 'muebleAlto' || q.tipo === 'frente' || q.tipo === 'espejo' || q.tipo === 'grifo' || q.tipo === 'columnaDucha')) continue;
     capaEq.append(dibujarEquipamientoSvg(q, { simplificado: miniatura }));
   }
