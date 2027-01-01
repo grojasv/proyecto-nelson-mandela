@@ -1,4 +1,4 @@
-import { limites } from './geometria.js';
+import { centroInterior, limites } from './geometria.js';
 import { num } from '../nucleo/piso.js';
 import { $, boton, t } from './interfaz.js';
 
@@ -10,7 +10,7 @@ export function capas(piso,camara,entrar) {
   const compactas=()=>movil.matches && camara.aumento<1.4;
   let elegida;
   const etiquetas = estancias.map(e=>{
-    const centro = limites(e.poligono).centro;
+    const centro = centroInterior(e);
     const p = piso.espacioEn(...centro)?.id===e.id ? centro : recorrido.find(s=>s.espacio===e.id)?.en ?? centro;
     const b = boton('',null,()=>{
       if (compactas() && elegida!==b) {
@@ -30,11 +30,11 @@ export function capas(piso,camara,entrar) {
   });
   const mini = $('mini').querySelector('div');
   mini.innerHTML = `<svg viewBox="${[caja.x0-.5,caja.y0-.5,caja.ancho+1,caja.alto+1].join(' ')}" aria-hidden="true">
-    ${espacios.map(e=>'<polygon points="'+e.poligono.join(' ')+'"/>').join('')}
-    ${piso.solidos.filter(s=>s.z[0]===0).map(({caja:[x,y,a,b]})=>'<rect x="'+x+'" y="'+y+'" width="'+(a-x)+'" height="'+(b-y)+'"/>').join('')}
+    ${espacios.map(e=>'<polygon class="zona" points="'+e.poligono.join(' ')+'"/>').join('')}
+    ${piso.solidos.filter(s=>s.z[0]===0).map(({poligono})=>'<polygon style="fill:var(--tinta);stroke:var(--tinta);stroke-width:.055" points="'+poligono.join(' ')+'"/>').join('')}
     <g><path d="M0 0 -1.2 -1.9Q0 -2.6 1.2 -1.9Z"/><circle r=".35"/></g>
   </svg>`;
-  const puntero = mini.querySelector('g'), zonas = mini.querySelectorAll('polygon');
+  const puntero = mini.querySelector('g'), zonas = mini.querySelectorAll('.zona');
   function situar(p,rumbo,e) {
     puntero.setAttribute('transform','translate('+p.join(' ')+') rotate('+rumbo*180/Math.PI+')');
     zonas.forEach((n,i)=>n.classList.toggle('actual',espacios[i]===e));

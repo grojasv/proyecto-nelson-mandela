@@ -38,6 +38,9 @@ Cotas y «entre paredes» salen perpendiculares a una pared que siga los ejes; s
 - `equipamiento[]`: `banera`, `mampara` (`tipoHoja: 'fija' | 'corredera'`), `campana`, `frigorifico`, `torreHorno` (horno y microondas en columna), `lavavajillas`, `celosiaLamas` (pantalla exterior de lamas horizontales), `toldo` (recogido), `climaExterior`, `caldera`, `lavadora`, `barra` (toallero). `armarioEmpotrado` admite `acabado` de madera y `hojas` correderas (`apertura: 'corredera'`).
 - `muebles[]`: `taburete`, `mesaAlta`, `comoda`.
 
+## Calle y acabados
+- `exterior.suelo`: cota de la calle en metros respecto al piso. `edificios[]`: `{caja, giro?, alto, plantas, color, cada?, balcones?}`, con alto desde la calle, color hexadecimal, separación aproximada entre ventanas en metros y balcones opcionales (booleano). `arboles[]`: `{x,y,alto,tipo?}` desde la calle, tipo `arbol1` o `arbol2`. Se mantiene el formato con `jardin` y `edificio`.
+- `espacios[].giro` orienta la textura del suelo en grados sin mover el polígono. `travesano` es la cota desde el suelo terminado. Para la chapa de roble se usa un acabado con `textura: "madera"`.
 - `espacios[].paredesDe`: acabado de las paredes de un lado, si cambia: `{ norte|sur|este|oeste: <acabado> }`, según el lado del espacio donde está la pared en el plano. Las demás siguen `paredes`.
 - `alturas.zocalo.acabado`: acabado del rodapié (sin él, blanco).
 

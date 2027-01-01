@@ -15,7 +15,7 @@ const sal = (n, a) => { fs.writeFileSync(path.join(dir, n + '.bin'), Buffer.from
 const info = { id, huella: huella(piezas), sol: datos.orientacion.sol, atlas: {}, focos: [] };
 
 // lo que tapa y rebota la luz
-const NO = new Set(['vidrio', 'malla', 'barrotes', ...DIBUJOS]);
+const NO = new Set(['vidrio', 'acido', 'malla', 'barrotes', ...DIBUJOS]);
 for (const [nombre, capas] of [['fijo', ['fijo', 'techo', 'ext', 'propio', 'horno']], ['mueble', ['mueble']]]) {
   const g = fundir(piezas.filter((p) => capas.includes(p.capa) && !NO.has(p.mat)), (p) => p.mat), col = [], pos = [], idx = []; let v = 0;
   for (const [mat, q] of g) {
@@ -30,7 +30,7 @@ for (const k in PLANOS) {
   const { cartas, sueltos, n } = partes[k], lado = PLANOS[k].lado, sitio = empaquetar(cartas, PLANOS[k]);
   sal(k + '-sitio', sitio);
   const P = [], U = [];
-  cartas.forEach((c, i) => { for (let e = 0; e < 4; e++) { const p = c.pieza, v = (c.v + e) * 3; for (let m = 0; m < 3; m++) P.push(p.pos[v + m] + p.nor[v + m] * 0.0012); U.push(...uvCarta(sitio, i, e, lado, 0)); } });
+  cartas.forEach((c, i) => { for (let e = 0; e < 4; e++) { const p = c.pieza, v = (c.v + e) * 3; for (let m = 0; m < 3; m++) P.push((c.marco?.[e][m] ?? p.pos[v + m]) + p.nor[c.v * 3 + m] * 0.0012); U.push(...uvCarta(sitio, i, e, lado, 0)); } });
   sal(k + '-cartas-pos', Float32Array.from(P)); sal(k + '-cartas-uv', Float32Array.from(U));
   const N = cartas.flatMap((c) => c.pieza.nor.slice(c.v * 3, c.v * 3 + 3)); sal(k + '-cartas-nor', Float32Array.from(N));
   // vértice suelto: se mete un poco hacia el centro de sus triángulos para no caer justo en el rincón
@@ -49,7 +49,7 @@ for (const k in PLANOS) {
   sal(k + '-sueltos', Q); sal(k + '-sueltos-pieza', piezaDe); info.atlas[k] = { lado, espacios: k === 'fijo' ? cartas.map((c) => (c.pieza.id === 'blanco' || c.pieza.id === 'azulejo' ? c.pieza.espacio : '')) : undefined, cartas: cartas.length, sueltos: n, dens: sitio.escala };
 }
 // luces encendidas: las de las estancias sin ventana
-const conVentana = new Set(datos.huecos.filter((h) => h.cajon !== undefined).flatMap((h) => h.une));
+const conVentana = new Set(datos.huecos.filter((h) => ['ventana','balconera'].includes(h.tipo)).flatMap((h) => h.une));
 for (const p of datos.instalaciones) if (['foco', 'plafon'].includes(p.tipo) && !conVentana.has(p.espacio)) info.focos.push({ tipo: p.tipo, p: [p.x, p.y, p.z], r: p.ancho / 2 });
 for (const q of datos.equipamiento) if (q.luz) info.focos.push({ tipo: 'espejo', caja: q.caja, z: q.z, frente: q.frente });
 fs.writeFileSync(path.join(dir, 'info.json'), JSON.stringify(info, null, 1)); console.log(Object.entries(info.atlas).map(([k, a]) => `${k}: ${a.cartas} cartas, ${a.sueltos} vértices, ${a.dens.toFixed(0)} texel/m`).join(' · '), info.huella, info.focos.length, 'luces');

@@ -4,7 +4,7 @@ import { crearPiso } from '../src/nucleo/piso.js';
 import { crearEscena } from '../src/escena/index.js';
 import { VISTAS } from './vistas.js';
 
-const q = new URLSearchParams(location.search), datos = await (await fetch(`/proyectos/${q.get('id') ?? 'nelson-mandela'}/piso.json`)).json();
+const q = new URLSearchParams(location.search), id = q.get('id') ?? 'nelson-mandela', datos = await (await fetch(`/proyectos/${id}/piso.json`)).json();
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); renderer.setPixelRatio(q.get('px') ? +q.get('px') : Math.min(devicePixelRatio, 2)); document.body.prepend(renderer.domElement);
 if (q.has('limpia')) document.body.classList.add('limpia');
 const escena3 = new THREE.Scene(), camara = new THREE.PerspectiveCamera(60, 1, 0.05, 700), orbita = new OrbitControls(camara, renderer.domElement), $ = (i) => document.getElementById(i);
@@ -13,7 +13,7 @@ const medir = () => { renderer.setSize(innerWidth, innerHeight); camara.aspect =
 const t0 = performance.now(), piso = crearPiso(datos), escena = await crearEscena(piso, { renderer, calidad: q.get('calidad') ?? 'alta', alProgresar: (p) => { $('datos').textContent = `${Math.round(p * 100)} %`; } }), carga = performance.now() - t0;
 escena3.add(escena.raiz);
 let muebles = false, techos = true;
-const vistas = { ...VISTAS, maqueta: { maqueta: true, p: [10.5, 13.5, 11.5], m: [5.2, 3.6, 0.4], f: 40 }, maquetaCenital: { maqueta: true, p: [5.2, 4.2, 15.5], m: [5.2, 3.4, 0], f: 42 } };
+const vistas = VISTAS[id];
 const ver = (n) => { const v = vistas[n]; escena.modo(v.maqueta ? 'maqueta' : 'dentro'); escena.verTechos(techos = !v.maqueta); camara.position.set(v.p[0], v.p[2], v.p[1]); orbita.target.set(v.m[0], v.m[2], v.m[1]); if (!v.maqueta) { const d = orbita.target.clone().sub(camara.position).setLength(0.5); orbita.target.copy(camara.position).add(d); } camara.fov = v.f; camara.updateProjectionMatrix(); orbita.update(); };
 for (const n in vistas) $('vista').add(new Option(n)); $('vista').onchange = (e) => ver(e.target.value);
 $('muebles').onclick = () => escena.ponerMuebles((muebles = !muebles)); $('techos').onclick = () => escena.verTechos((techos = !techos));

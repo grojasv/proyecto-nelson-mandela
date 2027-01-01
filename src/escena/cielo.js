@@ -1,5 +1,6 @@
 // Cielo (fotografía CC0) y vegetación en láminas que giran hacia la cámara.
 import * as THREE from 'three';
+import { aLocal } from '../nucleo/piso.js';
 import { vegetacion } from './partes/exterior.js';
 
 export function crearCielo(textura, escala, sol, solEnFoto, comun) {
@@ -26,10 +27,19 @@ export function crearVegetacion(piso, textura, comun, sol, calidad) {
   let l = vegetacion(piso); if (!l.length) return null; if (calidad === 'media') l = l.filter((p, i) => p.tipo[0] === 'a' || i % 2);
   const g = new THREE.InstancedBufferGeometry(), n = l.length, sitio = new Float32Array(n * 4), hoja = new Float32Array(n * 4);
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = n;
-  const e = piso.datos.exterior.edificio, az = (sol.azimutPlano * Math.PI) / 180, k = Math.tan((sol.altura * Math.PI) / 180), dx = Math.sin(az), dy = -Math.cos(az);
+  const ext = piso.datos.exterior, edificios = ext.edificios ?? (ext.edificio ? [ext.edificio] : []), az = (sol.azimutPlano * Math.PI) / 180, k = Math.tan((sol.altura * Math.PI) / 180), dx = Math.sin(az), dy = -Math.cos(az);
   l.forEach((p, i) => {
-    const [u, v, f] = FICHA[p.tipo], c = e.caja, zc = p.z + p.alto * 0.7; // ¿le tapa el sol el edificio?
-    const t = (c[0] - p.x) / dx, y = p.y + dy * t, sombra = t > 0 && y > c[1] && y < c[3] && zc + k * t < e.cubierta;
+    const [u, v, f] = FICHA[p.tipo], zc = p.z + p.alto * 0.7; // ¿le tapa el sol el edificio?
+    const sombra = edificios.some(e => {
+      const a = aLocal(e,[p.x,p.y]), b = aLocal(e,[p.x+dx,p.y+dy]);
+      let t = 0, fin = Infinity;
+      for (let j=0;j<2;j++) {
+        const d = b[j]-a[j], l = e.caja[j]-a[j], h = e.caja[j+2]-a[j];
+        if (Math.abs(d)<1e-9) { if (l>0 || h<0) return false; continue; }
+        t=Math.max(t,Math.min(l/d,h/d)); fin=Math.min(fin,Math.max(l/d,h/d));
+      }
+      return t<fin && zc+k*t < (e.cubierta ?? (ext.suelo ?? -9)+(e.alto ?? e.altura ?? (e.plantas ?? 5)*3));
+    });
     sitio.set([p.x, p.z - 0.03, p.y, p.alto * f], i * 4); hoja.set([u, v, p.giro ? -1 : 1, sombra ? 0.62 : 1.45], i * 4);
   });
   g.setAttribute('sitio', new THREE.InstancedBufferAttribute(sitio, 4)); g.setAttribute('hoja', new THREE.InstancedBufferAttribute(hoja, 4));

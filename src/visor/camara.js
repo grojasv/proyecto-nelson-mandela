@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { ajustar, limitar, limites, OJOS } from './geometria.js';
+import { planta, aPlano } from '../nucleo/piso.js';
+import { ajustar, atraviesa, limitar, limites, OJOS } from './geometria.js';
 
 const vector = ([x,y,z]) => new T.Vector3(x,z,y);
 const datos = p => [p.x,p.z,p.y];
@@ -25,19 +26,24 @@ export function crearCamara(piso, visita, obtenerEscena) {
   const caja = limites(piso.datos.espacios.flatMap(e=>e.poligono));
   const o = visita.orbita;
   const ventanas = piso.datos.huecos.filter(h=>['ventana','balconera'].includes(h.tipo) && !h.celosia);
-  const muros = piso.solidos.map(({caja:[a,b,u,v],z:[l,h]})=>new T.Box3(vector([a,b,l]),vector([u,v,h])));
-  const recta = new T.Ray(), corte = new T.Vector3();
+  const vanos = ventanas.map(h=>{
+    const [x,y,u,v] = h.caja, eje = u-x>v-y ? 0 : 1;
+    const caja = new T.Box3().setFromPoints(planta(h).flatMap(p=>h.z.map(z=>vector([...p,z]))));
+    const puntos = [.02,.5,.98].map(t=>{
+      const p = [(x+u)/2,(y+v)/2];
+      p[eje]=h.caja[eje]*(1-t)+h.caja[eje+2]*t;
+      return [...aPlano(h,p),limitar(OJOS,h.z[0]+.01,h.z[1]-.01)];
+    });
+    return {caja,puntos};
+  });
   function exterior() {
     if (visita.modo==='maqueta') return false;
     if (piso.espacioEn(...visita.p)?.exterior) return true;
     const frustum = new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse));
-    for (const {caja:[a,b,u,v],z:[l,h]} of ventanas) {
-      if (!frustum.intersectsBox(new T.Box3(vector([a,b,l]),vector([u,v,h])))) continue;
-      for (const x of [a+.01,(a+u)/2,u-.01]) {
-        const p = vector([x,(b+v)*.5,OJOS]);
-        recta.set(c.position,p.clone().sub(c.position).normalize());
-        if (!muros.some(m=>recta.intersectBox(m,corte) && c.position.distanceToSquared(corte)<c.position.distanceToSquared(p))) return true;
-      }
+    const ojo = datos(c.position);
+    for (const {caja,puntos} of vanos) {
+      if (!frustum.intersectsBox(caja)) continue;
+      if (puntos.some(p=>!piso.solidos.some(s=>atraviesa(s,ojo,p)))) return true;
     }
     return false;
   }
@@ -50,8 +56,8 @@ export function crearCamara(piso, visita, obtenerEscena) {
     vertices.push(new T.Vector3(x-caja.centro[0],z,y-caja.centro[1]).applyQuaternion(inversa));
   }
   for (const e of piso.datos.espacios) for (const [x,y] of e.poligono) vertice(x,y,0);
-  for (const {caja:[a,b,u,v],z} of [...piso.solidos,...piso.datos.equipamiento]) {
-    for (const x of [a,u]) for (const y of [b,v]) for (const h of z) vertice(x,y,h);
+  for (const obj of [...piso.solidos,...piso.datos.equipamiento]) {
+    for (const [x,y] of planta(obj)) for (const h of obj.z) vertice(x,y,h);
   }
   let ancho, alto, dx, dy;
   function tamano(w,h,arriba=0,abajo=h) {
