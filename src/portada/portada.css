@@ -261,8 +261,8 @@
     gap: 12px;
   }
   .pt-lamina {
-    aspect-ratio: 16 / 9;
-    max-height: 152px;
+    aspect-ratio: auto;
+    height: 152px;
     padding: 8px;
   }
   .pt-info {
