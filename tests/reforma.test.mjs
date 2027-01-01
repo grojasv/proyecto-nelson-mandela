@@ -63,6 +63,7 @@ test('cada luz horneada corresponde a su malla', () => {
   const casos = [[datos, () => construir(hoy, { recursos })], ...abierta.map((p, i) => [p.datos, () => mallas[i]])];
   for (const [d, malla] of casos) {
     const ruta = `public/escena/luz/${carpetaLuz(d)}/luz.json`; if (!fs.existsSync(new URL(ruta, raiz))) continue; // aún sin hornear
-    assert.equal(JSON.parse(leer(ruta)).huella, huella(malla()), `${carpetaLuz(d)}: hay que volver a hornear (herramientas/LEEME.md)`);
+    const m = malla(); repartir(m); // reparte: marca lo que recibe luz, que es lo que cuenta la huella
+    assert.equal(JSON.parse(leer(ruta)).huella, huella(m), `${carpetaLuz(d)}: hay que volver a hornear (herramientas/LEEME.md)`);
   }
 });
