@@ -219,8 +219,10 @@ export async function crearEscena(piso, { renderer, calidad = 'alta', alProgresa
   // atravesar muros), no del tiempo: el visor deja de dibujar al pararse y una transición a medias se quedaría congelada.
   const metaDe = (x, y) => { const e = piso.espacioEn(x, y); if (!e || e.exterior) return [0.95, 1]; const s = salas.get(e.parteDe ?? e.id); return [(s.artificial ? 1.45 : 2.2) * (0.3 / s.luz.value) ** 0.7, 0.5]; }; // con lámpara, más cerrada: que se vea caer la luz del techo a los rincones
   const tapia = piso.solidos.filter((s) => s.z[0] < 1.5 && s.z[1] > 1.5).map((s) => s.poligono), macizo = (x, y) => tapia.some((p) => dentroPoligono(p, x, y));
+  // la maqueta se ve de una vez, con una sola exposición: se abre si las estancias con ventana son oscuras (un piso con balcón techado), y la calle se cierra lo mismo
+  const conVentana = [...salas.values()].filter((s) => s.caja && !s.artificial && s.luz.value > 1e-3), claridad = Math.exp(conVentana.reduce((t, s) => t + Math.log(s.luz.value), 0) / (conVentana.length || 1)), abrir = Math.max(1, 0.17 / claridad) ** 0.6;
   const exponer = (x, y) => {
-    if (modo === 'maqueta') return [2.1, 1];
+    if (modo === 'maqueta') return [2.1 * abrir, 1 / abrir];
     let [a, b] = metaDe(x, y), n = 1; a = Math.log(a);
     for (let k = 0; k < 12; k++) for (let r = 0.12, c = Math.cos((k * Math.PI) / 6), s = Math.sin((k * Math.PI) / 6); r < 0.62; r += 0.12) { const u = x + c * r, v = y + s * r; if (macizo(u, v)) break; const [p, q] = metaDe(u, v), w = 1 - r; a += Math.log(p) * w; b += q * w; n += w; }
     return [Math.exp(a / n), b / n];
