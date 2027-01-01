@@ -252,7 +252,7 @@
     "loneta": {"nombre": "Loneta beige", "color": "#d8ccb8"}
   },
   "orientacion": {
-    "sol": {"azimutPlano": 128, "altura": 28, "nota": "Ángulo sobre el plano, desde arriba hacia la derecha. Una mañana despejada: el sol entra por el balcón. No está calculado para un día concreto."},
+    "sol": {"azimutPlano": 150, "altura": 28, "nota": "Ángulo sobre el plano, desde arriba hacia la derecha. Un día despejado a media mañana: el sol entra por el balcón y por la cocina. No está calculado para un día concreto."},
     "norteGeografico": null
   },
   "exterior": {
