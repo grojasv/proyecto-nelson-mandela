@@ -1,6 +1,7 @@
 // Escena 3D del piso. Contrato en docs/CONTRATOS.md. La malla sale de los datos; la luz, del horno (herramientas/).
 import * as THREE from 'three';
-import { planta as contorno, aLocal, aPlano, dentroPoligono } from '../nucleo/piso.js';
+import { planta as contorno, aLocal, aPlano, dentroPlanta, dentroPoligono } from '../nucleo/piso.js';
+import { direccion } from './obra.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { construir, repartir, uvCarta, fundir, ATLAS, DIBUJOS } from './malla.js';
 import { crearDescarga } from './descarga.js';
@@ -118,12 +119,20 @@ export async function crearEscena(piso, { renderer, calidad = 'alta', alProgresa
   }
 
   const paños = new Map(), cortes = [];
+  // las ventanas y los toldos se retiran con la fachada en la que están
+  const toldos = datos.equipamiento.filter(q=>q.tipo==='toldo').map(q=>{
+    const [x0,y0,x1,y1] = q.caja, [dx,dy] = direccion(q.frente), atras = .05; // un punto 5 cm detrás de su espalda
+    const p = aPlano(q,[(x0+x1)/2-dx*((x1-x0)/2+atras),(y0+y1)/2-dy*((y1-y0)/2+atras)]);
+    return { id:q.id, muro:datos.muros.find(m=>dentroPlanta(m,...p))?.id };
+  });
   for (const p of piezas) if (p.retirar && !paños.has(p.retirar)) paños.set(p.retirar,caraExterior(piso,p.retirar));
   for (const p of piezas) {
-    const id = piso.hueco.get(p.id)?.muro;
-    if (paños.has(id)) p.retirar=id;
+    const q = piso.hueco.get(p.id) ?? toldos.find(q=>q.id===p.id);
+    if (q && paños.has(q.muro)) p.retirar=q.muro;
   }
-  const fundidas = fundir(piezas, (p) => `${p.capa}|${['ext', 'propio'].includes(p.capa) ? 'exterior' : p.espacio}|${p.mat}` + (p.retirar || p.mostrar ? `|${p.retirar ?? ''}|${p.mostrar ?? ''}` : '')), cambian = [], medibles = [], mallas = [];
+  const grupo = { ext: 'exterior', propio: 'exterior' };
+  if (paños.size) grupo.corte = grupo.recorte = 'fuera'; // con fachadas que se retiran hay muchos trozos de corte, que brillan por sí mismos: no se separan por estancia
+  const fundidas = fundir(piezas, (p) => `${p.capa}|${grupo[p.capa] ?? p.espacio}|${p.mat}` + (p.retirar || p.mostrar ? `|${p.retirar ?? ''}|${p.mostrar ?? ''}` : '')), cambian = [], medibles = [], mallas = [];
   for (const [clave, q] of fundidas) {
     const [capa, espacio, mat, retirar, mostrar] = clave.split('|'), atlas = ATLAS[capa] ?? 'fijo', g = new THREE.BufferGeometry(), uvl = new Float32Array(q.nv * 3), luz = new Uint8Array(q.nv * 3), luz2 = atlas === 'fijo' ? new Uint8Array(q.nv * 3) : null;
     for (const p of q.piezas) {

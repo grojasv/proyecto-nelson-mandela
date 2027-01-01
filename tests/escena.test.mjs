@@ -276,3 +276,24 @@ test('La Femu: techos de exteriores, lamas en x y las dos hojas con travesaño',
     assert.ok(a[1][2]<h.hojas[0].travesano && b[0][2]>h.hojas[0].travesano);
   }
 });
+
+test('La Femu: cada cara de pared es de la estancia que la ve, con su acabado y su rodapié',()=>{
+  const p = crearPiso(femu), o = new Obra();
+  ponerMuros(o,p);
+  const zocalo = femu.alturas.zocalo.acabado, acabados = new Map();
+  for (const q of o.piezas) {
+    if (q.capa!=='fijo' || q.nor[2]) continue;
+    for (let i=0;i<q.idx.length;i+=3) {
+      const c = [0,1,2].map(k=>[0,1,2].reduce((s,j)=>s+q.pos[3*q.idx[i+j]+k],0)/3);
+      if (c[2]<.1 || c[2]>2.2) continue;
+      const e = p.espacioEn(c[0]+.01*q.nor[0],c[1]+.01*q.nor[1]);
+      if (!e) continue;
+      assert.notEqual(q.espacio,'fuera',`${e.id} ${c}`);
+      if (!acabados.has(e.id)) acabados.set(e.id,new Set());
+      acabados.get(e.id).add(q.mat);
+    }
+  }
+  assert.ok(acabados.get('cocina').has('azulejoCocina') && acabados.get('cocina').has('liso')); // paredesDe: dos alicatadas y dos pintadas
+  const conZocalo = new Set(o.piezas.filter(q=>q.id==='rodapie' || q.id==='zocalo').map(q=>{ assert.equal(q.mat,zocalo); return q.espacio; }));
+  assert.ok(conZocalo.has('estar') && !conZocalo.has('cocina') && !conZocalo.has('bano1'),[...conZocalo].join());
+});

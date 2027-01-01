@@ -181,3 +181,15 @@ test('el redondeo a milímetros no tapa el vidrio en fachadas giradas',()=>{
     assert.ok(!p.solidos.some(s=>s.muro===h.muro && atraviesa(s,...extremos)),h.id);
   }
 });
+
+for (const muebles of [true,false]) test('La Femu: se llega andando a cada parada, estancia y balcón ' + (muebles?'con':'sin') + ' muebles',()=>{
+  const nav = navegacion(crearPiso(femu),muebles), entrada = femu.recorrido[0].en;
+  let de = femu.recorrido.at(-1).en;
+  for (const {en,espacio} of femu.recorrido) {
+    const ruta = nav.ruta(de,en);
+    assert.ok(ruta,espacio);
+    for (const p of ruta) { assert.ok(distancia(nav.mover(de,p),p) < 1e-6,espacio); de = p; }
+    assert.deepEqual(de,en);
+  }
+  for (const e of femu.espacios.filter(e=>!e.id.startsWith('armario'))) assert.ok(nav.ruta(entrada,nav.cerca(centroInterior(e),e.id)),e.id);
+});
