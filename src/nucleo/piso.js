@@ -20,6 +20,72 @@ export const dentroPoligono = (p, x, y) => {
   return d;
 };
 
+// --- plantas giradas: la `caja` se escribe sin girar y `giro` (grados, de +x hacia +y) la gira alrededor de su centro
+const marcoDe = (o) => {
+  const c = o.caja ?? [Math.min(...o.poligono.map((p) => p[0])), Math.min(...o.poligono.map((p) => p[1])), Math.max(...o.poligono.map((p) => p[0])), Math.max(...o.poligono.map((p) => p[1]))];
+  const g = ((o.giro ?? 0) * Math.PI) / 180;
+  return { cx: (c[0] + c[2]) / 2, cy: (c[1] + c[3]) / 2, cs: Math.cos(g), sn: Math.sin(g) };
+};
+/** De los ejes sin girar de un objeto al plano, y al revés. */
+export const aPlano = (o, [u, v]) => { if (!o.giro) return [u, v]; const { cx, cy, cs, sn } = marcoDe(o), a = u - cx, b = v - cy; return [cx + a * cs - b * sn, cy + a * sn + b * cs]; };
+export const aLocal = (o, [x, y]) => { if (!o.giro) return [x, y]; const { cx, cy, cs, sn } = marcoDe(o), a = x - cx, b = y - cy; return [cx + a * cs + b * sn, cy - a * sn + b * cs]; };
+/** Contorno real en planta de cualquier objeto con caja (girada o no) o con polígono. */
+export const planta = (o) => o.poligono ?? [[o.caja[0], o.caja[1]], [o.caja[2], o.caja[1]], [o.caja[2], o.caja[3]], [o.caja[0], o.caja[3]]].map((p) => aPlano(o, p));
+export const recto = (o) => !!o.caja && !o.giro;
+export const dentroPlanta = (o, x, y, m = 0) => (o.poligono ? dentroPoligono(o.poligono, x, y) : dentroCaja(o.caja, ...aLocal(o, [x, y]), m));
+/** Distancia de un punto al borde de un polígono y el punto más cercano. */
+export function alBorde(pol, x, y) {
+  let d = Infinity, q = null;
+  for (let i = 0; i < pol.length; i++) {
+    const [x0, y0] = pol[i], [x1, y1] = pol[(i + 1) % pol.length], a = x1 - x0, b = y1 - y0, l = a * a + b * b;
+    const t = l ? Math.min(1, Math.max(0, ((x - x0) * a + (y - y0) * b) / l)) : 0, k = Math.hypot(x - x0 - a * t, y - y0 - b * t);
+    if (k < d) { d = k; q = { p: [x0 + a * t, y0 + b * t], lado: i }; }
+  }
+  return { d, ...q };
+}
+/** Parte convexa de `pol` donde eje·p ≤ tope (signo 1) o ≥ tope (signo −1); k = 0 para x, 1 para y. */
+function mitad(pol, k, tope, signo) {
+  const r = [];
+  pol.forEach((p, i) => {
+    const q = pol[(i + 1) % pol.length], a = (p[k] - tope) * signo, b = (q[k] - tope) * signo;
+    if (a <= 0) r.push(p);
+    if ((a < 0 && b > 0) || (a > 0 && b < 0)) { const t = a / (a - b); r.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+  });
+  return r.length > 2 && areaPoligono(r) > 1e-6 ? r : null;
+}
+/** Como `recortar`, para muros girados o con extremos en ángulo: devuelve prismas convexos sin solape. */
+function recortarGirado(muro, huecos) {
+  let piezas = [{ poligono: planta(muro), z: [...muro.z] }];
+  for (const h of huecos) {
+    const [u0, v0, u1, v1] = h.caja, k = u1 - u0 >= v1 - v0 ? 0 : 1, L = [[u0, u1], [v0, v1]], sig = [];
+    for (const p of piezas) {
+      const c0 = Math.max(p.z[0], h.z[0]), c1 = Math.min(p.z[1], h.z[1]); let medio = p.poligono.map((q) => aLocal(h, q));
+      const trozos = [];
+      if (c1 - c0 > 1e-4) for (const [e, lado, signo] of [[k, 0, 1], [k, 1, -1], [1 - k, 0, 1], [1 - k, 1, -1]]) {
+        if (!medio) break;
+        const fuera = mitad(medio, e, L[e][lado], signo); if (fuera) trozos.push(fuera);
+        medio = mitad(medio, e, L[e][lado], -signo);
+      } else medio = null;
+      if (!medio) { sig.push(p); continue; }
+      const pon = (pol, z) => { if (z[1] - z[0] > 1e-4) sig.push({ poligono: pol.map((q) => aPlano(h, q)), z }); };
+      for (const t of trozos) pon(t, p.z);
+      pon(medio, [p.z[0], c0]); pon(medio, [c1, p.z[1]]);
+    }
+    piezas = sig;
+  }
+  return piezas;
+}
+
+/** Aplica una variante (reforma) a los datos: quita, cambia y pone. Sin variante devuelve los mismos datos. */
+export function conVariante(datos, id, posicion) {
+  const v = id && datos.variantes?.find((k) => k.id === id);
+  if (!v) return datos;
+  const quita = new Set(v.quita ?? []), d = { ...datos, variante: v.id }, cajas = v.posiciones?.find((p) => p.id === posicion)?.cajas ?? v.posiciones?.[0]?.cajas ?? {};
+  for (const k of ['espacios', 'muros', 'huecos', 'equipamiento', 'instalaciones', 'muebles'])
+    d[k] = [...datos[k].filter((o) => !quita.has(o.id)), ...(v.pone?.[k] ?? [])].map((o) => ({ ...o, ...v.cambia?.[o.id], ...(cajas[o.id] && { caja: cajas[o.id] }) }));
+  return d;
+}
+
 /** Resta huecos (cajas 3D) a un muro y devuelve cajas 3D sin solape. */
 function recortar(muro, huecos) {
   let piezas = [{ caja: [...muro.caja], z: [...muro.z] }];
@@ -52,17 +118,18 @@ export function crearPiso(datos) {
   const hueco = new Map(datos.huecos.map((h) => [h.id, h]));
   const H = datos.alturas.libre.valor;
 
-  /** Muros con sus huecos ya restados: [{muro, tipo, caja, z}] */
-  const solidos = datos.muros.flatMap((m) =>
-    recortar(m, datos.huecos.filter((h) => h.muro === m.id)).map((p) => ({ muro: m.id, tipo: m.tipo, ...p })));
+  /** Muros con sus huecos ya restados: [{muro, tipo, poligono, giro, z, caja?}]. `caja` solo en los que están a escuadra. */
+  const solidos = datos.muros.flatMap((m) => {
+    const hs = datos.huecos.filter((h) => h.muro === m.id);
+    return recto(m) ? recortar(m, hs).map((p) => ({ muro: m.id, tipo: m.tipo, giro: 0, poligono: planta(p), ...p })) : recortarGirado(m, hs).map((p) => ({ muro: m.id, tipo: m.tipo, giro: m.giro ?? 0, ...p }));
+  });
 
   /** Falsos techos: volumen entre su cara inferior y el techo general: [{espacio, poligono, z:[z0,z1], fuente, margen}] */
   const falsosTechos = datos.espacios.flatMap((e) => {
     const r = [];
     if (e.techo.z !== null && e.techo.z < H - 1e-3) r.push({ espacio: e.id, poligono: e.poligono, z: [e.techo.z, H], fuente: e.techo.fuente, margen: e.techo.margen });
     for (const t of e.techosBajos ?? []) {
-      const [x0, y0, x1, y1] = t.caja;
-      r.push({ espacio: e.id, poligono: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], z: [t.z, H], fuente: t.fuente, margen: t.margen });
+      r.push({ espacio: e.id, poligono: planta(t), z: [t.z, H], fuente: t.fuente, margen: t.margen });
     }
     return r;
   });
@@ -82,27 +149,32 @@ export function crearPiso(datos) {
   };
 
   const espacioEn = (x, y) => datos.espacios.find((e) => dentroPoligono(e.poligono, x, y))
-    ?? espacio.get(datos.huecos.find((h) => dentroCaja(h.caja, x, y))?.une[0]) ?? null;
+    ?? espacio.get(datos.huecos.find((h) => dentroPlanta(h, x, y))?.une[0]) ?? null;
 
   /** Altura libre en un punto (null al aire libre o fuera). */
   const techoEn = (x, y) => {
-    const h = datos.huecos.find((k) => dentroCaja(k.caja, x, y));
+    const h = datos.huecos.find((k) => dentroPlanta(k, x, y));
     if (h) return h.z[1];
     const e = espacioEn(x, y);
     if (!e) return null;
-    return e.techosBajos?.find((t) => dentroCaja(t.caja, x, y))?.z ?? e.techo.z;
+    return e.techosBajos?.find((t) => dentroPlanta(t, x, y))?.z ?? e.techo.z;
   };
 
   /**
-   * Rectángulos que no se pueden atravesar andando: [{id, caja}].
+   * Contornos que no se pueden atravesar andando: [{id, poligono, caja?}]. `caja` solo si está a escuadra.
    * `muebles`: incluye el mobiliario. Las puertas abiertas no estorban; las de apertura 0, sí.
    */
   const obstaculos = ({ muebles = false } = {}) => {
-    const r = solidos.filter((s) => s.z[0] < 1.2 && s.z[1] > 0.3).map((s) => ({ id: s.muro, caja: s.caja }));
-    for (const h of datos.huecos) if (h.z[0] < 0.3 && h.hojas && !h.hojas.some((o) => o.apertura > 0)) r.push({ id: h.id, caja: h.caja });
-    for (const h of datos.huecos) for (const o of h.hojas ?? []) if (o.tipo === 'fija') r.push({ id: h.id, caja: [o.de, h.caja[1], o.a, h.caja[3]] });
-    for (const q of datos.equipamiento) if (q.z[0] < 1.2 && q.z[1] > 0.3) r.push({ id: q.id, caja: q.caja });
-    if (muebles) for (const f of datos.muebles) if (f.z[1] > 0.1) r.push({ id: f.id, caja: f.caja });
+    const r = solidos.filter((s) => s.z[0] < 1.2 && s.z[1] > 0.3).map((s) => ({ id: s.muro, poligono: s.poligono, caja: s.caja }));
+    const pon = (id, o) => r.push({ id, poligono: planta(o), caja: recto(o) ? o.caja : undefined });
+    const corre = (h) => h.hojas?.some((o) => o.tipo === 'corredera');
+    for (const h of datos.huecos) if (h.z[0] < 0.3 && h.hojas && !corre(h) && !h.hojas.some((o) => o.apertura > 0)) pon(h.id, h);
+    for (const h of datos.huecos) for (const o of h.hojas ?? []) if (o.tipo === 'fija' || o.tipo === 'corredera') { // el trozo de hueco que tapa la hoja, con el giro del hueco entero
+      const [x0, y0, x1, y1] = h.caja, c = x1 - x0 >= y1 - y0 ? [o.de, y0, o.a, y1] : [x0, o.de, x1, o.a];
+      const pol = planta({ caja: c }).map((p) => aPlano(h, p)); r.push({ id: h.id, poligono: pol, caja: h.giro ? undefined : c });
+    }
+    for (const q of datos.equipamiento) if (q.z[0] < 1.2 && q.z[1] > 0.3) pon(q.id, q);
+    if (muebles) for (const f of datos.muebles) if (f.z[1] > 0.1) pon(f.id, f);
     return r;
   };
 
@@ -112,7 +184,14 @@ export function crearPiso(datos) {
     const dx = hasta[0] - x, dy = hasta[1] - y, n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / (radio * 0.4)));
     for (let i = 0; i < n; i++) {
       x += dx / n; y += dy / n;
-      for (let v = 0; v < 3; v++) for (const { caja: [x0, y0, x1, y1] } of obs) {
+      for (let v = 0; v < 3; v++) for (const { caja, poligono } of obs) {
+        if (!caja) {
+          const b = alBorde(poligono, x, y), dentro = dentroPoligono(poligono, x, y);
+          if (!dentro && b.d >= radio) continue;
+          if (b.d > 1e-6) { const k = ((dentro ? -1 : 1) * radio) / b.d; x = b.p[0] + (x - b.p[0]) * k; y = b.p[1] + (y - b.p[1]) * k; }
+          continue;
+        }
+        const [x0, y0, x1, y1] = caja;
         const cx = Math.min(Math.max(x, x0), x1), cy = Math.min(Math.max(y, y0), y1);
         let ex = x - cx, ey = y - cy; const d = Math.hypot(ex, ey);
         if (d >= radio) continue;
@@ -135,9 +214,9 @@ export function crearPiso(datos) {
     if (z) puntosIman.push({ p: [x, y, z], id: e.id, fuente: e.techo.fuente, margen: Math.max(e.techo.margen, datos.fuentes.plano.margen), margenZ: e.techo.margen });
   }
   for (const h of datos.huecos) for (const x of [h.caja[0], h.caja[2]]) for (const y of [h.caja[1], h.caja[3]]) for (const z of h.z)
-    puntosIman.push({ p: [x, y, z], id: h.id, fuente: h.fuente, margen: margenDe(h) });
+    puntosIman.push({ p: [...aPlano(h, [x, y]), z], id: h.id, fuente: h.fuente, margen: margenDe(h) });
   for (const q of datos.equipamiento) for (const x of [q.caja[0], q.caja[2]]) for (const y of [q.caja[1], q.caja[3]]) for (const z of q.z)
-    puntosIman.push({ p: [x, y, z], id: q.id, fuente: q.fuente, margen: margenDe(q) });
+    puntosIman.push({ p: [...aPlano(q, [x, y]), z], id: q.id, fuente: q.fuente, margen: margenDe(q) });
   function centro(e) { const n = e.poligono.length; return e.poligono.reduce((a, [x, y]) => [a[0] + x / n, a[1] + y / n], [0, 0]); }
 
   /** De dónde sale la posición de un punto. Los puntos sueltos toman la fuente de la cara de muro más cercana. */
@@ -147,10 +226,8 @@ export function crearPiso(datos) {
     if (mejor) return { id: mejor.id, fuente: mejor.fuente, margen: mejor.margen, margenZ: mejor.margenZ, iman: true };
     dm = 0.03;
     for (const o of [...datos.huecos, ...datos.equipamiento, ...datos.muros]) {
-      const [x0, y0, x1, y1] = o.caja;
       if (z < o.z[0] - 0.03 || z > o.z[1] + 0.03) continue;
-      const fuera = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1));
-      const d = fuera > 0 ? fuera : Math.min(x - x0, x1 - x, y - y0, y1 - y);
+      const { d } = alBorde(planta(o), x, y);
       if (d < dm) { dm = d; mejor = o; }
     }
     if (mejor) return { id: mejor.id, fuente: mejor.fuente, margen: margenDe(mejor), iman: false };
