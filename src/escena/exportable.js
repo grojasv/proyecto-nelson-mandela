@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Obra } from './obra.js';
 import { fundir, DIBUJOS } from './malla.js';
-import { rectangulos, carasVistas, clasePared, pintarCara } from './partes/muros.js';
+import { oblicuo, ponerPrismas, rectangulos, carasVistas, clasePared, pintarCara } from './partes/muros.js';
 import { ponerHuecos } from './partes/huecos.js';
 import { ponerEquipamiento, ponerInstalaciones } from './partes/equipo.js';
 import { ponerMuebles } from './partes/muebles.js';
@@ -14,16 +14,8 @@ const CON_TEXTURA = new Set(['roble', 'gres', 'gresExterior', 'azulejo', 'madera
 /** Piezas ligeras con id de los datos. Sin Three.js, para poder comprobarlas en los tests. */
 export function piezasParaExportar(piso, { muebles = false, recursos = {} } = {}) {
   const { datos } = piso, o = new Obra({ detalle: 0, recursos }), ac = datos.acabados;
-  const cortes = [0, 1, 2].map((k) => datos.espacios.filter((e) => e.paredes === 'azulejo').flatMap((e) => (k < 2 ? e.poligono.map((p) => p[k]) : [e.techo.z])));
-  for (const s of piso.solidos) { // cada muro, una caja cerrada; lo que da a un baño lleva su azulejo
-    o.en({ id: s.muro, capa: 'fijo' }); const [x0, y0, x1, y1] = s.caja;
-    for (const c of carasVistas([[[x0, y0, s.z[0]], [x1, y1, s.z[1]]]], [], (p, n) => (n[2] ? 'blanco' : clasePared(piso, p)), cortes)) pintarCara(o, c, c.clase, ac);
-  }
-  for (const e of datos.espacios) { // suelo de cada espacio, como losa fina bajo la cota 0
-    o.en({ id: e.id, capa: 'fijo' }).con(e.suelo, '#ffffff', 0.5);
-    for (const [x0, y0, x1, y1] of rectangulos(e.poligono)) o.caja([x0, y0, -0.02], [x1, y1, 0]);
-  }
-  piso.falsosTechos.forEach((f, i) => { o.en({ id: `techo-${f.espacio}-${i}`, capa: 'techo' }).con('liso', ac.blanco.color, 0.9); for (const [x0, y0, x1, y1] of rectangulos(f.poligono)) o.caja([x0, y0, f.z[0]], [x1, y1, f.z[1]]); });
+  if (oblicuo(piso)) ponerPrismas(o, piso, true);
+  else obraRecta(o, piso, datos, ac);
   ponerHuecos(o, piso); ponerEquipamiento(o, piso); ponerInstalaciones(o, piso); if (muebles) ponerMuebles(o, piso);
   return o.piezas.filter((p) => p.idx.length && p.mat !== 'malla' && !DIBUJOS.has(p.mat));
 }
@@ -36,8 +28,8 @@ export function grupoParaExportar(piso, { texturas = {}, medias = {}, ...opcione
     return fotos.get(k);
   };
   const mat = (p) => {
-    const t = tinte(p.mat, ac) ?? [1, 1, 1], c = p.col.map((v, i) => v * t[i]), k = [p.mat === 'vidrio', p.mat === 'espejo', ...c.map((v) => v.toFixed(3)), p.r, p.m].join();
-    if (!mats.has(k)) { const m = new THREE.MeshStandardMaterial({ roughness: p.mat === 'espejo' ? 0.05 : p.r, metalness: p.m }); m.color.setRGB(...c); m.name = p.mat === 'vidrio' ? 'vidrio' : `${p.mat}-${m.color.getHexString()}`; if (foto(p.mat)) { const k = medias[p.mat]; m.map = foto(p.mat); m.color.setRGB(...c.map((v, i) => Math.min(1, v / k[i]))); } if (p.mat === 'vidrio') { m.transparent = true; m.opacity = 0.18; m.roughness = 0.05; m.side = THREE.DoubleSide; } mats.set(k, m); }
+    const t = tinte(p.mat, ac) ?? [1, 1, 1], c = p.col.map((v, i) => v * t[i]), k = [p.mat, ...c.map((v) => v.toFixed(3)), p.r, p.m].join();
+    if (!mats.has(k)) { const m = new THREE.MeshStandardMaterial({ roughness: p.mat === 'espejo' ? 0.05 : p.r, metalness: p.m }); m.color.setRGB(...c); m.name = p.mat === 'vidrio' ? 'vidrio' : `${p.mat}-${m.color.getHexString()}`; if (foto(p.mat)) { const k = medias[p.mat]; m.map = foto(p.mat); m.color.setRGB(...c.map((v, i) => Math.min(1, v / k[i]))); } if (p.mat === 'acido') { m.transparent = true; m.opacity = .8; } if (p.mat === 'vidrio') { m.transparent = true; m.opacity = 0.18; m.roughness = 0.05; m.side = THREE.DoubleSide; } mats.set(k, m); }
     return [k, mats.get(k)];
   };
   const usado = new Map(), f = fundir(piezasParaExportar(piso, opciones), (p) => { const [k, m] = mat(p), c = p.id + '\n' + k; usado.set(c, [p.id, m]); return c; });
@@ -49,4 +41,17 @@ export function grupoParaExportar(piso, { texturas = {}, medias = {}, ...opcione
   }
   for (const [id, g] of grupos) if (g.children.length === 1) { const m = g.children[0]; raiz.remove(g); g.remove(m); m.name = id; raiz.add(m); }
   return raiz;
+}
+
+function obraRecta(o, piso, datos, ac) {
+  const cortes = [0, 1, 2].map((k) => datos.espacios.filter((e) => e.paredes === 'azulejo').flatMap((e) => (k < 2 ? e.poligono.map((p) => p[k]) : [e.techo.z])));
+  for (const s of piso.solidos) { // cada muro, una caja cerrada; lo que da a un baño lleva su azulejo
+    o.en({ id: s.muro, capa: 'fijo' }); const [x0, y0, x1, y1] = s.caja;
+    for (const c of carasVistas([[[x0, y0, s.z[0]], [x1, y1, s.z[1]]]], [], (p, n) => (n[2] ? 'blanco' : clasePared(piso, p)), cortes)) pintarCara(o, c, c.clase, ac);
+  }
+  for (const e of datos.espacios) { // suelo de cada espacio, como losa fina bajo la cota 0
+    o.en({ id: e.id, capa: 'fijo' }).con(e.suelo, '#ffffff', 0.5);
+    for (const [x0, y0, x1, y1] of rectangulos(e.poligono)) o.caja([x0, y0, -0.02], [x1, y1, 0]);
+  }
+  piso.falsosTechos.forEach((f, i) => { o.en({ id: `techo-${f.espacio}-${i}`, capa: 'techo' }).con('liso', ac.blanco.color, 0.9); for (const [x0, y0, x1, y1] of rectangulos(f.poligono)) o.caja([x0, y0, f.z[0]], [x1, y1, f.z[1]]); });
 }

@@ -1,6 +1,6 @@
 // Muros, suelos, techos y zócalos: la superficie vista de la unión de todas las cajas del piso.
 // Las caras que se tocan desaparecen y las que siguen en el mismo plano se juntan, así no hay costuras ni caras dobles.
-import { dentroPoligono, dentroCaja } from '../../nucleo/piso.js';
+import { dentroPoligono, dentroCaja, planta, aLocal, recto } from '../../nucleo/piso.js';
 
 const E = 1e-4;
 const unicos = (l) => [...l].sort((a, b) => a - b).filter((v, i, a) => !i || v - a[i - 1] > 2e-4);
@@ -63,10 +63,13 @@ export function carasVistas(cajas, tapan, clasificar, cortes = [[], [], []]) {
 export const clasePared = (piso, [x, y, z]) => { const e = piso.datos.espacios.find((k) => k.paredes === 'azulejo' && z < k.techo.z && dentroPoligono(k.poligono, x, y)); return e ? 'azulejo' : 'blanco'; };
 
 /** Dibuja una cara de carasVistas con el acabado `sup`. */
-export function pintarCara(o, c, sup, ac, { luz = 0, dens = 1 } = {}) {
-  if (ac[sup] && ['azulejo', 'gres', 'roble'].includes(sup)) o.con(sup, '#ffffff', { azulejo: 0.32, gres: 0.5, roble: 0.62 }[sup]);
-  else o.con('liso', { fachada: '#e6e3dc', canto: '#d9d5cd', corte: '#aaa59d' }[sup] ?? ac.blanco.color, 0.92);
+function acabado(o, sup, ac, luz) {
+  if (ac[sup] && ['azulejo', 'gres', 'roble', 'gresExterior'].includes(sup)) o.con(sup, '#ffffff', { azulejo: 0.32, gres: 0.5, gresExterior: 0.7, roble: 0.62 }[sup]);
+  else o.con('liso', { fachada: '#e6e3dc', canto: '#d9d5cd', corte: '#aaa59d' }[sup] ?? ac.blanco?.color ?? '#f5f4f0', 0.92);
   if (luz) o.ac.emite = luz;
+}
+export function pintarCara(o, c, sup, ac, { luz = 0, dens = 1 } = {}) {
+  acabado(o, sup, ac, luz);
   const i = (c.e + 1) % 3, j = (c.e + 2) % 3, n = [0, 0, 0]; n[c.e] = c.signo;
   const q = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) => { const p = [0, 0, 0]; p[c.e] = c.plano; p[i] = c.s[u]; p[j] = c.t[v]; return p; });
   o.quad(q, n, q.map((p) => (c.e === 2 ? [p[0], p[1]] : c.e === 0 ? [p[1], p[2]] : [p[0], p[2]])), { dens });
@@ -83,7 +86,14 @@ export function volumenes(piso) {
 }
 
 
+export function oblicuo({ datos, falsosTechos }) {
+  return datos.muros.some(m => !recto(m)) || datos.huecos.some(h => h.giro) ||
+    [...datos.espacios, ...falsosTechos].some(({ poligono: p, giro }) => giro ||
+      p.some(([x,y], i) => { const [u,v] = p[(i+1)%p.length]; return x !== u && y !== v; }));
+}
+
 export function ponerMuros(o, piso) {
+  if (oblicuo(piso)) return ponerPrismas(o, piso);
   const { datos } = piso, ac = datos.acabados, V = volumenes(piso), todo = [...V.muros, ...V.falsos, ...V.suelo, ...V.cubierta];
   const dentro = datos.espacios.filter((e) => !e.exterior);
   const cortes = [0, 1].map((k) => dentro.flatMap((e) => e.poligono.map((p) => p[k]))); cortes.push([]);
@@ -161,4 +171,191 @@ export function ponerMuros(o, piso) {
     o.en({ id: e.id, espacio: e.id, capa: 'fijo' }).con(e.suelo, '#ffffff', 0.7);
     o.quad([[x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0]], [0, 0, 1], [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
   }
+}
+
+// Barrido en planta. Entre dos vértices o cruces consecutivos las aristas
+// conservan su orden. Cada par delimita un trapecio (a veces triangular).
+// Las dos franjas comparten TODOS los nodos de su frontera, incluso en las T.
+const EPS = 1e-8;
+const niveles = valores => valores.sort((a,b) => a-b).filter((v,i,l) => !i || v-l[i-1] > EPS);
+function celdas(poligonos, clasificar) {
+  const xs = [], aristas = [];
+  for (const pol of poligonos) pol.forEach(([x,y], i) => {
+    const [u,v] = pol[(i+1)%pol.length];
+    xs.push(x);
+    if (Math.abs(u-x) < EPS) return;
+    const m = (v-y)/(u-x), a = Math.min(x,u), b = Math.max(x,u), en = t => y + (t-x)*m;
+    for (const r of aristas) {
+      const l = Math.max(a,r.a), h = Math.min(b,r.b);
+      if (h <= l || r.m === m) continue;
+      const t = l + (r.en(l)-en(l))/(m-r.m);
+      if (t > l && t < h) xs.push(t);
+    }
+    aristas.push({ a,b,m,en });
+  });
+  const cortes = niveles(xs).map(x => {
+    const ys = niveles(aristas.filter(r => x >= r.a-EPS && x <= r.b+EPS).map(r => r.en(x)));
+    return { x, puntos: ys.map(y => [x,y]) };
+  });
+  const lista = [];
+  for (let i=1; i<cortes.length; i++) {
+    const a = cortes[i-1], b = cortes[i], x = (a.x+b.x)/2;
+    const activas = aristas.filter(r => r.a < x && x < r.b).sort((r,s) => r.en(x)-s.en(x));
+    for (let j=1; j<activas.length; j++) {
+      const r = activas[j-1], s = activas[j];
+      if (s.en(x)-r.en(x) < EPS) continue;
+      const datos = clasificar(x, (s.en(x)+r.en(x))/2);
+      if (!datos) continue;
+      const lado = c => c.puntos.filter(([,y]) => y >= r.en(c.x)-EPS && y <= s.en(c.x)+EPS);
+      const pol = [...lado(a).reverse(), ...lado(b)];
+      lista.push({ pol, datos });
+    }
+  }
+  return lista;
+}
+
+/** Frontera de la unión. Las columnas vecinas comparten la misma división en altura.
+ * Una cara de muro tapada solo por techo se reserva para el corte de la maqueta. */
+function frontera(celdas, z, cara, recortar = false) {
+  // Si se retira la fachada quedan a la vista su base y los testeros de
+  // los muros contiguos. Solo se encienden al mirar desde ese lado.
+  function visible(a,b) {
+    return a && (!b || (!a.techo && (b.techo || (recortar && b.retirar && b.retirar!==a.retirar))));
+  }
+  const lados = new Map();
+  for (const {pol, datos} of celdas) {
+    for (let i=0; i<z.length; i++) {
+      const abajo = datos[i-1], arriba = datos[i];
+      if (abajo === arriba) continue;
+      const tapa = (a,b,s) => {
+        if (visible(a,b)) cara(a, !!b, pol.map(p => [...p,z[i]]), [0,0,s], b?.retirar);
+      };
+      tapa(abajo,arriba,1); tapa(arriba,abajo,-1);
+    }
+    pol.forEach((p,i) => {
+      const q = pol[(i+1)%pol.length], k = p+';'+q;
+      lados.set(k, { p,q,datos });
+    });
+  }
+  for (const {p,q,datos} of lados.values()) {
+    const vecino = lados.get(q+';'+p)?.datos;
+    const dx = q[0]-p[0], dy = q[1]-p[1], l = Math.hypot(dx,dy);
+    datos.forEach((a,i) => {
+      const b = vecino?.[i];
+      if (!visible(a,b)) return;
+      cara(a, !!b, [[...p,z[i]],[...q,z[i]],[...q,z[i+1]],[...p,z[i+1]]], [dy/l,-dx/l,0], b?.retirar);
+    });
+  }
+}
+
+// Una sola proyección métrica por paño. La carta rectangular del horno
+// puede contener muchos triángulos, sin repetir luz en los bordes interiores.
+function paneles(o) {
+  const grupos = new Map();
+  function agregar(q,n,uv,dens=1) {
+    const d = n.reduce((s,v,i) => s+v*q[0][i],0);
+    const clave = [o.ctx.id,o.ctx.espacio,o.ctx.capa,o.ctx.retirar,o.ctx.mostrar,o.ac.mat,...[...n,d].map(v => Math.round(v*1e6))].join('|');
+    if (!grupos.has(clave)) grupos.set(clave, { p:o.pieza(), dens, n, origen:q[0] });
+    const { p } = grupos.get(clave);
+    const vertice = v => o._v(p,v,n,...uv(v));
+    const indices = q.map(vertice);
+    if (n[2] && q.length>3) {
+      // Abanico interior para conservar los puntos colineales de los dos lados.
+      const centro = vertice(q[0].map((_,k) => q.reduce((s,v) => s+v[k],0)/q.length));
+      indices.forEach((v,i) => p.idx.push(centro,v,indices[(i+1)%q.length]));
+    } else {
+      p.idx.push(...indices.slice(0,3));
+      if (q.length===4) p.idx.push(indices[0],indices[2],indices[3]);
+    }
+  }
+  function cartas() {
+    for (const {p,dens,n,origen} of grupos.values()) {
+      if (p.emite || !o.detalle) continue;
+      const u = n[2] ? [1,0,0] : [-n[1],n[0],0], v = n[2] ? [0,1,0] : [0,0,1];
+      const proyectar = e => {
+        const a = [];
+        for (let i=0; i<p.pos.length; i+=3) a.push(e.reduce((s,k,j) => s+k*(p.pos[i+j]-origen[j]),0));
+        return [Math.min(...a),Math.max(...a),a];
+      };
+      const [x,X,U] = proyectar(u), [y,Y,V] = proyectar(v), w = X-x, h = Y-y;
+      if (Math.max(w,h)<.3 || Math.min(w,h)<.004) continue;
+      const marco = [[x,y],[X,y],[X,Y],[x,Y]].map(([a,b]) => origen.map((k,i) => k+a*u[i]+b*v[i]));
+      p.cartas.push({ v:0, w,h,dens,marco, uv:U.map((a,i) => [(a-x)/w,(V[i]-y)/h]) });
+    }
+  }
+  return { agregar, cartas };
+}
+
+export function ponerPrismas(o,piso,exportar=false) {
+  const { datos, solidos, falsosTechos } = piso, ac = datos.acabados, H = datos.alturas.libre.valor, F = exportar ? .02 : datos.alturas.forjado.valor;
+  const muros = datos.muros.map(planta), huecos = datos.huecos.map(h => ({ ...h, poligono:planta(h) }));
+  const falsos = falsosTechos.map((f,i) => ({ ...f, techo:true, id:'techo-'+f.espacio+'-'+i }));
+  const z = niveles([-F,0,H,...(exportar ? [] : [H+F]), ...[...solidos,...falsos].flatMap(s => s.z)]);
+  const macizos = solidos.map(s => ['fachada','medianera'].includes(s.tipo) && !exportar ? {...s,retirar:s.muro} : s);
+  const cubierta = { techo:true }, panel = paneles(o);
+  const columnas = celdas([...muros,...[...datos.espacios,...solidos,...falsos,...huecos].map(s => s.poligono)], (x,y) => {
+    const e = datos.espacios.find(e => dentroPoligono(e.poligono,x,y)), muro = muros.some(p => dentroPoligono(p,x,y));
+    if (!e && !muro) return;
+    const suelo = { suelo:true, e:e ?? piso.espacioEn(x,y) };
+    const piezas = [...macizos,...falsos].filter(s => dentroPoligono(s.poligono,x,y));
+    return z.slice(1).map((b,i) => {
+      const h = (z[i]+b)/2;
+      if (h<0) return suelo;
+      if (h>H && !exportar && (muro || !e?.exterior)) return cubierta;
+      return piezas.find(s => h>s.z[0] && h<s.z[1]);
+    });
+  });
+  frontera(columnas,z,(s,corte,q,n,mostrar) => {
+    if (exportar && corte) return;
+    const [x,y,h] = n.map((v,k) => q.reduce((a,p) => a+p[k],0)/q.length + v*.0001);
+    const e = s.suelo && n[2]>0 ? s.e : piso.espacioEn(x,y);
+    const espacio = e?.id ?? 'fuera', capa = mostrar ? 'recorte' : corte ? 'corte' : s.techo ? 'techo' : 'fijo';
+    let sup;
+    if (corte) sup = mostrar || n[2]>0 ? 'corte' : 'blanco';
+    else if (s.suelo) sup = n[2]>0 ? e?.suelo ?? 'canto' : 'canto';
+    else if (s.techo) sup = n[2]<0 ? 'techo' : 'canto';
+    else if (n[2]) sup = n[2]<0 ? 'techo' : 'blanco';
+    else sup = !e || e.exterior ? 'fachada' : dentroPoligono(e.poligono,x,y) ? e.paredes : 'blanco';
+    o.en({ id:exportar ? s.muro ?? s.id ?? s.e?.id ?? sup : sup, espacio, capa, retirar:s.retirar, mostrar });
+    acabado(o,sup,ac,corte ? .75 : 0);
+    const uv = n[2] ? p => {
+      const [a,b] = e?.giro ? aLocal(e,p) : p;
+      return ac[sup]?.sentido === 'x' ? [b,a] : [a,b];
+    } : ([a,b,c]) => [b*n[0]-a*n[1],c];
+    panel.agregar(q,n,uv,espacio==='fuera' ? .15 : 1);
+  },!exportar);
+  o.en({ retirar:undefined, mostrar:undefined });
+  panel.cartas();
+  if (!exportar) zocalos(o,piso);
+}
+
+// Se recorta la unión de las bandas de rodapié contra las estancias y los
+// obstáculos. Así el inglete queda cerrado también en una esquina oblicua.
+function zocalos(o,piso) {
+  const {datos} = piso, g = .012, alto = datos.alturas.zocalo.valor;
+  const salas = datos.espacios.filter(e => e.suelo==='roble' && !e.parteDe);
+  if (!salas.length || !alto) return;
+  const paredes = piso.solidos.filter(s => s.z[0]<alto && s.z[1]>0).map(s => s.poligono);
+  const bandas = paredes.flatMap(pol => pol.map(([x,y],i) => {
+    const [u,v] = pol[(i+1)%pol.length], l = Math.hypot(u-x,v-y), a = g*(u-x)/l, b = g*(v-y)/l;
+    return [[x-a+b,y-b-a],[u+a+b,v+b-a],[u+a-b,v+b+a],[x-a-b,y-b+a]];
+  }));
+  const estorbos = datos.equipamiento.filter(q => q.z[0]<alto || ['muebleBajo','horno'].includes(q.tipo)).map(planta);
+  for (const h of datos.huecos) if (h.z[0]<alto) {
+    const [x,y,u,v] = h.caja, t = h.tapeta ?? 0, a = u-x>v-y ? t : .05, b = u-x>v-y ? .05 : t;
+    estorbos.push(planta({ caja:[x-a,y-b,u+a,v+b], giro:h.giro }));
+  }
+  const c = celdas([...salas.map(e=>e.poligono),...bandas,...paredes,...estorbos],(x,y) => {
+    const en = p => dentroPoligono(p,x,y);
+    const sala = salas.find(e => en(e.poligono));
+    if (sala && bandas.some(en) && !paredes.some(en) && !estorbos.some(en)) return [sala];
+  });
+  const panel = paneles(o);
+  frontera(c,[0,alto],(e,_,q,n) => {
+    if (n[2]<0) return;
+    if (!n[2] && paredes.some(p => dentroPoligono(p,...[0,1].map(k => (q[0][k]+q[1][k])/2+n[k]*1e-5)))) return;
+    o.en({ id:'zocalo', espacio:e.id, capa:'fijo' }).con('liso', datos.acabados.lacadoBlanco?.color ?? '#f4f4f2', .45);
+    panel.agregar(q,n,([x,y])=>[x,y]);
+  });
+  panel.cartas();
 }

@@ -29,7 +29,7 @@ export function repartir(piezas) {
     if (!a || p.emite || SIN_LUZ.has(p.mat)) continue;
     const n = p.pos.length / 3, libre = new Uint8Array(n).fill(1);
     p.luz = { carta: new Int32Array(n).fill(-1), esquina: new Uint8Array(n), suelto: new Int32Array(n).fill(-1) };
-    for (const c of p.cartas) { for (let k = 0; k < 4; k++) { p.luz.carta[c.v + k] = a.cartas.length; p.luz.esquina[c.v + k] = k; libre[c.v + k] = 0; } a.cartas.push({ ...c, pieza: p }); }
+    for (const c of p.cartas) { for (let k = 0; k < (c.uv?.length ?? 4); k++) { p.luz.carta[c.v + k] = a.cartas.length; if (!c.uv) p.luz.esquina[c.v + k] = k; libre[c.v + k] = 0; } a.cartas.push({ ...c, pieza: p }); }
     for (let i = 0; i < n; i++) if (libre[i]) { p.luz.suelto[i] = a.n++; a.sueltos.push(p, i); }
   }
   return r;
@@ -57,7 +57,7 @@ const ESQ = [[0, 0], [1, 0], [1, 1], [0, 1]];
 /** uv de una esquina de carta. borde: 0.5 = centro del primer texel (para dibujar), 0 = borde (para hornear). */
 export function uvCarta(sitio, carta, esquina, lado, borde = 0.5) {
   const x = sitio[carta * 4], y = sitio[carta * 4 + 1], w = sitio[carta * 4 + 2], hh = sitio[carta * 4 + 3], h = hh & 32767, g = hh >> 15;
-  let [u, v] = ESQ[esquina]; if (g) [u, v] = [v, u];
+  let [u, v] = Array.isArray(esquina) ? esquina : ESQ[esquina]; if (g) [u, v] = [v, u];
   return [(x + borde + u * (w - 2 * borde)) / lado, (y + borde + v * (h - 2 * borde)) / lado];
 }
 

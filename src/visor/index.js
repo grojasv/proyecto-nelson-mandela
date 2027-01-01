@@ -6,7 +6,7 @@ import { cargar } from './modulos.js';
 import { $, t, icono, modos, montarUI, crearAviso } from './interfaz.js';
 import { crearVisita } from './visita.js';
 import { crearCamara } from './camara.js';
-import { limites } from './geometria.js';
+import { centroInterior } from './geometria.js';
 import { controles } from './controles.js';
 import { capas } from './capas.js';
 import { crearMedidas } from './medidas.js';
@@ -269,7 +269,7 @@ async function preparar() {
   function entrar(e) {
     if (!escena) return;
     const parada=datos.recorrido.find(p=>p.espacio===e.id);
-    const destino=parada?.en??limites(e.poligono).centro;
+    const destino=parada?.en??centroInterior(e);
     // El distribuidor está en el tramo de entrada al salón, sin parada propia.
     const mira=parada?.mira ?? datos.recorrido.find(p=>p.espacio==='estar')?.en;
     quitarConsejo(); normalizar();

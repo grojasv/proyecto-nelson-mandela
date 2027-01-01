@@ -1,5 +1,5 @@
 import { textos } from '../i18n/index.js';
-import { num, cmMargen } from '../nucleo/piso.js';
+import { num, cmMargen, aLocal, aPlano, alBorde } from '../nucleo/piso.js';
 export const t = textos('visor');
 export const identificador = () => crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
 export const $ = id => document.getElementById(id);
@@ -122,14 +122,12 @@ export function describir(piso,m,conTotal=true) {
     if (!h || !['balconera','ventana'].includes(h.tipo)) continue;
     const [x,y,u,v]=h.caja, eje=u-x>v-y?1:0;
     const [a,b]=i===0?[m.a,m.b]:[m.b,m.a];
-    if (a[1-eje]!==b[1-eje] || a[eje]===b[eje] || a[2]!==b[2]) continue;
+    const A=aLocal(h,a), B=aLocal(h,b);
+    if (Math.abs(A[1-eje]-B[1-eje])>1e-6 || Math.abs(A[eje]-B[eje])<1e-6 || a[2]!==b[2]) continue;
     componentes.push(t(h.tipo));
-    const margenInterior=Math.sign(a[eje]-b[eje])*.001;
-    const interior=[...b]; interior[eje]+=margenInterior;
-    const sala=piso.espacioEn(...interior);
-    const enPared=piso.solidos.some(({caja,z})=>b[2]>=z[0] && b[2]<=z[1] &&
-      b[1-eje]>=caja[1-eje] && b[1-eje]<=caja[3-eje] &&
-      (b[eje]===caja[eje] || b[eje]===caja[eje+2]));
+    B[eje]+=Math.sign(A[eje]-B[eje])*.001;
+    const sala=piso.espacioEn(...aPlano(h,B));
+    const enPared=piso.solidos.some(({poligono,z})=>b[2]>=z[0] && b[2]<=z[1] && alBorde(poligono,...b).d<1e-6);
     if (enPared && sala && !h.une.includes(sala.id)) {
       componentes.push(t('paredDe',{nombre:sala.nombre}));
     }

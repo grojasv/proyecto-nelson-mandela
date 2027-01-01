@@ -125,3 +125,46 @@ test('la cámara incluye el exterior y recorta la línea de fondo detrás del ob
   const [x,y]=camara.recortar(a,b);
   assert.ok(Number.isFinite(x) && y>844);
 });
+
+import { datosGirados } from './girado.test.mjs';
+import { aPlano, dentroPoligono } from '../src/nucleo/piso.js';
+import { atraviesa, centroInterior } from '../src/visor/geometria.js';
+test('imán sobre el canto oblicuo y medición al muro real, incluso con caja de corte sobredimensionada',()=>{
+  const p = crearPiso(datosGirados), t = Math.tan(Math.PI/36);
+  for (const y of [.25,1.9,2.7]) {
+    const [a,b] = entreParedes(p,[2.8,y,1],0);
+    assert.ok(distancia(a,[0,y])<1e-10 && distancia(b,[4-y*t,y])<1e-10);
+  }
+  const v = [4-t*2.7,2.7,0];
+  const q = ajustar(p,[v[0]-.02,v[1]-.02*t,.01],.05);
+  assert.ok(distancia(v,q)<1e-9 && q[2]===0);
+  const h = datosGirados.huecos[0], a = aPlano(h,[3.72,1.3]), b = aPlano(h,[3.73,1.3]);
+  assert.ok(distancia(ajustar(p,[...b,.01],.05),a)<1e-9);
+});
+test('la ruta rodea la mesa girada y la cámara ve por el hueco, sin atravesar el dintel',()=>{
+  const p = crearPiso(datosGirados), nav = navegacion(p,true);
+  let de = [.35,1.25];
+  const ruta = nav.ruta(de,[3,1.25]);
+  assert.ok(ruta.length>1);
+  for (const a of ruta) {
+    assert.ok(distancia(nav.mover(de,a),a)<1e-6);
+    de=a;
+  }
+  const mira = z=>p.solidos.some(s=>atraviesa(s,[2,1.8,z],[5,1.8,z]));
+  assert.equal(mira(1.55),false);
+  assert.equal(mira(2.4),true);
+  const v = {modo:'paseo',p:[3,1.8],rumbo:Math.PI/2,cabeceo:0,orbita:{}};
+  const camara = crearCamara(p,v);
+  for (const [w,h] of [[390,844],[1280,800]]) {
+    v.modo='paseo'; camara.tamano(w,h); camara.actualizar(); assert.ok(camara.exterior());
+    v.modo='maqueta'; camara.actualizar(); assert.ok(!camara.exterior());
+    for (const s of p.solidos) for (const v of s.poligono) for (const z of s.z) {
+      const [x,y] = camara.proyectar([...v,z]);
+      assert.ok(x>0 && x<w && y>0 && y<h);
+    }
+  }
+});
+test('el rótulo de la estancia en L con testero oblicuo cae dentro',()=>{
+  const poligono = [[0,0],[4,.3],[4,1],[1,1],[1,5],[0,5]];
+  assert.ok(dentroPoligono(poligono,...centroInterior({poligono})));
+});
