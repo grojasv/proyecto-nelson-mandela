@@ -1,4 +1,5 @@
 import test from 'node:test';
+import indice from '../proyectos/indice.json' with { type: 'json' };
 import assert from 'node:assert/strict';
 import {
   crearAlmacen,
@@ -51,9 +52,9 @@ const ejemplo = {
   campoFuturo: { versionExtra: 2, etiquetas: ['reforma', 'cocina'] },
 };
 
-test('ida y vuelta completa en almacenamiento, archivo y enlace comprimido conservando cambios y campos desconocidos', async () => {
-  const alm = crearAlmacen('nelson-mandela', crearStorageMemoria());
-  const guardada = alm.guardar(ejemplo);
+for (const { id } of indice) test(id + ': ida y vuelta completa en almacenamiento, archivo y enlace comprimido conservando cambios y campos desconocidos', async () => {
+  const alm = crearAlmacen(id, crearStorageMemoria());
+  const guardada = alm.guardar({ ...ejemplo, proyecto: id });
   assert.equal(guardada.formato, FORMATO_ACTUAL);
   assert.equal(alm.lista().length, 1);
   assert.deepEqual(alm.leer(guardada.id).cambios, ejemplo.cambios);
@@ -72,8 +73,9 @@ test('ida y vuelta completa en almacenamiento, archivo y enlace comprimido conse
   assert.deepEqual(imp.campoFuturo, ejemplo.campoFuturo);
 
   // Enlace comprimido en fragmento #
-  const url = alm.enlace(guardada, 'https://ejemplo.local/nelson-mandela/');
-  assert.ok(url.startsWith('https://ejemplo.local/nelson-mandela/#p='));
+  const base = `https://ejemplo.local/${id}/`;
+  const url = alm.enlace(guardada, base);
+  assert.ok(url.startsWith(base + '#p='));
   // Comprueba que comprime respecto al JSON plano en base64
   const jsonPlano = JSON.stringify(guardada);
   const frag = url.split('#p=')[1];

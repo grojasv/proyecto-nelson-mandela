@@ -1,19 +1,20 @@
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import { proyectos } from './plano-proyectos.mjs';
 import * as THREE from 'three';
 import { crearPiso } from '../src/nucleo/piso.js';
 import { exportarDXF, exportarPDF, exportarGLB, nombreArchivo } from '../src/exportar/index.js';
 import { PT_POR_METRO, A3_ANCHO_MM, A3_ALTO_MM, PT_POR_MM } from '../src/exportar/pdf.js';
 
-const datos = JSON.parse(fs.readFileSync(new URL('../proyectos/nelson-mandela/piso.json', import.meta.url), 'utf8'));
+const { datos } = proyectos.find(p => p.entrada.id === 'nelson-mandela');
 const piso = crearPiso(datos);
 const medidasEjemplo = [
   { id: 'm1', a: [0, 2, 0], b: [2.856, 2, 0], nota: 'Ancho libre salón' },
   { id: 'm2', a: [0, 7.4, 0], b: [3.33, 7.4, 0], nota: 'Frente encimera' },
 ];
 
-test('exportarDXF genera DXF AC1021 en metros ($INSUNITS = 6), capas en español, tildes y sin autor', () => {
+for (const { entrada, piso } of proyectos) test(entrada.id + ': exportarDXF genera DXF AC1021 en metros ($INSUNITS = 6), capas en español, tildes y sin autor', () => {
   const dxf = exportarDXF(piso, { muebles: true, medidas: medidasEjemplo });
   assert.ok(dxf.includes('$ACADVER\n1\nAC1021'));
   assert.ok(dxf.includes('$INSUNITS\n70\n6'));
@@ -22,8 +23,14 @@ test('exportarDXF genera DXF AC1021 en metros ($INSUNITS = 6), capas en español
   }
   assert.ok(dxf.includes('LWPOLYLINE'));
   assert.ok(dxf.includes('DIMENSION'));
-  assert.ok(dxf.includes('Salón comedor'));
-  assert.ok(dxf.includes('Baño 1'));
+  assert.doesNotMatch(dxf, /NaN|Infinity|undefined/);
+  if (entrada.id === 'nelson-mandela') {
+    assert.ok(dxf.includes('Salón comedor'));
+    assert.ok(dxf.includes('Baño 1'));
+  }
+  const pdf = Buffer.from(exportarPDF(piso, { muebles: true })).toString('latin1');
+  assert.match(pdf, /%PDF-1.4/);
+  assert.doesNotMatch(pdf, /NaN|Infinity|undefined/);
   assert.ok(dxf.includes('m²'));
   assert.ok(dxf.includes('COMPROBAR EN OBRA'));
   assert.equal(dxf.includes('$LASTSAVEDBY'), false);
@@ -160,4 +167,27 @@ test('el archivo y el GLB llevan el nombre de la propuesta', async () => {
   const raiz = json.nodes.find((n) => n.extras?.propuesta);
   assert.equal(raiz.name, 'Nelson Mandela — Baño');
   assert.deepEqual(raiz.extras, { propuesta: 'Baño', notas: 'Ñ' });
+});
+
+test('Nelson Mandela conserva el DXF exacto con y sin mobiliario', () => {
+  for (const [muebles, huella] of [[true, 'f0c304251dd0e1f6e4896ed4a9f965dd21f96b05'], [false, '7d4f53e6768070d2d00f0d803b89318e9f631429']]) {
+    const dxf = exportarDXF(piso, { muebles, medidas: [] });
+    assert.equal(createHash('sha1').update(dxf, 'utf8').digest('hex'), huella);
+  }
+});
+
+for (const { entrada } of proyectos) test(entrada.id + ': GLB conserva giro y nombres sin alterar la escena', async () => {
+  const grupo = new THREE.Group();
+  grupo.name = entrada.id;
+  const pieza = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1));
+  pieza.name = 'hoja';
+  pieza.rotation.y = -0.1;
+  grupo.add(pieza);
+  const bytes = Buffer.from(await exportarGLB(grupo, { nombre: entrada.nombre }));
+  const json = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString());
+  assert.equal(grupo.name, entrada.id);
+  assert.equal(pieza.parent, grupo);
+  assert.ok(json.nodes.some(n => n.name === entrada.nombre));
+  const hoja = json.nodes.find(n => n.name === pieza.name);
+  assert.ok(Math.abs(hoja.matrix[2] - Math.sin(0.1)) < 1e-6);
 });

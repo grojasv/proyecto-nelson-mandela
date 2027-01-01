@@ -252,7 +252,7 @@
     "loneta": {"nombre": "Loneta beige", "color": "#d8ccb8"}
   },
   "orientacion": {
-    "sol": {"azimutPlano": 205, "altura": 22, "nota": "Ángulo sobre el plano, desde arriba hacia la derecha. Reproduce la mancha de sol de las fotos de la cocina, una tarde de invierno."},
+    "sol": {"azimutPlano": 128, "altura": 28, "nota": "Ángulo sobre el plano, desde arriba hacia la derecha. Una mañana despejada: el sol entra por el balcón. No está calculado para un día concreto."},
     "norteGeografico": null
   },
   "exterior": {
@@ -260,8 +260,8 @@
     "suelo": -9.3,
     "edificios": [
       {"caja": [25, 19, 39, 33], "alto": 15.4, "plantas": 5, "color": "#e7e0d3", "giro": 3.3, "cada": 3.2, "balcones": true},
-      {"caja": [-22, -40, -7.5, -28], "alto": 15.5, "plantas": 5, "color": "#e3dccf", "giro": 3.3, "cada": 3, "balcones": true},
-      {"caja": [-7, -40, 9, -28.5], "alto": 12.6, "plantas": 4, "color": "#d8c3a0", "giro": 3.3, "cada": 3.2, "balcones": false},
+      {"caja": [-22, -40, -7.5, -28], "alto": 15.5, "plantas": 5, "color": "#c4b9a6", "giro": 3.3, "cada": 3, "balcones": true},
+      {"caja": [-7, -40, 9, -28.5], "alto": 12.6, "plantas": 4, "color": "#b89b76", "giro": 3.3, "cada": 3.2, "balcones": false},
       {"caja": [24, -44, 36, -29], "alto": 15.4, "plantas": 5, "color": "#d9cdb8", "giro": 3.3, "cada": 3.2, "balcones": true},
       {"caja": [24, -28.6, 36, -14], "alto": 12.6, "plantas": 4, "color": "#e6e1d6", "giro": 3.3, "cada": 3.2, "balcones": false},
       {"caja": [24, -13.6, 36, 1], "alto": 15.6, "plantas": 5, "color": "#cfae86", "giro": 3.3, "cada": 3.2, "balcones": true},

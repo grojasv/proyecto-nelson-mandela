@@ -2,12 +2,11 @@
 // Contrato: crearPlano(contenedor, piso, { alTocarEspacio, alIrA, alMedir })
 //   → { ponerMuebles, ponerMedidas, ponerPosicion, midiendo, ajustar, destruir }
 import './plano.css';
-import { num, cmMargen } from '../nucleo/piso.js';
+import { num, cmMargen, aLocal, planta } from '../nucleo/piso.js';
 import textosPlano from '../i18n/es/plano.js';
 import {
   cajaPiso,
   cajaPoligono,
-  cotasInterioresEspacio,
   puntoEntradaEspacio,
   puntosIman2D,
   carasIman2D,
@@ -15,7 +14,7 @@ import {
   calcularEscalaGrafica,
   solidosEnCorte,
 } from './geometria.js';
-import { construirCapasPlano, elSvg, u, ESCALA_SVG } from './dibujo.js';
+import { ajustarCotas, construirCapasPlano, elSvg, u, ESCALA_SVG } from './dibujo.js';
 
 const t = (clave, datos = {}) =>
   (textosPlano[clave] ?? clave).replace(/\{(\w+)\}/g, (_, k) => datos[k] ?? `{${k}}`);
@@ -38,12 +37,13 @@ export function crearPlano(contenedor, piso, {
   alMedir = null,
 } = {}) {
   const [minX, minY, maxX, maxY] = cajaPiso(piso);
+  const conCotas = cajaPiso(piso, { acotar: true });
   const anchoPiso = maxX - minX;
   const altoPiso = maxY - minY;
   const imanes = puntosIman2D(piso);
   const caras = carasIman2D(piso);
   const cajasPlanta = [
-    ...solidosEnCorte(piso).map((s) => s.caja),
+    ...solidosEnCorte(piso).map((s) => cajaPoligono(s.poligono)),
     ...piso.datos.espacios.map((e) => cajaPoligono(e.poligono)),
   ];
 
@@ -56,7 +56,7 @@ export function crearPlano(contenedor, piso, {
     'aria-label': t('aria.plano'),
     preserveAspectRatio: 'xMidYMid meet',
   });
-  const { raiz: capas, capaMuebles, capaEtiquetas, capaCotas } = construirCapasPlano(piso, {
+  const { raiz: capas, capaMuebles, capaEtiquetas, capaCotas, anotaciones } = construirCapasPlano(piso, {
     miniatura: false,
     conMuebles: false,
     conCotas: true,
@@ -146,7 +146,7 @@ export function crearPlano(contenedor, piso, {
   let activoEspacio = null;
   let activoMuro = null;
   let activaMedidaId = null;
-  let modoMedir = false;
+  let modoMedir = false, medirLuz = false;
   let puntoA = null;
   let ultimoPuntoMira = null;
   let ultimoDedoMira = null;
@@ -308,9 +308,10 @@ export function crearPlano(contenedor, piso, {
 
       const wObjPx = wBase * (tamObjPx / BASE_TAM_ETIQUETA);
       const hObjPx = hBase * (tamObjPx / BASE_TAM_ETIQUETA);
+      const rot = libreWpx < wObjPx && libreHpx > wObjPx && !esActiva ? Number(el.dataset.angulo) || 0 : 0;
       const factorCabe = esActiva
         ? 1
-        : Math.min(1, (libreWpx - 2) / Math.max(1, wObjPx), (libreHpx - 2) / Math.max(1, hObjPx));
+        : Math.min(1, (libreWpx - 2) / Math.max(1, rot ? hObjPx : wObjPx), (libreHpx - 2) / Math.max(1, rot ? wObjPx : hObjPx));
       const tamFinalPx = tamObjPx * factorCabe;
 
       if (!esActiva && tamFinalPx < 7.3) {
@@ -320,8 +321,8 @@ export function crearPlano(contenedor, piso, {
       el.style.display = '';
 
       const esc = (tamFinalPx / BASE_TAM_ETIQUETA) / pxPorU;
-      const hw = (wBase * esc) / 2;
-      const hh = (hBase * esc) / 2;
+      const hw = (rot ? hBase : wBase) * esc / 2;
+      const hh = (rot ? wBase : hBase) * esc / 2;
       const margSvg = 1 / pxPorU;
 
       let x = cx;
@@ -339,38 +340,11 @@ export function crearPlano(contenedor, piso, {
         }
       }
 
-      el.setAttribute('transform', `translate(${f(x)} ${f(y)}) scale(${f(esc)})`);
+      el.setAttribute('transform', `translate(${f(x)} ${f(y)}) scale(${f(esc)})${rot ? ` rotate(${rot})` : ''}`);
       cajasEt.push({ el, x, y, hw, hh });
     }
 
-    // 2. Cotas interiores: ocultas a escala general pequeña (móvil); al acercar, texto siempre >= 11,2 px
-    const mostrarCotas = pxPorMetro >= 52;
-    capaCotas.style.display = mostrarCotas ? '' : 'none';
-    if (mostrarCotas) {
-      const cotaPxObj = Math.min(12.6, Math.max(11.2, 10.6 + (pxPorMetro - 52) * 0.014));
-      const escCota = cotaPxObj / (13.5 * pxPorU);
-      const padCota = 3 / pxPorU;
-      for (const gc of capaCotas.querySelectorAll('.pl-cota')) {
-        const metros = Number(gc.getAttribute('data-metros')) || 0;
-        const gt = gc.querySelector('.pl-cota-texto-g');
-        if (!gt) continue;
-        const cx = Number(gt.getAttribute('data-cx'));
-        const cy = Number(gt.getAttribute('data-cy'));
-        const rot = Number(gt.getAttribute('data-rot')) || 0;
-        const w = (Number(gt.getAttribute('data-w')) || 44) * escCota;
-        const h = (Number(gt.getAttribute('data-h')) || 18) * escCota;
-        const hw = (rot ? h : w) / 2;
-        const hh = (rot ? w : h) / 2;
-        const cabe = metros * pxPorMetro >= 66;
-        const pisaEt = cajasEt.some((et) => (
-          Math.abs(et.x - cx) < et.hw + hw + padCota && Math.abs(et.y - cy) < et.hh + hh + padCota
-        ));
-        gc.style.display = cabe && !pisaEt ? '' : 'none';
-        if (cabe && !pisaEt) {
-          gt.setAttribute('transform', `translate(${f(cx)} ${f(cy)}) scale(${f(escCota)})${rot ? ` rotate(${rot})` : ''}`);
-        }
-      }
-    }
+    ajustarCotas(capaCotas, cajasEt, pxPorMetro, pxPorU);
 
     // 3. Rótulos de medidas de usuario y mira: tamaño fijo en píxeles
     actualizarEscalaMedidas(pxPorU);
@@ -413,8 +387,10 @@ export function crearPlano(contenedor, piso, {
     if (modoMedir) actualizarTextoBarraMedir(esCompactoAlto);
 
     const pad = esCompactoAlto ? 0.14 : 0.30;
-    const bw = anchoPiso + pad * 2;
-    const bh = altoPiso + pad * 2;
+    const [x0, y0, x1, y1] = Math.min(pxW / anchoPiso, pxH / altoPiso) >= 52
+      ? conCotas : [minX, minY, maxX, maxY];
+    const bw = x1 - x0 + pad * 2;
+    const bh = y1 - y0 + pad * 2;
 
     const m = esCompactoAlto ? 6 : 12;
     const mBot = esCompactoAlto ? 8 : 16;
@@ -456,8 +432,8 @@ export function crearPlano(contenedor, piso, {
       const fx = (c.izq + libreW / 2) / pxW;
       const fy = (c.arr + libreH / 2) / pxH;
       const vistaCand = {
-        x: (minX + maxX) / 2 - fx * vw,
-        y: (minY + maxY) / 2 - fy * vh,
+        x: (x0 + x1) / 2 - fx * vw,
+        y: (y0 + y1) / 2 - fy * vh,
         w: vw,
         h: vh,
       };
@@ -574,7 +550,7 @@ export function crearPlano(contenedor, piso, {
     aplicarVista();
 
     const area = piso.superficie(id);
-    const cotas = cotasInterioresEspacio(e);
+    const cotas = anotaciones.get(id)?.cotas;
     const fuente = e.exterior ? e.techo.fuente : 'plano';
     const margen = e.exterior ? e.techo.margen : (piso.datos.fuentes.plano?.margen ?? 0.04);
 
@@ -608,7 +584,7 @@ export function crearPlano(contenedor, piso, {
     };
     ponerDato(t('ficha.superficie'), `${num(area, 2)} m²`);
     ponerDato(t('ficha.altura'), e.techo.z !== null ? `${num(e.techo.z, 2)} m` : t('ficha.exterior'));
-    ponerDato(t('ficha.dimensiones'), `${num(cotas.ancho, 2)} × ${num(cotas.largo, 2)} m`);
+    if (cotas) ponerDato(t('ficha.dimensiones'), `${num(cotas.ancho, 2)} × ${num(cotas.largo, 2)} m`);
     ponerDato(t('ficha.fiabilidad'), t(`fuente.corta.${fuente}`));
 
     ficha.append(cab, dl);
@@ -642,8 +618,23 @@ export function crearPlano(contenedor, piso, {
     acciones.append(btnEntrar);
     ficha.append(acciones);
     ficha.hidden = false;
+    destapar(id);
 
     alTocarEspacio?.(id);
+  }
+
+  /** Si la ficha tapa la estancia tocada, mueve el plano lo justo hacia el hueco libre: encima o a la derecha. */
+  function destapar(id) {
+    const s = svg.querySelector(`.pl-espacio[data-espacio="${id}"]`).getBoundingClientRect();
+    const fi = ficha.getBoundingClientRect(), v = svg.getBoundingClientRect(), aire = 10;
+    if (s.left >= fi.right || s.right <= fi.left || s.top >= fi.bottom || s.bottom <= fi.top) return;
+    const encima = (fi.top - v.top) * v.width > (v.right - fi.right) * v.height;
+    const [x0, y0, x1, y1] = encima ? [v.left, v.top, v.right, fi.top] : [fi.right, v.top, v.right, v.bottom];
+    const mover = (a, b, c, d) => b - a > d - c - 2 * aire ? (c + d - a - b) / 2 : Math.max(0, c + aire - a) + Math.min(0, d - aire - b);
+    const pxPorMetro = escalaPxPorU() * ESCALA_SVG;
+    if (encima) vista.y -= mover(s.top, s.bottom, y0, y1) / pxPorMetro;
+    else vista.x -= mover(s.left, s.right, x0, x1) / pxPorMetro;
+    aplicarVista();
   }
 
   function mostrarFichaMuro(idMuro) {
@@ -655,7 +646,8 @@ export function crearPlano(contenedor, piso, {
       el.classList.add('pl-muro--activo');
     }
 
-    const grosor = Math.min(m.caja[2] - m.caja[0], m.caja[3] - m.caja[1]);
+    const [x0, y0, x1, y1] = cajaPoligono(planta(m).map(p => aLocal(m, p)));
+    const grosor = Math.min(x1 - x0, y1 - y0);
     const margen = m.margen ?? piso.datos.fuentes[m.fuente]?.margen ?? 0.04;
 
     const cab = document.createElement('div');
@@ -1127,6 +1119,10 @@ export function crearPlano(contenedor, piso, {
         } else if (!gActual.movido) {
           confirmarPuntoMedida(ev, 0);
         }
+      } else if (medirLuz && !gActual.movido) {
+        const punto = clienteAMundo(ev.clientX, ev.clientY, 0);
+        const e = piso.espacioEn(...punto);
+        if (e) alTocarEspacio?.(e.id, punto);
       } else if (!gActual.movido) {
         const ahora = Date.now();
         const doble = ahora - ultimoToque.tiempo < 320 && Math.hypot(ev.clientX - ultimoToque.x, ev.clientY - ultimoToque.y) < 36;
@@ -1196,6 +1192,8 @@ export function crearPlano(contenedor, piso, {
   ajustarCompleto();
 
   return {
+    entreParedes(si) { medirLuz = si; if (si) limpiarSeleccion(); },
+    get muebles() { return capaMuebles.style.display !== 'none'; },
     ponerMuebles(bool) {
       capaMuebles.style.display = bool ? '' : 'none';
     },

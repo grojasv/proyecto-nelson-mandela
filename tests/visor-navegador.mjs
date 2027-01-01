@@ -1,20 +1,52 @@
-// scripts/turno.sh node tests/visor-navegador.mjs
+// scripts/turno.sh node tests/visor-navegador.mjs [la-femu | casos | movil | escritorio]   (sin parte: todas, minuto y medio)
 import { casosMovil } from './visor-casos.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
-import datos from '../proyectos/nelson-mandela/piso.json' with {type:'json'};
+import { proyectos } from './plano-proyectos.mjs';
+const { datos } = proyectos.find(p => p.entrada.id === 'nelson-mandela');
 
+const parte=process.argv[2], toca=nombre=>!parte || parte===nombre;
 await mkdir('capturas',{recursive:true});
 const server=await createServer({server:{host:'127.0.0.1',port:0},logLevel:'error'});
 let browser;
 try {
   await server.listen();
   const url=server.resolvedUrls.local[0]+'nelson-mandela/';
-  browser=await chromium.launch({channel:'chrome',headless:true});
-  await casosMovil(browser,url);
+  // Con la gráfica de verdad: por software cada fotograma tarda tanto que los toques caducan.
+  browser=await chromium.launch({channel:'chrome',headless:true,
+    args:['--enable-gpu','--ignore-gpu-blocklist','--use-angle='+(process.platform==='darwin'?'metal':'vulkan')]});
+  // La Femu: el plano del visor y las medidas entre paredes, con y sin 3D.
+  if (toca('la-femu')) {
+    const { datos: femu } = proyectos.find(p => p.entrada.id === 'la-femu');
+    const pagina = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    pagina.setDefaultTimeout(8000);
+    const errores = [];
+    pagina.on('pageerror', e => errores.push(e.message));
+    await pagina.goto(server.resolvedUrls.local[0] + 'la-femu/');
+    await pagina.evaluate(async () => { await visor.listo; visor.irA('plano'); });
+    assert.equal(await pagina.evaluate(() => visor.estado().modo), 'plano');
+    assert.equal(await pagina.locator('#plano2d polygon.pl-espacio').count(), femu.espacios.length);
+    await pagina.locator('#medir').tap();
+    for (const [direccion, x, y, metros] of [['ancho', 6.7, -2.1, 4.889], ['fondo', 6.7, -2.1, 2.705], ['ancho', 8.2, -3, 1.101]]) {
+      await pagina.selectOption('#direccion', direccion);
+      const q = await pagina.evaluate(([x, y]) => {
+        const p = new DOMPoint(x * 100, y * 100).matrixTransform(document.querySelector('#plano2d .pl-svg').getScreenCTM());
+        return [p.x, p.y];
+      }, [x, y]);
+      await pagina.touchscreen.tap(...q);
+      const m = await pagina.evaluate(() => { const { a, b } = visor.estado().medidas.at(-1); return visor.medir(a, b).metros; });
+      assert.ok(Math.abs(m - metros) < 0.02, `${direccion} en (${x}, ${y}): ${m}`);
+    }
+    await pagina.screenshot({ path: 'capturas/visor-la-femu-medidas.png' });
+    assert.deepEqual(errores, []);
+    await pagina.close();
+    console.log('La Femu OK');
+  }
+  if (toca('casos')) await casosMovil(browser,url);
   for (const movil of [true,false]) {
+    if (!toca(movil?'movil':'escritorio')) continue;
     const viewport=movil?{width:360,height:640}:{width:1280,height:800};
     const pagina=await browser.newPage({viewport,isMobile:movil,hasTouch:movil,deviceScaleFactor:movil?3:1});
     const errores=[];

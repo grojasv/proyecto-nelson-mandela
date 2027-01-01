@@ -41,6 +41,7 @@
 }
 
 .pt-titulo {
+  text-wrap: balance;
   margin: 0 0 12px;
   font-size: clamp(28px, 5vw, 44px);
   font-weight: 600;
@@ -261,8 +262,8 @@
     gap: 12px;
   }
   .pt-lamina {
-    aspect-ratio: 16 / 9;
-    max-height: 152px;
+    aspect-ratio: auto;
+    height: 152px;
     padding: 8px;
   }
   .pt-info {
@@ -316,4 +317,38 @@
 .pt-pie p {
   margin: 0;
   max-width: 68ch;
+}
+
+/* Con varias viviendas, alineamos planos, áreas y enlaces para poder compararlos. */
+@media (min-width: 760px) {
+  .pt-lista:has(> li + li) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(24px, 4vw, 48px);
+  }
+  .pt-lista:has(> li + li) .pt-proyecto {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+    align-items: stretch;
+    padding: 18px 0 0;
+    border: 0;
+    gap: 16px;
+  }
+  .pt-lista:has(> li + li) .pt-lamina {
+    aspect-ratio: auto;
+    height: clamp(180px, 28vh, 300px);
+    padding: 12px;
+  }
+  .pt-lista:has(> li + li) .pt-info { gap: 9px; }
+  .pt-lista:has(> li + li) .pt-metricas { margin-top: auto; }
+}
+
+@media (min-width: 760px) and (max-height: 900px) {
+  .pt-pagina:has(.pt-proyecto + .pt-proyecto) {
+    padding-top: 24px;
+    .pt-titulo { max-width: none; font-size: clamp(30px, 3.2vw, 40px); }
+    .pt-cabecera { padding-bottom: 20px; }
+    .pt-cuerpo { padding: 18px 0; }
+    .pt-lista-cab { margin-bottom: 12px; }
+  }
 }

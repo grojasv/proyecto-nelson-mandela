@@ -140,7 +140,7 @@ export function montarPortada(contenedor) {
         dl.append(div);
       };
       ponerMetrica(t('proyecto.util'), `${num(proj.m2Interior, 2)} m²`);
-      ponerMetrica(t('proyecto.terraza'), proj.m2Terraza > 0 ? `${num(proj.m2Terraza, 2)} m²` : '—');
+      ponerMetrica(t(proj.variosExteriores ? 'proyecto.exterior' : 'proyecto.terraza'), proj.m2Terraza > 0 ? `${num(proj.m2Terraza, 2)} m²` : '—');
       ponerMetrica(t('proyecto.estancias'), String(proj.numEstancias));
 
       const acc = document.createElement('div');
