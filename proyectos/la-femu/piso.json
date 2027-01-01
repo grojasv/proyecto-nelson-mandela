@@ -13,7 +13,7 @@
     "libre": {"valor": 2.5, "fuente": "foto", "margen": 0.05},
     "falsoTecho": {"valor": 2.28, "fuente": "foto", "margen": 0.03},
     "forjado": {"valor": 0.3, "fuente": "supuesto", "margen": 0.1},
-    "zocalo": {"valor": 0.08, "fuente": "foto", "margen": 0.02}
+    "zocalo": {"valor": 0.08, "fuente": "foto", "margen": 0.02, "acabado": "robleMiel"}
   },
   "espacios": [
     {"id": "recibidor", "nombre": "Recibidor", "numero": 1, "poligono": [[0, -4.015], [0.981, -4.015], [0.981, -2.713], [2.398, -2.713], [2.398, -0.108], [0, -0.108], [0, -2.613], [0.094, -2.613], [0.094, -2.968], [0, -2.968]], "techo": {"z": 2.28, "fuente": "foto", "margen": 0.03}, "suelo": "maderaMiel", "paredes": "blanco"},
