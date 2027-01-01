@@ -179,7 +179,7 @@ export function ponerMuros(o, piso) {
 // conservan su orden. Cada par delimita un trapecio (a veces triangular).
 // Las dos franjas comparten TODOS los nodos de su frontera, incluso en las T.
 const EPS = 1e-8;
-const niveles = valores => valores.sort((a,b) => a-b).filter((v,i,l) => !i || v-l[i-1] > EPS);
+const niveles = (valores,tol=EPS) => valores.sort((a,b) => a-b).filter((v,i,l) => !i || v-l[i-1] > tol);
 function celdas(poligonos, clasificar) {
   const xs = [], aristas = [];
   for (const pol of poligonos) pol.forEach(([x,y], i) => {
@@ -196,21 +196,27 @@ function celdas(poligonos, clasificar) {
     aristas.push({ a,b,m,en });
   });
   const cortes = niveles(xs).map(x => {
-    const ys = niveles(aristas.filter(r => x >= r.a-EPS && x <= r.b+EPS).map(r => r.en(x)));
+    // Más holgura que en x: en una arista casi paralela a y, un pelo en x son muchos en y.
+    const ys = niveles(aristas.filter(r => x >= r.a-EPS && x <= r.b+EPS).map(r => r.en(x)),1e-6);
     return { x, puntos: ys.map(y => [x,y]) };
   });
+  // Cada arista pasa por un nodo del corte, el más cercano. Así dos celdas vecinas usan
+  // siempre los mismos nodos, aunque haya aristas casi pegadas (redondeos del plano).
+  const nodo = ({x,puntos}, r) => {
+    const y = r.en(x); let k = 0;
+    puntos.forEach((p,i) => { if (Math.abs(p[1]-y) < Math.abs(puntos[k][1]-y)) k = i; });
+    return k;
+  };
   const lista = [];
   for (let i=1; i<cortes.length; i++) {
     const a = cortes[i-1], b = cortes[i], x = (a.x+b.x)/2;
-    const activas = aristas.filter(r => r.a < x && x < r.b).sort((r,s) => r.en(x)-s.en(x));
+    const activas = aristas.filter(r => r.a < x && x < r.b).map(r => ({ y:r.en(x), a:nodo(a,r), b:nodo(b,r) })).sort((r,s) => r.y-s.y);
     for (let j=1; j<activas.length; j++) {
       const r = activas[j-1], s = activas[j];
-      if (s.en(x)-r.en(x) < EPS) continue;
-      const datos = clasificar(x, (s.en(x)+r.en(x))/2);
-      if (!datos) continue;
-      const lado = c => c.puntos.filter(([,y]) => y >= r.en(c.x)-EPS && y <= s.en(c.x)+EPS);
-      const pol = [...lado(a).reverse(), ...lado(b)];
-      lista.push({ pol, datos });
+      const pol = [...a.puntos.slice(r.a,s.a+1).reverse(), ...b.puntos.slice(r.b,s.b+1)];
+      if (pol.length < 3) continue; // las dos aristas se han fundido: no queda superficie
+      const datos = clasificar(x, (s.y+r.y)/2);
+      if (datos) lista.push({ pol, datos });
     }
   }
   return lista;
