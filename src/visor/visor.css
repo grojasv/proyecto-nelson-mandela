@@ -55,9 +55,7 @@ button:disabled { opacity:.4; cursor:default; }
 /* Mandos de la versión: encima de las vistas; en móvil apaisado, a su lado. --ver es lo que ocupan de alto. */
 #barra,#version { display:flex; align-items:center; justify-content:center; gap:8px; }
 #barra { width:100%; flex-direction:column; }
-#posiciones,#cambia { order:1; }
-#posiciones { align-items:center; }
-#posiciones>span { padding:0 4px 0 10px; font-size:14px; color:var(--tinta-2); }
+.corto { display:none; }
 #interfaz #cambia { min-height:52px; padding:0 16px; background:var(--hoja); border-radius:calc(var(--r) + 4px); color:var(--acento); }
 .versiones { --ver:60px; }
 #contenido .version { color:var(--acento); font-weight:600; }
@@ -135,18 +133,15 @@ body:has(#instrumento:not([hidden])) #plano2d { top:calc(var(--arr) + 116px); bo
   #interfaz nav button { flex:1; min-width:0; font-size:12px; flex-direction:column; gap:3px; min-height:51px; padding:0 5px; }
   #interfaz nav { width:min(100%,390px); }
   #palanca { width:82px; height:82px; bottom:calc(var(--ab) + 128px + var(--ver,0px)); }
-  #version { flex-wrap:wrap; gap:6px; width:min(100%,390px); }
-  #variantes { order:2; width:100%; }
-  #interfaz #variantes button,#interfaz #posiciones button { flex:1; font-size:14px; padding:0 10px; }
-  #posiciones { flex:1; }
-  #posiciones>span { font-size:13px; padding:0 2px 0 6px; }
-  #interfaz #cambia { font-size:14px; padding:0 12px; }
+  #version { gap:6px; width:min(100%,390px); }
+  #variantes,#posiciones { flex:auto; }
+  #interfaz #variantes button,#interfaz #posiciones button { flex:auto; font-size:14px; padding:0 8px; }
+  .reformada .largo { display:none; }
+  .reformada .corto { display:inline; }
+  #interfaz #cambia { flex:none; width:52px; padding:0; }
+  #cambia span { display:none; }
   #barra { gap:6px; }
   .versiones { --ver:58px; }
-  .versiones.reformada { --ver:116px; }
-  /* Al medir manda la lectura: la mesa ya está donde se quiere. */
-  .versiones:has(#instrumento:not([hidden])) { --ver:58px; }
-  body:has(#instrumento:not([hidden])) :is(#posiciones,#cambia) { display:none; }
   #interfaz #aviso { max-width:min(215px,100% - 140px); }
   #consejo,#guia { font-size:14px; }
   #guia { flex-direction:column; gap:3px; padding:10px 12px 2px; }
@@ -175,14 +170,17 @@ body:has(#instrumento:not([hidden])) #plano2d { top:calc(var(--arr) + 116px); bo
   body[data-modo=plano] #lectura { position:fixed; right:var(--de); bottom:calc(var(--ab) + 62px); max-width:45%; }
 }
 @media(max-height:500px) {
-  .versiones,.versiones.reformada,.versiones:has(#instrumento:not([hidden])) { --ver:0px; }
+  .versiones { --ver:0px; }
+  .reformada .largo { display:inline; }
+  .reformada .corto { display:none; }
   .versiones #barra { flex-direction:row; justify-content:space-between; align-items:flex-end; }
   .versiones #interfaz nav { width:auto; flex:0 1 350px; }
   .versiones #interfaz nav button { padding:0 3px; }
-  #version { width:auto; flex-wrap:nowrap; }
-  .versiones #variantes { width:auto; }
+  #version { width:auto; }
   #interfaz #variantes button,#interfaz #posiciones button { font-size:13px; padding:0 8px; flex:none; }
-  #interfaz #cambia { font-size:13px; padding:0 8px; }
+  #interfaz #cambia { font-size:13px; width:auto; padding:0 10px; }
+  #cambia span { display:inline; }
+  #cambia .icono { display:none; }
   .versiones #palanca,.versiones #interfaz:has(#consejo:not([hidden])) #palanca { bottom:calc(var(--ab) + 64px); }
 }
 @media(max-height:500px) and (max-width:819px) {

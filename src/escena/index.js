@@ -47,7 +47,7 @@ function mediaDe(imagen) {
   return [0, 1, 2].map((k) => { let s = 0; for (let i = k; i < d.length; i += 4) s += (d[i] / 255) ** 2.2; return Math.max(0.01, s / 256); });
 }
 
-/** `comunes`: lo que dejó otra escena del mismo proyecto (texturas y cielo), para no volver a bajarlo. Lo suelta quien lo bajó. */
+/** `comunes`: lo que dejó otra escena del mismo proyecto (texturas y cielo), para no volver a bajarlo. Lo suelta la última en irse (`destruir`). */
 export async function crearEscena(piso, { renderer, calidad = 'alta', alProgresar = () => {}, comunes = null }) {
   const { datos } = piso, alta = calidad !== 'media', sol = datos.orientacion.sol;
   renderer.outputColorSpace = THREE.SRGBColorSpace; ponerRevelado(renderer); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -284,10 +284,22 @@ export async function crearEscena(piso, { renderer, calidad = 'alta', alProgresa
     verTechos(si) { techos = !!si; refrescar(); },
     modo(m) { modo = m; refrescar(); },
     paraExportar: ({ muebles = false } = {}) => grupoParaExportar(colocado, { muebles, recursos, texturas, medias }),
-    destruir() {
+    /** Memoria gráfica en bytes, aproximada: `propia` de esta versión y `comun`, las texturas que comparten todas. */
+    get peso() {
+      const punto = (t, b) => (t?.image ? t.image.width * t.image.height * b : 0); let propia = luzSol.shadow.map ? luzSol.shadow.mapSize.x * luzSol.shadow.mapSize.y * 8 : 0, comun = 0; // la sombra guarda color y fondo
+      raiz.traverse((o) => { const g = o.geometry; if (g) for (const a of [...Object.values(g.attributes), g.index]) propia += a?.array.byteLength ?? 0; }); for (const c of cambian) propia += c.vacio.array.byteLength;
+      for (const t of Object.values(mapasLuz)) propia += punto(t, 4); for (const r of [...objetivos, ...envDe.values()]) propia += r.width * r.height * 8; // entornos: media precisión, cuatro canales
+      for (const e of espejos) { const r = e.r.getRenderTarget(); propia += r.width * r.height * 56; }
+      for (const t of [...Object.values(texturas), laminas, cielo]) comun += punto(t, 16 / 3); // con sus reducciones
+      return { propia, comun };
+    },
+    /** Mientras no se ve, suelta la sombra del sol, que es lo que más ocupa; se rehace sola al volver a pintarse. */
+    guardar() { luzSol.shadow.map?.dispose(); luzSol.shadow.map = null; luzSol.shadow.needsUpdate = true; },
+    /** `conservar`: no soltar las texturas comunes, que otra escena sigue usando. */
+    destruir({ conservar = !!comunes } = {}) {
       renderer.domElement.removeEventListener('webglcontextrestored', alVolver); raiz.removeFromParent();
       raiz.traverse((o) => { o.geometry?.dispose(); }); espejos.forEach((e) => e.r.dispose()); domo.material.dispose(); verde?.material.dispose(); mats.destruir(); luzSol.dispose(); pmrem?.dispose();
-      pedido = -1; for (const t of [...Object.values(mapasLuz), blanco, ...(comunes ? [] : [...Object.values(texturas), laminas, cielo])]) { t?.image?.close?.(); t?.dispose(); } for (const r of [...objetivos, ...envDe.values()]) r.dispose();
+      pedido = -1; for (const t of [...Object.values(mapasLuz), blanco, ...(conservar ? [] : [...Object.values(texturas), laminas, cielo])]) { t?.image?.close?.(); t?.dispose(); } for (const r of [...objetivos, ...envDe.values()]) r.dispose();
     },
   };
 }

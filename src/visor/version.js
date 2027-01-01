@@ -40,11 +40,18 @@ export function crearVersion(datos) {
   return version;
 }
 
-/** Los mandos «Hoy | Cocina abierta» y «Mesa: Isla | Península». Sin variantes no aparecen. */
+/** Los mandos «Hoy | Cocina abierta» y, en la reforma, «Isla | Península» y «Qué cambia». Sin variantes no aparecen. */
 export function mandosVersion(version,elegir) {
   if (!version.variantes.length) return () => {};
-  const opcion=(nombre,accion)=>{ const b=boton(nombre,null,accion); b.type='button'; return b; };
-  const todas=[{nombre:t('hoy')},...version.variantes].map(v=>[v.id,opcion(v.nombre,()=>elegir({variante:v.id}))]);
+  const opcion=(nombre,accion,corto)=>{
+    const b=boton(nombre,null,accion); b.type='button';
+    if (corto) { // en móvil, con la reforma puesta, no cabe el nombre entero
+      b.innerHTML='<span class="largo"></span><span class="corto"></span>'; b.setAttribute('aria-label',nombre);
+      b.firstChild.textContent=nombre; b.lastChild.textContent=corto;
+    }
+    return b;
+  };
+  const todas=[{nombre:t('hoy')},...version.variantes].map(v=>[v.id,opcion(v.nombre,()=>elegir({variante:v.id},{ensenar:true}),v.nombreCorto)]);
   $('variantes').append(...todas.map(([,b])=>b));
   document.body.classList.add('versiones');
   $('version').hidden=false;
@@ -57,10 +64,8 @@ export function mandosVersion(version,elegir) {
     $('posiciones').hidden=!v?.posiciones;
     if (puesta!==v) {
       puesta=v;
-      const nombre=document.createElement('span');
-      nombre.textContent=v?.posicionesDe ?? '';
-      $('posiciones').setAttribute('aria-label',nombre.textContent);
-      $('posiciones').replaceChildren(nombre,...(v?.posiciones ?? []).map(p=>{
+      $('posiciones').setAttribute('aria-label',v?.posicionesDe ?? '');
+      $('posiciones').replaceChildren(...(v?.posiciones ?? []).map(p=>{
         const b=opcion(p.nombre,()=>elegir({variante:v.id,posicion:p.id}));
         b.dataset.posicion=p.id;
         return b;

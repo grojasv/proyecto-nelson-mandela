@@ -18,6 +18,7 @@ const trazos = {
   superficies:'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5M8 8h8v8H8z',
   propuestas:'M3 6h7l2 2h9v12H3zM3 6V4h7l2 2h8v2',
   exportar:'M12 3v13m-5-5 5 5 5-5M4 15v5h16v-5',
+  info:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 11v6M12 7v.2',
   ayuda:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM9 9a3 3 0 1 1 5 2l-2 2v1m0 3v.2',
   pausa:'M8 5v14m8-14v14', continuar:'M6 4l13 8-13 8z', repetir:'M4 10a8 8 0 1 1 2 8M4 4v6h6',
   deshacer:'M8 4 3 9l5 5M4 9h10a6 6 0 0 1 0 12h-2', borrar:'M4 6h16M9 6V3h6v3m3 0-1 15H7L6 6m4 4v7m4-7v7',
@@ -71,9 +72,9 @@ export function montarUI(datos,limpio) {
         <output id="lectura" class="papel" hidden></output>
         <div id="barra">
           <div id="version" hidden>
-            <div id="posiciones" class="papel grupo" role="group" hidden></div>
-            <button id="cambia" class="papel" aria-haspopup="dialog" hidden>${t('cambia')}</button>
             <div id="variantes" class="papel grupo" role="group" aria-label="${t('version')}"></div>
+            <div id="posiciones" class="papel grupo" role="group" hidden></div>
+            <button id="cambia" class="papel" aria-haspopup="dialog" aria-label="${t('cambia')}" title="${t('cambia')}" hidden>${icono('info')}<span>${t('cambia')}</span></button>
           </div>
           <nav class="papel" aria-label="${t('modos')}">${modos.map(m=>'<button id="'+m+'">'+icono(m)+t(m)+'</button>').join('')}</nav>
         </div>
@@ -96,9 +97,16 @@ export function montarUI(datos,limpio) {
   };
 }
 
+/** Dice una vez por visita, aunque se recargue o se entre por otro enlace, que la calle es una recreación. */
 export function crearAviso(frase) {
   const b=$('aviso');
+  const clave='visor-exterior-'+location.pathname;
   let visto=false, reloj;
+  try { visto=!!sessionStorage.getItem(clave); } catch { /* sin memoria, una vez por carga */ }
+  function ver() {
+    visto=true;
+    try { sessionStorage.setItem(clave,'1'); } catch { /* da igual */ }
+  }
   function expandir(si) {
     clearTimeout(reloj);
     b.setAttribute('aria-expanded',String(si));
@@ -111,10 +119,12 @@ export function crearAviso(frase) {
       b.hidden=!visible;
       expandir(visible && !visto);
       if (visible && !visto) {
-        visto=true;
+        ver();
         reloj=setTimeout(()=>expandir(false),4500);
       }
-    }
+    },
+    /** Al cambiar de versión se mira el piso, no la calle: se queda plegado. */
+    plegar() { ver(); expandir(false); }
   };
 }
 

@@ -113,6 +113,15 @@ export function crearCamara(piso, visita, obtenerEscena) {
     const q = vector(p).project(c);
     return q.z >= -1 && q.z <= 1 ? [(1+q.x)*ancho/2,(1-q.y)*alto/2] : null;
   }
+  const despejado = (a,b) => !piso.solidos.some(s=>atraviesa(s,a,b));
+  /** Parte de unos puntos que se ve desde aquí: dentro de la pantalla y sin un muro delante. */
+  function ve(puntos) {
+    const ojo = datos(c.position);
+    return puntos.filter(p=>{
+      const q = proyectar(p);
+      return q && q[0]>=0 && q[0]<=ancho && q[1]>=0 && q[1]<=alto && despejado(ojo,p);
+    }).length/puntos.length;
+  }
   // Si el extremo queda detrás de los ojos, prolongar el trazo hasta el
   // plano cercano. El SVG recorta en pantalla, sin dibujar un punto ficticio.
   function recortar(desde,hasta) {
@@ -152,5 +161,5 @@ export function crearCamara(piso, visita, obtenerEscena) {
   function zoom(factor) { o.zoom = limitar(o.zoom*factor,.48,6); }
   function centrar() { Object.assign(o,{centro:[...caja.centro],rumbo,cabeceo,zoom:1}); }
   centrar();
-  return { c, get aumento(){return o.zoom;}, tamano, actualizar, proyectar, recortar, tocar, arrastrar, zoom, centrar, exterior };
+  return { c, get aumento(){return o.zoom;}, tamano, actualizar, proyectar, ve, despejado, recortar, tocar, arrastrar, zoom, centrar, exterior };
 }

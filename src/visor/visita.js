@@ -6,16 +6,17 @@ export function crearVisita(piso, reducido, avisar) {
   const recorrido = () => piso.datos.recorrido; // cambia con la versión del piso
   const inicio = recorrido().find(p => p.id && p.id === piso.datos.reforma?.inicio) ?? recorrido().find(p => p.espacio === 'estar') ?? recorrido()[0];
   const mapas = new Map();
-  let nav, actual, ruta, meta, orientar, velocidad = 0, lateral = 0, frontal = 0, espera;
+  let nav, actual, viaje, ruta, meta, orientar, velocidad = 0, lateral = 0, frontal = 0, espera;
   const v = {
     modo:'paseo', p:inicio.en, rumbo:rumboA(inicio.en,inicio.mira), cabeceo:inclinacion,
     get enCamino(){ return !!ruta?.length; },
     paso:0, pausa:false, terminado:false, muebles:true, teclas:new Set(), palanca:[0,0],
     orbita:{centro:limites(piso.datos.espacios.flatMap(e=>e.poligono)).centro,rumbo:-.25,cabeceo:-1.1,zoom:1},
-    parar, actualizar, mueblesVisibles, saltar, andar, parada, irA, restaurar, camara, renovar,
+    parar, actualizar, mueblesVisibles, saltar, andar, parada, irA, restaurar, camara, renovar, viajar,
   };
   mueblesVisibles(true);
   function parar() {
+    viaje?.fin(); viaje = null;
     ruta = meta = orientar = null;
     velocidad = lateral = frontal = 0;
     v.teclas.clear(); v.palanca = [0,0];
@@ -65,6 +66,23 @@ export function crearVisita(piso, reducido, avisar) {
     // Con movimiento reducido se omite la animación del camino ya validado.
     if (reducido()) completarTramo();
   }
+  /** Lleva la mirada a un sitio en línea recta y sin andar. La promesa se cumple al llegar, o antes si alguien toca o anda. */
+  function viajar(p, mira, segundos) {
+    parar();
+    const a = nav.cerca(p,piso.espacioEn(...p)?.id) ?? v.p, r = rumboA(a,mira);
+    if (!segundos) { v.p = a; v.rumbo = r; v.cabeceo = inclinacion; return Promise.resolve(); }
+    return new Promise(fin => {
+      viaje = {t:0,segundos,fin,de:v.p,a,rumbo:v.rumbo,gira:giro(v.rumbo,r),cabeceo:v.cabeceo};
+    });
+  }
+  function avanzarViaje(dt) {
+    const w = viaje; w.t = Math.min(1,w.t+dt/w.segundos);
+    const k = w.t*w.t*(3-2*w.t);
+    v.p = w.de.map((x,i)=>x+(w.a[i]-x)*k);
+    v.rumbo = w.rumbo+w.gira*k; v.cabeceo = w.cabeceo+(inclinacion-w.cabeceo)*k;
+    if (w.t===1) parar();
+    return true;
+  }
   function completarTramo() {
     v.p = meta;
     if (orientar) v.rumbo = rumboA(meta,orientar);
@@ -78,6 +96,7 @@ export function crearVisita(piso, reducido, avisar) {
     andar(s.en,s.mira);
   }
   function actualizar(dt) {
+    if (viaje) return avanzarViaje(dt);
     if (v.modo === 'recorrido' && v.pausa) return false;
     if (meta && (ruta?.length || orientar) && reducido()) { completarTramo(); return true; }
     if (ruta?.length) {

@@ -1,4 +1,4 @@
-// scripts/turno.sh node tests/version-navegador.mjs [vistas | casos]   Los mandos «Hoy | Cocina abierta» y «Mesa» en el visor.
+// scripts/turno.sh node tests/version-navegador.mjs [vistas | casos]   Los mandos de la versión en el visor.
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
@@ -22,14 +22,14 @@ async function ordenado(p, donde) {
   const mal = await p.evaluate(() => {
     const q = ['#variantes', '#posiciones', '#cambia', 'nav', '#palanca', '#guia', '#lectura', '#mini', '#ajustes', '#instrumento', 'header>*', '.pl-ficha', '.pl-controles', '.pl-escala'].flatMap((s) => [...document.querySelectorAll(s)]).filter((e) => e.checkVisibility() && e.getClientRects().length).map((e) => [e.id || e.className, e.getBoundingClientRect()]), r = [];
     for (const [n, a] of q) { if (a.left < 0 || a.right > innerWidth || a.top < 0 || a.bottom > innerHeight) r.push(n + ' se sale'); for (const [m, b] of q) if (n < m && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) r.push(n + ' pisa ' + m); }
-    for (const b of document.querySelectorAll('#version button')) if (b.checkVisibility()) { const a = b.getBoundingClientRect(); if (a.height < 43.5) r.push(b.textContent + ' bajo'); if (b.scrollWidth > b.clientWidth + 1) r.push(b.textContent + ' cortado'); }
+    for (const b of document.querySelectorAll('#version button')) if (b.checkVisibility()) { const a = b.getBoundingClientRect(); if (a.height < 43.5 || a.width < 43.5) r.push(b.textContent + ' pequeño'); if (b.scrollWidth > b.clientWidth + 1) r.push(b.textContent + ' cortado'); }
     return r;
   });
   if (mal.length) { console.log(donde, mal); errores.push(donde + ': ' + mal.join(', ')); }
 }
-const tamanos = { movil: { width: 390, height: 844 }, apaisado: { width: 844, height: 390 }, escritorio: { width: 1280, height: 800 } };
+const tamanos = { movil: { width: 390, height: 844 }, pequeno: { width: 360, height: 640 }, apaisado: { width: 844, height: 390 }, escritorio: { width: 1280, height: 800 } };
 
-// Las cuatro vistas, en los tres tamaños y en las tres versiones
+// Las cuatro vistas, en todos los tamaños y en las tres versiones
 if (toca('vistas')) await Promise.all(Object.entries(tamanos).map(async ([nombre, viewport]) => {
   const p = await abrir(url, viewport, nombre !== 'escritorio');
   const foto = async (n) => { await ordenado(p, `${nombre} ${n}`); await p.screenshot({ path: `${dir}/${nombre}-${n}.png` }); };
@@ -38,7 +38,7 @@ if (toca('vistas')) await Promise.all(Object.entries(tamanos).map(async ([nombre
     if (version !== 'hoy') {
       const antes = (await p.evaluate(() => visor.estado())).camara;
       await pulsar(p, version === 'isla' ? 'Cocina abierta' : 'Península');
-      const ahora = (await p.evaluate(() => visor.estado())).camara; assert.ok(Math.hypot(...ahora.p.map((v, i) => v - antes.p[i])) < 0.6); assert.equal(ahora.rumbo, antes.rumbo);
+      const ahora = (await p.evaluate(() => visor.estado())).camara; if (version === 'peninsula') { assert.ok(Math.hypot(...ahora.p.map((v, i) => v - antes.p[i])) < 0.6); assert.equal(ahora.rumbo, antes.rumbo); }
       assert.deepEqual(await p.evaluate(() => visor.version()), { variante: 'cocina-abierta', posicion: version });
       assert.equal(new URL(p.url()).search, `?version=cocina-abierta&mesa=${version}`);
     }
@@ -60,6 +60,34 @@ if (toca('casos')) await Promise.all([
     await p.evaluate(() => { visor.elegirVersion({}); visor.elegirVersion({ variante: 'cocina-abierta', posicion: 'isla' }); visor.elegirVersion({}); visor.elegirVersion({ variante: 'cocina-abierta', posicion: 'isla' }); });
     await espera(p, 600); await quieta(p); assert.equal(new URL(p.url()).searchParams.get('mesa'), 'isla');
     await p.goto(url + '?version=otra&mesa=isla'); await p.evaluate(() => visor.listo); assert.deepEqual(await p.evaluate(() => visor.version()), {});
+    await p.close();
+  })(),
+  (async () => { // el primer cambio se ve: lleva al balcón si la cocina no se veía, y desde ahí ya no mueve nada
+    const camara = (p) => p.evaluate(() => visor.estado().camara), lejos = (a, b) => Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1]), cocina = { variante: 'cocina-abierta', posicion: 'isla' };
+    const enlace = await abrir(url + '?version=cocina-abierta&mesa=isla', tamanos.movil), meta = await camara(enlace); await enlace.close();
+    const p = await abrir(url, tamanos.movil), inicio = await camara(p); assert.ok(lejos(inicio, meta) > 1);
+    await p.getByRole('button', { name: 'Cocina abierta', exact: true }).click(); await espera(p, 500); const medio = await camara(p); assert.ok(lejos(medio, inicio) > 0.05 && lejos(medio, meta) > 0.05, 'va poco a poco');
+    await espera(p, 1000); await quieta(p); let c = await camara(p); assert.ok(lejos(c, meta) < 0.02); assert.ok(Math.abs(Math.cos(c.rumbo - meta.rumbo) - 1) < 1e-4);
+    for (const nombre of ['Hoy', 'Cocina abierta', 'Península', 'Hoy']) { await pulsar(p, nombre); const d = await camara(p); assert.ok(lejos(c, d) < 0.6 && d.rumbo === c.rumbo, nombre + ' no mueve la mirada'); c = d; }
+    const { memoria } = await p.evaluate(() => visor.estado()); console.log('memoria en móvil', JSON.stringify(memoria)); assert.ok(memoria.filter((m) => m.propia > 60e6).length <= 1, 'solo se guardan dos si la otra pesa poco');
+    await p.close();
+    const q = await abrir(url, tamanos.movil); await q.getByRole('button', { name: 'Cocina abierta', exact: true }).click(); await espera(q, 450); await q.touchscreen.tap(195, 330); const tocada = await camara(q); // tocar durante el giro: manda quien toca
+    await espera(q, 1500); await quieta(q); assert.deepEqual(await q.evaluate(() => visor.version()), cocina); assert.ok(lejos(await camara(q), meta) > 0.05 && Math.abs((await camara(q)).rumbo - tocada.rumbo) < 0.01, 'el giro se para'); await q.close();
+    const s = await abrir(url, tamanos.movil), ir = (p, R) => s.evaluate(([p, R]) => { visor.ponerCamara({ p: [...p, 1.55], R, fovVertical: 70 }); visor.irA('paseo'); }, [p, R]); // desde otra habitación salta; dentro de la cocina no se mueve
+    await ir([-1.5, -4.45], [[0, 1, 0], [0, 0, -1], [-1, 0, 0]]); await s.getByRole('button', { name: 'Cocina abierta', exact: true }).click(); assert.ok(lejos(await camara(s), meta) < 0.02, 'no atraviesa paredes'); await quieta(s); await pulsar(s, 'Hoy');
+    await ir([1.25, 0.9], [[1, 0, 0], [0, 0, -1], [0, 1, 0]]); const dentro = await camara(s); await pulsar(s, 'Cocina abierta'); assert.ok(lejos(await camara(s), dentro) < 0.6, 'en la cocina se queda'); await s.close();
+    const r = await abrir(url, tamanos.movil); await r.emulateMedia({ reducedMotion: 'reduce' }); await r.getByRole('button', { name: 'Cocina abierta', exact: true }).click(); assert.ok(lejos(await camara(r), meta) < 0.02, 'sin animaciones, de golpe'); await quieta(r); await r.close();
+  })(),
+  (async () => { // si la otra versión pesara demasiado para un móvil, se suelta y se rehace al volver, con sus texturas
+    const p = await abrir(url, tamanos.movil); await p.route(/visor\/index\.js/, async (r) => { const q = await r.fetch(), b = await q.text(); assert.ok(b.includes('60e6')); await r.fulfill({ response: q, body: b.replace('60e6', '1e6') }); });
+    await p.reload(); await p.evaluate(() => visor.listo);
+    for (const nombre of ['Cocina abierta', 'Hoy', 'Cocina abierta']) { await pulsar(p, nombre); assert.equal((await p.evaluate(() => visor.estado().memoria)).length, 1); }
+    await p.screenshot({ path: `${dir}/movil-rehecha.png` }); await p.close();
+  })(),
+  (async () => { // la frase de la calle sale una vez por visita y nunca por cambiar de versión
+    const p = await abrir(url, tamanos.movil), abierta = () => p.evaluate(() => document.getElementById('aviso').ariaExpanded === 'true' && !document.getElementById('aviso').hidden);
+    assert.equal(await abierta(), true); await pulsar(p, 'Cocina abierta'); assert.equal(await abierta(), false); await pulsar(p, 'Hoy'); assert.equal(await abierta(), false);
+    await p.goto(url + '?version=cocina-abierta&mesa=isla'); await p.evaluate(() => visor.listo); await espera(p, 400); assert.equal(await abierta(), false);
     await p.close();
   })(),
   (async () => { // de pie donde irá la mesa: al cambiar se aparta al sitio libre más cercano

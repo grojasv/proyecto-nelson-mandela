@@ -303,7 +303,7 @@
   ],
   "variantes": [
     {
-      "id": "cocina-abierta", "nombre": "Cocina abierta", "posicionesDe": "Mesa", "inicio": "parada-balcon", "texto": "La cocina y el salón se unen. Se aprovecha casi todo lo que ya hay para que la obra sea pequeña.",
+      "id": "cocina-abierta", "nombre": "Cocina abierta", "nombreCorto": "Abierta", "posicionesDe": "Mesa", "inicio": "parada-balcon", "texto": "La cocina y el salón se unen. Se aprovecha casi todo lo que ya hay para que la obra sea pequeña.",
       "quita": ["puerta-cocina", "enchufes-cocina-tv", "enchufe-cocina-bajo", "aplique-salon-1", "mesa-cocina", "silla-cocina-1", "silla-cocina-2"],
       "pone": {
         "huecos": [
@@ -364,6 +364,7 @@
           "Que el tabique no sujeta nada y qué cables o tubos lleva dentro.",
           "Cómo queda la diferencia de altura entre los dos techos: unos 10 cm.",
           "Qué permisos pide el ayuntamiento y la comunidad.",
+          "Que la puerta de la galería abra sin rozar los taburetes.",
           "Qué ventilación necesita la cocina al quedar abierta al salón.",
           "Si la puerta del frigorífico abre bien junto a los muebles nuevos. Si no, se cambian las bisagras de lado."
         ]

@@ -34,6 +34,7 @@ async function preparar() {
   const visita = crearVisita(piso,()=>reducir.matches,avisar);
   const {crearPlano} = await cargar('plano');
   const movil=matchMedia('(pointer:coarse), (max-width:740px), (max-height:500px)');
+  const tactil=matchMedia('(pointer:coarse)');
   const tope=()=>Math.min(devicePixelRatio,movil.matches?1.5:2);
   const mundo = new T.Scene();
   mundo.background = new T.Color(getComputedStyle(document.body).backgroundColor);
@@ -43,9 +44,18 @@ async function preparar() {
   let comunes, vuelta=0;
   function soltarEscenas() {
     vuelta++;
-    // la primera bajó las texturas que usan las demás: es la última en irse
-    for (const e of [...escenas.values()].reverse()) e.escena?.destruir();
+    const hechas=[...escenas.values()].filter(e=>e.escena); // la última en irse se lleva las texturas comunes
+    hechas.forEach((e,i)=>e.escena.destruir({conservar:i<hechas.length-1}));
     escenas.clear(); escena=comunes=null;
+  }
+  /** Lo que no se ve ocupa lo menos posible; con pantalla táctil, si aun así pesa mucho, no se guarda. */
+  function aligerar() {
+    for (const [variante,e] of escenas) {
+      if (!e.escena || e.escena===escena) continue;
+      e.escena.guardar();
+      if (!tactil.matches || variante===version.actual.variante || e.escena.peso.propia<60e6) continue;
+      e.escena.destruir({conservar:true}); escenas.delete(variante);
+    }
   }
   /** La escena de una versión, con la posición y los muebles con que se hizo. */
   function traerEscena() {
@@ -224,7 +234,7 @@ async function preparar() {
     return (quitar=true)=>{ clearTimeout(reloj); if (quitar) aviso.hidden=true; };
   }
   /** Cambia de versión o de posición. El plano y los datos, al momento; la escena, cuando esté: mientras, se ve la de antes. */
-  async function elegirVersion(pedida) {
+  async function elegirVersion(pedida,{ensenar=false}={}) {
     if (version.igual(pedida)) return;
     const antes=version.actual;
     version.poner(pedida);
@@ -234,13 +244,15 @@ async function preparar() {
     estadoGuia=ubicacion=null;
     seleccionado=piso.espacio.get(seleccionado?.id);
     visita.renovar(); plano.renovar(); renovarMini(); pintarVersion();
-    medidas.cancelar();
+    medidas.cancelar(); aviso.plegar();
     historial?.alCambiarVersion();
     sincronizar(true); tamano();
     if (!escena) return;
+    const llegada=ensenar && !mesa && variante && acercar();
     const pide=++pedidas, sigue=()=>pide===pedidas && !!escena;
     const listo=esperar(t(mesa?'ajustandoLuz':variante?'preparandoVersion':'preparandoHoy',{nombre:version.variante?.nombre}),mesa?600:120);
     try {
+      await llegada; // primero se llega y luego cambia: así se ve irse el tabique
       await new Promise(resolve=>setTimeout(resolve,mesa?0:180)); // que se pinte el aviso antes de ponerse a ello
       const e=sigue() && await traerEscena();
       if (!e || !sigue()) return;
@@ -259,11 +271,29 @@ async function preparar() {
         escena.modo(visita.modo==='maqueta'?'maqueta':'dentro'); escena.verTechos(visita.modo!=='maqueta');
         if (!limpio && !reducir.matches && visita.modo!=='plano') $('vista').animate([{opacity:.35},{opacity:1}],{duration:260,easing:'ease-out'});
       }
-      renovar=true; sincronizar(true);
+      renovar=true; sincronizar(true); aligerar();
     } catch {
       if (!sigue()) return;
       avisar('sinVersion'); elegirVersion(antes);
-    } finally { listo(pide===pedidas || !escena); }
+    } finally {
+      listo(pide===pedidas || !escena);
+      if (pide!==pedidas && escena) aligerar();
+    }
+  }
+  /** Si desde aquí no se ve lo que cambia, lleva a la parada desde la que se ve. */
+  function acercar() {
+    const {reforma,recorrido}=piso.datos, parada=recorrido.find(p=>p.id && p.id===reforma.inicio);
+    if (!parada || visita.modo!=='paseo' || medidas.activa) return;
+    const puntos=piso.uniones.flatMap(({hueco:{caja:[x0,y0,x1,y1]}})=>[.1,.3,.5,.7,.9].map(k=>[x0+(x1-x0)*k,y0+(y1-y0)*k,1.1]));
+    camara.actualizar(foto);
+    if (piso.uniones.some(u=>u.espacios[0]===piso.espacioEn(...visita.p)?.id) || camara.ve(puntos)>=.5) return;
+    normalizar(); quitarConsejo();
+    // Desde otra habitación se atravesarían paredes: se salta. También sin animaciones.
+    const recto=camara.despejado([...visita.p,1.5],[...parada.en,1.5]);
+    const llegada=visita.viajar(parada.en,parada.mira,recto && !reducir.matches ? 1.3 : 0);
+    if (!recto && !reducir.matches) $('vista').animate([{opacity:.2},{opacity:1}],{duration:320,easing:'ease-out'});
+    renovar=true; repintar();
+    return llegada;
   }
   async function cambiarMuebles(actual,valor) {
     muebles3D=valor;
@@ -407,7 +437,7 @@ async function preparar() {
   Object.assign(api,{
     modo:()=>visita.modo, irA, elegirVersion, version:()=>version.actual,
     estado:()=>structuredClone({modo:visita.modo,espacio:piso.espacioEn(...visita.p)?.id,
-      camara:foto??visita.camara(),muebles:visita.muebles,medidas:medidas.lista,paso:visita.paso,pausa:visita.pausa,ratio,msPorFotograma,fotogramas,hay3D:hay3D()}),
+      memoria:[...escenas.values()].map(e=>e.escena?.peso),camara:foto??visita.camara(),muebles:visita.muebles,medidas:medidas.lista,paso:visita.paso,pausa:visita.pausa,ratio,msPorFotograma,fotogramas,hay3D:hay3D()}),
     ponerCamara(config) {
       if (!escena) return;
       irA('paseo'); foto=structuredClone(config); visita.p=foto.p.slice(0,2);

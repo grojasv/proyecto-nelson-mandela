@@ -46,7 +46,7 @@ Cotas y «entre paredes» salen perpendiculares a una pared que siga los ejes; s
 
 ## Variantes (reformas)
 `variantes[]`: `{ id, nombre, texto, quita: [ids], pone: { muros, huecos, equipamiento, instalaciones, muebles, espacios }, cambia: { <id>: { …campos } }, obra: { quita: [], pone: [], queda: [], confirmar: [] }, posiciones?, posicionesDe?, inicio? }`. El núcleo da `conVariante(datos, id | null, posición?) → datos` y lo demás trabaja con esos datos. Cada versión y posición lleva su luz en `public/escena/luz/` + `carpetaLuz(datos)` (`<proyecto>/<variante>-<posición>/`). `posiciones`: juegos de cajas para los mismos muebles (`{ id, nombre, cajas: { <idMueble>: caja } }`); `posicionesDe` es su rótulo («Mesa»). De una a otra los muebles solo se trasladan: misma medida y sin giro, porque la escena mueve las mallas y cambia la luz sin rehacerse.
-- Las paradas de `recorrido` que cambian llevan `id` y van en `cambia`, como lo demás. `inicio`: parada en la que se empieza al abrir el enlace de esa versión.
+- Las paradas de `recorrido` que cambian llevan `id` y van en `cambia`, como lo demás. `inicio`: parada desde la que se ve la reforma; ahí se empieza al abrir su enlace, y ahí lleva el botón si desde donde se está no se ve. `nombreCorto`: para el botón en móvil.
 - `datos.reforma` (solo en una variante): la variante más `posicion`, `quitado` (huecos que se van) y `nuevo` (ids que se ponen). De ahí salen los trazos del plano, el PDF y la capa `REFORMA` del DXF (`src/plano/reforma.js`) y su nombre, `nombreReforma(piso)`.
 - Un hueco nuevo de tipo `paso` entre dos estancias las une: `piso.uniones` da su superficie conjunta. Con `junta: true` lleva un perfil donde cambia el suelo y, en la maqueta, lo que queda de muro encima se va con los techos.
 - Equipamiento `tiraLed`: tira de luz hacia abajo; `enchufe` es el id del punto al que baja su cable.
@@ -58,7 +58,9 @@ Cotas y «entre paredes» salen perpendiculares a una pared que siga los ejes; s
 ## Escena (`src/escena/index.js`)
 ```js
 const escena = await crearEscena(piso, { renderer, calidad: 'alta' | 'media', alProgresar(0..1), comunes? });
-escena.comunes            // texturas ya bajadas, para otra escena del mismo proyecto; las suelta la escena que las bajó: destruirla la última
+escena.comunes            // texturas ya bajadas, para otra escena del mismo proyecto; `destruir({ conservar: true })` no las suelta si queda otra usándolas
+escena.guardar()          // suelta la sombra mientras no se ve; se rehace al volver a pintarla
+escena.peso               // { propia, comun } en bytes de memoria gráfica, aproximados
 escena.ponerPosicion(piso, { deGolpe? }) // otra posición de la misma variante: desliza los muebles y luego cambia la luz; `escena.moviendo` mientras dura
 escena.raiz               // THREE.Group: se añade a la escena del visor (incluye luces, cielo y exterior)
 escena.ponerMuebles(bool) // también cambia lo que dependa de ello (sombras, mapas de luz)
