@@ -141,6 +141,7 @@ export function crearPlano(contenedor, piso, {
   const vista = { x: minX - 0.8, y: minY - 0.8, w: anchoPiso + 1.6, h: altoPiso + 1.6 };
   let anchoBase = anchoPiso + 1.6;
   let vistaMovidaPorUsuario = false;
+  let apartada = null; // el plano se ha movido solo para no quedar bajo la ficha: { antes, x, y, w }
   let ajustadoEnVisible = false;
   let ultimoPxPorMetro = null;
 
@@ -534,7 +535,11 @@ export function crearPlano(contenedor, piso, {
     }
     ficha.hidden = true;
     ficha.replaceChildren();
-    if (teniaEspacio && repintar) aplicarVista();
+    // Sin ficha, el plano vuelve a donde estaba, salvo que se haya movido o ampliado a mano entretanto.
+    const volver = apartada && ['x', 'y', 'w'].every((k) => vista[k] === apartada[k]);
+    if (volver) Object.assign(vista, apartada.antes);
+    apartada = null;
+    if ((teniaEspacio || volver) && repintar) aplicarVista();
     else actualizarEscalaMedidas(escalaPxPorU());
     if (teniaEspacio) alTocarEspacio?.(null);
   }
@@ -636,10 +641,11 @@ export function crearPlano(contenedor, piso, {
     const encima = (fi.top - v.top) * v.width > (v.right - fi.right) * v.height;
     const [x0, y0, x1, y1] = encima ? [v.left, v.top, v.right, fi.top] : [fi.right, v.top, v.right, v.bottom];
     const mover = (a, b, c, d) => b - a > d - c - 2 * aire ? (c + d - a - b) / 2 : Math.max(0, c + aire - a) + Math.min(0, d - aire - b);
-    const pxPorMetro = escalaPxPorU() * ESCALA_SVG;
+    const pxPorMetro = escalaPxPorU() * ESCALA_SVG, antes = { x: vista.x, y: vista.y };
     if (encima) vista.y -= mover(s.top, s.bottom, y0, y1) / pxPorMetro;
     else vista.x -= mover(s.left, s.right, x0, x1) / pxPorMetro;
     aplicarVista();
+    apartada = { antes, x: vista.x, y: vista.y, w: vista.w };
   }
 
   function mostrarFichaMuro(idMuro) {
