@@ -232,8 +232,13 @@ export function crearPiso(datos) {
     const z = techoEn(x + (x < centro(e)[0] ? 1e-3 : -1e-3), y + (y < centro(e)[1] ? 1e-3 : -1e-3)) ?? e.techo.z;
     if (z) puntosIman.push({ p: [x, y, z], id: e.id, fuente: e.techo.fuente, margen: Math.max(e.techo.margen, datos.fuentes.plano.margen), margenZ: e.techo.margen });
   }
-  for (const h of datos.huecos) for (const x of [h.caja[0], h.caja[2]]) for (const y of [h.caja[1], h.caja[3]]) for (const z of h.z)
-    puntosIman.push({ p: [...aPlano(h, [x, y]), z], id: h.id, fuente: h.fuente, margen: margenDe(h) });
+  /** Dos estancias unidas comparten techo a la vista: de cuál es una altura, si coincide con el de alguna. */
+  const techoUnido = (u, z) => u.espacios.map((id) => espacio.get(id)).find((e) => e.techo.z && Math.abs(z - e.techo.z) < 0.03);
+  for (const h of datos.huecos) for (const x of [h.caja[0], h.caja[2]]) for (const y of [h.caja[1], h.caja[3]]) for (const z of h.z) {
+    // El borde de arriba de un paso abierto hasta el techo está a la altura de ese techo.
+    const u = z && uniones.find((k) => k.hueco === h), techo = u && techoUnido(u, z)?.techo;
+    puntosIman.push({ p: [...aPlano(h, [x, y]), z], id: h.id, fuente: h.fuente, margen: margenDe(h), ...(techo && { fuenteZ: techo.fuente, margenZ: techo.margen }) });
+  }
   for (const q of datos.equipamiento) for (const x of [q.caja[0], q.caja[2]]) for (const y of [q.caja[1], q.caja[3]]) for (const z of q.z)
     puntosIman.push({ p: [...aPlano(q, [x, y]), z], id: q.id, fuente: q.fuente, margen: margenDe(q) });
   function centro(e) { const n = e.poligono.length; return e.poligono.reduce((a, [x, y]) => [a[0] + x / n, a[1] + y / n], [0, 0]); }
@@ -244,7 +249,9 @@ export function crearPiso(datos) {
     // Solo un punto enganchado es la esquina; a unos centímetros de una jamba ya se mide la pared.
     let mejor = null, dm = 0.002;
     for (const q of puntosIman) { const d = Math.hypot(q.p[0] - x, q.p[1] - y, q.p[2] - z); if (d < dm) { dm = d; mejor = q; } }
-    if (mejor) return { id: mejor.id, fuente: mejor.fuente, margen: mejor.margen, margenZ: mejor.margenZ, iman: true };
+    if (mejor) return { id: mejor.id, fuente: mejor.fuente, margen: mejor.margen, margenZ: mejor.margenZ, ...(mejor.fuenteZ && { fuenteZ: mejor.fuenteZ }), iman: true };
+    const abierto = uniones.find((u) => alBorde(planta(u.hueco), x, y).d < 0.03 || dentroPlanta(u.hueco, x, y)), arriba = abierto && techoUnido(abierto, z);
+    if (arriba) return { id: arriba.id, fuente: arriba.techo.fuente, margen: arriba.techo.margen, iman: false };
     dm = 0.03;
     for (const o of [...datos.huecos, ...datos.equipamiento, ...datos.muros]) {
       // En el suelo o en el plano manda la cara que para: un mueble bajo no llega al suelo, pero estorba; una losa o un plato de ducha, no.
@@ -256,6 +263,9 @@ export function crearPiso(datos) {
     if (mejor) return { id: mejor.id, fuente: mejor.fuente, margen: margenDe(mejor), iman: false };
     const e = espacioEn(x, y);
     if (e?.techo.z && Math.abs(z - techoEn(x, y)) < 0.03) return { id: e.id, fuente: e.techo.fuente, margen: e.techo.margen, iman: false };
+    // Una altura tomada a plomo junto al paso puede ser la del techo de la otra estancia.
+    const otro = e && uniones.filter((u) => u.espacios.includes(e.id)).map((u) => techoUnido(u, z)).find(Boolean);
+    if (otro) return { id: otro.id, fuente: otro.techo.fuente, margen: otro.techo.margen, iman: false };
     return { id: e?.id ?? null, fuente: Math.abs(z) < 0.03 ? 'plano' : 'supuesto', margen: Math.abs(z) < 0.03 ? datos.fuentes.plano.margen : datos.fuentes.supuesto.margen, iman: false };
   };
 
@@ -268,7 +278,7 @@ export function crearPiso(datos) {
     const cuentan = aPlomo?.length ? aPlomo : [oa, ob];
     return {
       metros: Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), horizontal, vertical: Math.abs(a[2] - b[2]),
-      fuente: cuentan.map((o) => o.fuente).sort((p, q) => fiab.indexOf(q) - fiab.indexOf(p))[0], margen: Math.hypot(...cuentan.map((o) => (aPlomo ? o.margenZ ?? o.margen : o.margen))), extremos: [oa, ob],
+      fuente: cuentan.map((o) => (aPlomo && o.fuenteZ) || o.fuente).sort((p, q) => fiab.indexOf(q) - fiab.indexOf(p))[0], margen: Math.hypot(...cuentan.map((o) => (aPlomo ? o.margenZ ?? o.margen : o.margen))), extremos: [oa, ob],
     };
   };
 

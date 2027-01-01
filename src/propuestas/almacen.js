@@ -223,7 +223,8 @@ export function crearAlmacen(idProyecto, storage) {
   if (storage === undefined) {
     try { storage = globalThis.localStorage; } catch { storage = null; }
   }
-  const claveBorrador = (variante) => `arq:medidas:v1:${idProyecto}` + (variante ? `:${variante}` : ''); // cada versión del piso, sus medidas
+  // Cada versión del piso y cada posición de la mesa, sus medidas. Hoy no lleva apellido.
+  const claveBorrador = ({ variante, posicion } = {}) => ['arq:medidas:v1', idProyecto, variante, variante && posicion].filter(Boolean).join(':');
   function escribir(clave, texto) {
     try {
       if (texto === null) storage.removeItem(clave);
@@ -234,16 +235,22 @@ export function crearAlmacen(idProyecto, storage) {
     }
   }
 
-  function leerBorrador(variante) {
+  function leerBorrador(version) {
     try {
-      const texto = storage?.getItem(claveBorrador(variante));
+      const clave = claveBorrador(version), antigua = claveBorrador({ variante: version?.variante });
+      let texto = storage?.getItem(clave);
+      if (!texto && clave !== antigua && (texto = storage?.getItem(antigua))) {
+        // Antes se guardaba uno por variante, sin decir la posición: se lo queda la primera que se abre.
+        importarArchivo(texto);
+        escribir(clave, texto); escribir(antigua, null);
+      }
       return texto ? importarArchivo(texto).medidas : [];
     } catch { return []; }
   }
 
-  function guardarBorrador(medidas, variante) {
+  function guardarBorrador(medidas, version) {
     const borrador = validarPropuesta({ formato: FORMATO_ACTUAL, proyecto: idProyecto, nombre: '', medidas }, idProyecto);
-    escribir(claveBorrador(variante), medidas.length ? JSON.stringify(borrador) : null);
+    escribir(claveBorrador(version), medidas.length ? JSON.stringify(borrador) : null);
   }
 
   const claveStorage = `arq:propuestas:v1:${idProyecto}`;

@@ -9,6 +9,7 @@ import { disponerAnotaciones } from '../src/plano/geometria.js';
 import { trazosReforma, nombreReforma, contornosUnidos } from '../src/plano/reforma.js';
 import { exportarDXF } from '../src/exportar/dxf.js';
 import { exportarPDF } from '../src/exportar/pdf.js';
+import { sitioEtiqueta } from '../src/exportar/planta-pdf.js';
 
 const raiz = new URL('..', import.meta.url), leer = (r) => fs.readFileSync(new URL(r, raiz));
 const datos = JSON.parse(leer('proyectos/la-femu/piso.json')), v = datos.variantes[0];
@@ -39,7 +40,31 @@ test('plano, PDF y DXF marcan la reforma; sin ella no hay rastro', () => {
   const t = trazosReforma(p); for (const e of ['reformaQuita', 'reformaMuro', 'reformaPone']) assert.ok(t.some((k) => k.estilo === e), e);
   assert.ok(t.length > trazosReforma(p, { muebles: false }).length);
   const dxf = exportarDXF(p, { muebles: true }); assert.match(dxf, /\nREFORMA\n/); assert.match(dxf, /Reforma: cocina abierta · mesa en isla/); assert.doesNotMatch(exportarDXF(hoy), /REFORMA|Reforma/);
-  assert.ok(exportarPDF(p, { muebles: true }).length > 10000);
+});
+
+test('el PDF de la reforma lleva una segunda hoja con lo que cambia; sin reforma, una sola', () => {
+  const pdf = (q, mas) => Buffer.from(exportarPDF(q, { muebles: true, ...mas })).toString('latin1'), con = (texto) => crearPiso(conVariante({ ...datos, variantes: [{ ...v, posiciones: v.posiciones.map((k) => ({ ...k, texto })) }] }, v.id, 'peninsula'));
+  const a = pdf(con('Frase de prueba.')); assert.match(a, /\/Count 2\b/);
+  for (const s of ['(Qu\\351 cambia)', 'Mesa: pen', 'Frase de prueba.', 'Se quita', 'Se pone', 'Se queda', 'Hay que confirmar', 'documento de obra']) assert.ok(a.includes(s), s);
+  assert.match(pdf(con(undefined)), /\/Count 2\b/);
+  const hoja = pdf(hoy); assert.match(hoja, /\/Count 1\b/); assert.doesNotMatch(hoja, /Se queda/);
+  const medidas = Array.from({ length: 6 }, (_, i) => ({ a: [3, i * 0.5, 0], b: [5, i * 0.5, 0] })), larga = pdf(abierta[0], { medidas }); assert.match(larga, /\/Count 3\b/); assert.match(larga, /en la hoja 3\)/);
+});
+
+test('en el PDF, la etiqueta de una medida busca sitio sin pisar cotas ni salirse de la zona', () => {
+  const pisa = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3], linea = { a: [20, 50], b: [60, 50] };
+  const libre = sitioEtiqueta(linea, 16, 3.6, []); assert.deepEqual(libre, { coste: 0, caja: [32, 47.7, 48, 51.3], guia: null });
+  const cota = [30, 47, 50, 53], corrida = sitioEtiqueta(linea, 16, 3.6, [cota]); assert.ok(!pisa(corrida.caja, cota));
+  const llena = [10, 44, 70, 56], lejos = sitioEtiqueta(linea, 16, 3.6, [llena]); assert.ok(!pisa(lejos.caja, llena)); assert.ok(lejos.guia, 'lejos de su línea, unida con un trazo');
+  const zona = [0, 40, 100, 100], dentro = sitioEtiqueta(linea, 16, 3.6, [[10, 42, 70, 58]], [], zona); assert.ok(dentro.caja[1] >= 58 && dentro.caja[3] <= 100);
+});
+
+test('del suelo al techo de la cocina, el mismo margen en la ficha que al medir, también junto al paso', () => {
+  const [p] = abierta, { techo } = p.espacio.get('cocina'), [x0, y0, x1, y1] = p.hueco.get('paso-cocina-salon').caja;
+  for (const [x, y] of [[1.3, 2], [x0 - 0.02, 2], [x0, y0], [(x0 + x1) / 2, 2], [x1, y1], [x1 + 0.5, 2]]) {
+    const m = p.medir([x, y, 0], [x, y, techo.z]); assert.deepEqual([m.fuente, m.margen], [techo.fuente, techo.margen], `${x} ${y}`);
+  }
+  assert.equal(p.medir([1.3, 2, 0], [1.3, 2, 2.2]).fuente, 'supuesto');
 });
 
 test('mover la mesa solo traslada sus mallas: lo demás y el reparto de la luz son iguales', () => {

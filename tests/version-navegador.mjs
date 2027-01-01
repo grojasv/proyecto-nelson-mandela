@@ -17,6 +17,14 @@ async function abrir(direccion, viewport, movil = true) {
 }
 const quieta = (p) => p.waitForFunction(() => document.getElementById('cargandoMuebles').hidden && !document.getElementById('vista').getAnimations().length), espera = (p, ms) => p.waitForTimeout(ms);
 const pulsar = async (p, nombre) => { await p.getByRole('button', { name: nombre, exact: true }).click(); await espera(p, 750); await quieta(p); };
+/** Toca una estancia en el plano, donde no haya nada encima. */
+async function tocarEstancia(p, id) {
+  const q = await p.evaluate((k) => {
+    const r = document.querySelector(`.pl-espacio[data-espacio="${k}"]`).getBoundingClientRect();
+    for (let i = 1; i < 20; i++) for (let j = 1; j < 20; j++) { const x = r.x + r.width * i / 20, y = r.y + r.height * j / 20; if (document.elementFromPoint(x, y)?.closest('.pl-espacio')?.dataset.espacio === k) return [x, y]; }
+  }, id);
+  assert.ok(q, 'se puede tocar ' + id); await p.touchscreen.tap(...q); await p.locator('.pl-ficha').waitFor(); await espera(p, 250);
+}
 /** Ningún mando pisa a otro y todos se pueden tocar. */
 async function ordenado(p, donde) {
   const mal = await p.evaluate(() => {
@@ -48,7 +56,8 @@ if (toca('vistas')) await Promise.all(Object.entries(tamanos).map(async ([nombre
     }
   }
   await p.evaluate(() => visor.irA('plano')); await p.locator('#medir').click(); await espera(p, 300); await foto('peninsula-medir'); await p.locator('#medir').click();
-  await p.locator('#cambia').click(); assert.equal(await p.locator('#contenido ul.obra').count(), 4); await espera(p, 200); await p.screenshot({ path: `${dir}/${nombre}-que-cambia.png` }); await p.locator('#cerrar').click(); await espera(p, 100);
+  await p.locator('#cambia').click(); assert.equal(await p.locator('#contenido ul.obra').count(), 4); await espera(p, 200); await p.screenshot({ path: `${dir}/${nombre}-que-cambia.png` });
+  if (nombre === 'escritorio') assert.ok(await p.evaluate(() => document.getElementById('panel').getBoundingClientRect().bottom <= document.getElementById('version').getBoundingClientRect().top), 'el cajón acaba encima de la barra'); await p.locator('#cerrar').click(); await espera(p, 100);
   await p.evaluate(() => visor.irA('paseo')); await pulsar(p, 'Hoy'); assert.equal(new URL(p.url()).search, '');
   await p.close();
 }));
@@ -108,6 +117,57 @@ if (toca('casos')) await Promise.all([
     assert.deepEqual(await p.evaluate(() => visor.version()), guardada.reforma);
     await p.close();
   })(),
+  (async () => { // cada posición de la mesa tiene sus medidas, y las apuntadas antes de separarlas no se pierden
+    const p = await abrir(url, tamanos.movil), cuantas = () => p.evaluate(() => visor.estado().medidas.length), medida = { id: 'm1', a: [4.8, -1, 0], b: [4.8, 1, 0], nota: '' };
+    await p.evaluate((m) => localStorage.setItem('arq:medidas:v1:la-femu:cocina-abierta', JSON.stringify({ formato: 'propuesta/1', proyecto: 'la-femu', nombre: '', medidas: [m] })), medida);
+    await p.evaluate(() => visor.irA('plano'));
+    for (const [nombre, n] of [['Cocina abierta', 1], ['Península', 0], ['Isla', 1], ['Hoy', 0]]) { await pulsar(p, nombre); assert.equal(await cuantas(), n, nombre); }
+    await p.reload(); await p.evaluate(() => visor.listo); await pulsar(p, 'Cocina abierta'); assert.equal(await cuantas(), 1); await pulsar(p, 'Península'); assert.equal(await cuantas(), 0);
+    await p.close();
+  })(),
+  (async () => { // un enlace con propuesta se abre como siempre, pero deja de mandar en cuanto se cambia la mesa a mano
+    const q = await abrir(url, tamanos.movil), enlace = await q.evaluate(async (base) => {
+      const { crearAlmacen } = await import('/src/propuestas/almacen.js');
+      return crearAlmacen('la-femu').enlace({ proyecto: 'la-femu', nombre: 'Prueba', formato: 'propuesta/1', medidas: [{ id: 'm1', a: [4.8, -1, 0], b: [4.8, 1, 0], nota: '' }], vistas: [], reforma: { variante: 'cocina-abierta', posicion: 'isla' } }, base + '?version=cocina-abierta&mesa=isla');
+    }, url); await q.close();
+    const mira = (p) => p.evaluate(() => ({ ...visor.version(), n: visor.estado().medidas.length, panel: document.getElementById('panel').open, p: location.hash.startsWith('#p=') })), isla = { variante: 'cocina-abierta', posicion: 'isla' }, peninsula = { ...isla, posicion: 'peninsula' };
+    for (const ficha of [false, true]) {
+      const p = await abrir(enlace, tamanos.movil);
+      await espera(p, 300); assert.deepEqual(await mira(p), { ...isla, n: 1, panel: true, p: true }, 'el enlace se abre');
+      await p.locator('#cerrar').click(); await espera(p, 250); const pasos = await p.evaluate(() => history.length);
+      if (ficha) { await p.evaluate(() => visor.irA('plano')); await espera(p, 300); await tocarEstancia(p, 'dormitorio2'); }
+      await pulsar(p, 'Península'); await espera(p, 200); assert.deepEqual(await mira(p), { ...peninsula, n: 0, panel: false, p: false }, 'manda quien toca');
+      if (!ficha) assert.equal(await p.evaluate(() => history.length), pasos, 'sin pasos nuevos');
+      await p.locator('#cambia').click(); await espera(p, 200); await p.goBack(); await espera(p, 300); assert.deepEqual(await mira(p), { ...peninsula, n: 0, panel: false, p: false }, 'atrás cierra el panel');
+      await pulsar(p, 'Isla'); assert.equal((await mira(p)).n, 1, 'en su versión, las medidas recibidas'); await pulsar(p, 'Península');
+      await p.reload(); await p.evaluate(() => visor.listo); await espera(p, 300); assert.deepEqual(await mira(p), { ...peninsula, n: 0, panel: false, p: false }, 'al recargar sigue lo elegido');
+      await p.close();
+    }
+  })(),
+  (async () => { // con los muebles quitados, tocar una posición enseña la mesa, aunque sea la que ya estaba
+    const p = await abrir(url + '?version=cocina-abierta&mesa=isla', tamanos.movil);
+    for (const modo of ['paseo', 'maqueta', 'plano']) for (const nombre of ['Isla', 'Península', 'Península', 'Isla']) {
+      await p.evaluate((m) => visor.irA(m), modo); await p.locator('#muebles').click(); await quieta(p); assert.equal(await p.evaluate(() => visor.estado().muebles), false);
+      const antes = modo === 'plano' ? null : await p.locator('#vista').screenshot(); await pulsar(p, nombre);
+      assert.equal(await p.evaluate(() => visor.estado().muebles), true, modo + ' ' + nombre); assert.equal(await p.locator('#muebles').getAttribute('aria-pressed'), 'true');
+      if (modo === 'plano') assert.ok(await p.evaluate(() => document.querySelector('#plano2d .pl-capa-muebles').style.display !== 'none')); else assert.ok(!antes.equals(await p.locator('#vista').screenshot()), modo + ': se ve la mesa');
+    }
+    await p.close();
+  })(),
+  (async () => { // «Qué cambia» cuenta también la posición elegida, y cambia con ella aunque el panel esté abierto
+    const p = await abrir(url + '?version=cocina-abierta&mesa=isla', tamanos.movil), dice = () => p.locator('#contenido .posicion').innerText();
+    await p.locator('#cambia').click(); const isla = await dice(); await p.evaluate(() => visor.elegirVersion({ variante: 'cocina-abierta', posicion: 'peninsula' })); const peninsula = await dice();
+    assert.ok(isla.startsWith('Isla.') && peninsula.startsWith('Península.')); assert.equal(await p.locator('#contenido ul.obra').count(), 4); await p.close();
+  })(),
+  ...[[667, 375], [640, 360], [844, 390]].map(async ([width, height]) => { // en apaisado la ficha de una estancia se lee entera, sin desplazarla
+    const p = await abrir(url + '?version=cocina-abierta&mesa=peninsula', { width, height }); await p.evaluate(() => visor.irA('plano')); await espera(p, 300);
+    for (const id of ['cocina', 'estar']) {
+      await tocarEstancia(p, id);
+      const mal = await p.evaluate(() => { const f = document.querySelector('.pl-ficha'), v = f.getBoundingClientRect(), b = f.querySelector('.pl-ficha-acciones').getBoundingClientRect(); return [...f.querySelectorAll('.pl-ficha-titulo,.pl-ficha-dato,.pl-etiqueta-fuente,.pl-ficha-fiab span')].filter((e) => e.checkVisibility()).filter((e) => { const r = e.getBoundingClientRect(); return r.bottom > v.bottom || r.top < v.top || (r.right > b.left && r.left < b.right && r.bottom > b.top && r.top < b.bottom); }).map((e) => e.textContent); });
+      assert.deepEqual(mal, [], `${width} ${id}`); await p.locator('.pl-ficha-cerrar').click(); await espera(p, 200);
+    }
+    await p.close();
+  }),
   (async () => { // sin variantes no hay mandos
     const p = await abrir(raiz + 'nelson-mandela/?version=cocina-abierta', tamanos.movil);
     assert.equal(await p.locator('#version').isVisible(), false); await p.screenshot({ path: `${dir}/nelson-mandela.png` }); await p.close();

@@ -78,7 +78,9 @@ function dibujarTrazosPdf(hoja, trazos, mx, my, mm, { giro, caja: [x, y, u, v] }
 }
 
 /** Dibuja el plano arquitectónico en `hoja` a escala exacta: `escala` mm por metro. `papel`: metros que ocupa un texto respecto a 1:50. */
-export function dibujarPlantaEnPdf(hoja, piso, { origX, origY, escala, papel, anchoTextoMm, muebles, medidas }) {
+export function dibujarPlantaEnPdf(hoja, piso, { origX, origY, escala, papel, anchoTextoMm, muebles, medidas, zona }) {
+  const ocupadas = []; // cajas en mm de cotas y rótulos: las etiquetas de las medidas no las pisan
+  const ocupar = (x, y, w, h) => ocupadas.push([x - w / 2, y - h / 2, x + w / 2, y + h / 2]);
   const mx = (x) => origX + x * escala;
   const my = (y) => origY + y * escala;
   const mm = (v) => v * escala;
@@ -214,6 +216,7 @@ export function dibujarPlantaEnPdf(hoja, piso, { origX, origY, escala, papel, an
       hoja.linea(x1 - tk, y1 + tk, x1 + tk, y1 - tk);
       const txt = num(c.metros, 2);
       const tw = anchoTextoMm(txt, 'mono', 6.4) + 1.4;
+      ocupar(tx, ty, ...(c.eje === 'x' ? [tw, 2.7] : [2.7, tw]));
       if (c.eje === 'x') {
         hoja.colorRelleno('#ffffff');
         hoja.rect(tx - tw / 2, ty - 1.35, tw, 2.7, 'f', 0.4);
@@ -234,6 +237,8 @@ export function dibujarPlantaEnPdf(hoja, piso, { origX, origY, escala, papel, an
     hoja.grosor(0.16);
     for (const [p, q] of [[c.p0, c.p1], ...remates(c, papel)]) hoja.linea(mx(p[0]), my(p[1]), mx(q[0]), my(q[1]));
     const x = mx(c.textoPos[0]), y = my(c.textoPos[1]);
+    const largoTxt = anchoTextoMm(num(c.metros, 2), 'mono', 6.8) + 1.4, ca = Math.abs(Math.cos(c.angulo * Math.PI / 180)), sa = Math.abs(Math.sin(c.angulo * Math.PI / 180));
+    ocupar(x, y, largoTxt * ca + 2.7 * sa, largoTxt * sa + 2.7 * ca);
     hoja.guardar();
     hoja.girar(x, y, c.angulo);
     if (c.cajaTexto) { // dentro de la vivienda puede tener debajo un toldo o una trama
@@ -260,6 +265,7 @@ export function dibujarPlantaEnPdf(hoja, piso, { origX, origY, escala, papel, an
       hoja.grosor(0.24);
       hoja.linea(xa - tk, yl + tk, xa + tk, yl - tk);
       hoja.linea(xb - tk, yl + tk, xb + tk, yl - tk);
+      ocupar((xa + xb) / 2, yl - 2, anchoTextoMm(num(b - a, 2), 'mono', 6.8) + 1, 2.7);
       hoja.texto(num(b - a, 2), (xa + xb) / 2, yl - 1.2, { fuente: 'mono', tam: 6.8, color: '#1f1d1b', alinear: 'centro' });
     };
 
@@ -274,6 +280,7 @@ export function dibujarPlantaEnPdf(hoja, piso, { origX, origY, escala, papel, an
       hoja.grosor(0.24);
       hoja.linea(xl - tk, ya + tk, xl + tk, ya - tk);
       hoja.linea(xl - tk, yb + tk, xl + tk, yb - tk);
+      ocupar(xl - 2.1, (ya + yb) / 2, 2.7, anchoTextoMm(num(b - a, 2), 'mono', 6.8) + 1);
       hoja.texto(num(b - a, 2), xl - 1.3, (ya + yb) / 2, { fuente: 'mono', tam: 6.8, color: '#1f1d1b', alinear: 'centro', rot90: true });
     };
 
@@ -315,6 +322,7 @@ export function dibujarPlantaEnPdf(hoja, piso, { origX, origY, escala, papel, an
     const hCaja = lineas.length * interNom + 2.6 + (tieneAltura ? 2.1 : 0) + 1.4;
     hoja.colorRelleno('#ffffff');
     hoja.rect(px - wCaja / 2, py - hCaja / 2, wCaja, hCaja, 'f', 0.6);
+    ocupar(px, py, wCaja, hCaja);
 
     let yCur = py - hCaja / 2 + 2.5;
     for (const lin of lineas) {
@@ -327,38 +335,75 @@ export function dibujarPlantaEnPdf(hoja, piso, { origX, origY, escala, papel, an
     }
   }
 
-  // 10. Medidas de la propuesta sobre el plano (evitando solapes entre etiquetas)
+  // 10. Medidas de la propuesta sobre el plano: primero las líneas y encima las etiquetas, donde no pisen nada
   const hexFuente = { foto: '#2f6b4f', plano: '#2c5b86', tabla: '#2c5b86', supuesto: '#a5620c' };
-  const cajasMed = [];
-  (medidas ?? []).forEach((med, idx) => {
-    if (!med?.a || !med?.b) return;
+  const lineasMed = (medidas ?? []).flatMap((med, idx) => {
+    if (!med?.a || !med?.b) return [];
     const res = piso.medir(med.a, med.b);
-    const col = hexFuente[res.fuente] ?? '#9c4a2b';
-    const x0 = mx(med.a[0]), y0 = my(med.a[1]);
-    const x1 = mx(med.b[0]), y1 = my(med.b[1]);
+    return [{ n: idx + 1, metros: res.metros, col: hexFuente[res.fuente] ?? '#9c4a2b', a: [mx(med.a[0]), my(med.a[1])], b: [mx(med.b[0]), my(med.b[1])] }];
+  });
+  for (const { col, a, b } of lineasMed) {
     hoja.guardar();
     hoja.colorTrazo(col);
     hoja.colorRelleno(col);
     hoja.grosor(0.35);
-    hoja.linea(x0, y0, x1, y1);
-    hoja.circulo(x0, y0, 0.85, 'f');
-    hoja.circulo(x1, y1, 0.85, 'f');
-
-    const etiq = `#${idx + 1} ${num(res.metros, 2)} m`;
-    const cx = (x0 + x1) / 2;
-    let cy = (y0 + y1) / 2;
-    const bw = anchoTextoMm(etiq, 'mono', 6.4) + 2.4;
-    const bh = 3.6;
-    for (let k = 0; k < 6; k++) {
-      const choca = cajasMed.some((c) => Math.abs(c.cx - cx) < (c.bw + bw) / 2 + 1 && Math.abs(c.cy - cy) < bh + 1);
-      if (!choca) break;
-      cy += (k % 2 === 0 ? 1 : -1) * (bh + 1.4) * Math.ceil((k + 1) / 2);
-    }
-    cajasMed.push({ cx, cy, bw });
+    hoja.linea(...a, ...b);
+    hoja.circulo(...a, 0.85, 'f');
+    hoja.circulo(...b, 0.85, 'f');
+    hoja.restaurar();
+  }
+  for (const med of lineasMed) {
+    const etiq = `#${med.n} ${num(med.metros, 2)} m`;
+    const { caja: [x0, y0, x1, y1], guia } = sitioEtiqueta(med, anchoTextoMm(etiq, 'mono', 6.4) + 2.4, 3.6, ocupadas, lineasMed, zona);
+    ocupadas.push([x0, y0, x1, y1]);
+    hoja.guardar();
+    hoja.colorTrazo(med.col);
+    if (guia) { hoja.grosor(0.14); hoja.linea(...guia); }
     hoja.colorRelleno('#ffffff');
     hoja.grosor(0.22);
-    hoja.rect(cx - bw / 2, cy - 2.3, bw, bh, 'B', 0.5);
-    hoja.texto(etiq, cx, cy + 0.3, { fuente: 'mono', tam: 6.4, color: col, alinear: 'centro' });
+    hoja.rect(x0, y0, x1 - x0, y1 - y0, 'B', 0.5);
+    hoja.texto(etiq, (x0 + x1) / 2, y0 + 2.6, { fuente: 'mono', tam: 6.4, color: med.col, alinear: 'centro' });
     hoja.restaurar();
-  });
+  }
+}
+
+/**
+ * Dónde va la etiqueta de una medida: en su línea si está libre; si no, corrida a lo largo o a un lado, lo más cerca posible.
+ * Nunca pisa cotas, rótulos ni otras etiquetas mientras quede sitio en la zona. `guia` la une a su línea si queda separada.
+ */
+export function sitioEtiqueta({ a, b }, ancho, alto, ocupadas, lineas = [], zona = [-Infinity, -Infinity, Infinity, Infinity]) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], largo = Math.hypot(dx, dy), n = largo > 1e-6 ? [-dy / largo, dx / largo] : [0, 1];
+  const medio = (Math.abs(n[0]) * ancho + Math.abs(n[1]) * alto) / 2, aire = 0.6;
+  const puntos = lineas.flatMap((l) => [l.a, l.b]);
+  let mejor = null;
+  for (let i = 0; i <= 16; i++) {
+    const k = 0.5 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.05, px = a[0] + dx * k, py = a[1] + dy * k;
+    for (let j = 0; j <= 48; j++) {
+      const hueco = j ? 0.8 + Math.floor((j - 1) / 2) * 1.5 : 0, lado = j % 2 ? 1 : -1, d = j ? lado * (medio + hueco) : 0;
+      const cx = px + n[0] * d, cy = py + n[1] * d - (j ? 0 : 0.5); // sobre la línea, un pelo por encima
+      const caja = [cx - ancho / 2, cy - alto / 2, cx + ancho / 2, cy + alto / 2];
+      let coste = Math.abs(k - 0.5) * largo * 0.4 + (j ? 3 + hueco : 0);
+      if (mejor && coste >= mejor.coste) continue;
+      if (caja[0] < zona[0] || caja[1] < zona[1] || caja[2] > zona[2] || caja[3] > zona[3]) coste += 1e6;
+      const con = [caja[0] - aire, caja[1] - aire, caja[2] + aire, caja[3] + aire];
+      for (const o of ocupadas) { const s = areaSolapeCajas(con, o); if (s > 0) coste += 1e3 + s; }
+      for (const [x, y] of puntos) if (x > con[0] && x < con[2] && y > con[1] && y < con[3]) coste += 6; // tapa el extremo de una medida
+      for (const l of lineas) if ((l.a !== a || l.b !== b) && cruzaCaja(l.a, l.b, caja)) coste += 4;
+      if (mejor && coste >= mejor.coste) continue;
+      const qx = Math.min(Math.max(px, caja[0]), caja[2]), qy = Math.min(Math.max(py, caja[1]), caja[3]);
+      mejor = { coste, caja, guia: hueco > 1 ? [px, py, qx, qy] : null };
+    }
+  }
+  return mejor;
+}
+
+/** ¿Pasa el segmento por dentro de la caja? */
+function cruzaCaja([x0, y0], [x1, y1], c) {
+  let t0 = 0, t1 = 1;
+  for (const [p, d, lo, hi] of [[x0, x1 - x0, c[0], c[2]], [y0, y1 - y0, c[1], c[3]]]) {
+    if (Math.abs(d) < 1e-9) { if (p <= lo || p >= hi) return false; continue; }
+    const u = (lo - p) / d, v = (hi - p) / d;
+    t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v));
+  }
+  return t0 < t1;
 }

@@ -235,8 +235,13 @@ async function preparar() {
     return ()=>{ if (turno===esperando) { clearTimeout(relojEspera); aviso.hidden=true; } };
   }
   /** Cambia de versión o de posición. El plano y los datos, al momento; la escena, cuando esté: mientras, se ve la de antes. */
-  async function elegirVersion(pedida,{ensenar=false}={}) {
-    if (version.igual(pedida)) return;
+  async function elegirVersion(pedida,{ensenar=false,persona=false}={}) {
+    if (version.igual(pedida)) {
+      // Tocar la mesa que ya está puesta también la enseña.
+      if (persona && pedida.posicion && !visita.muebles) { visita.mueblesVisibles(true); sincronizar(true); }
+      return;
+    }
+    if (persona) historial?.dejarEnlace();
     const antes=version.actual;
     version.poner(pedida);
     const {variante,posicion}=version.actual, mesa=antes.variante===variante;

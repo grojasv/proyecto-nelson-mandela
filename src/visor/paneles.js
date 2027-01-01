@@ -33,7 +33,7 @@ export async function crearPaneles({piso,visita,obtenerEscena,hay3D,medidas,entr
   const panel=$('panel'), contenido=$('contenido');
   const {crearAlmacen,montarPanelPropuestas} = await cargar('propuestas');
   const almacen=crearAlmacen(proyecto.id);
-  let vistas = [], propuestas, compartida, guardada, origen, contador = 0;
+  let vistas = [], propuestas, compartida, recibidas, guardada, origen, contador = 0, dejado = history.state?.dejado;
   const activa=()=>propuestas?.activa;
   const historial=crearHistorial(visita,medidas,activa,abrir,version.direccion);
   // Si se elige otra propuesta o el borrador desde un enlace, la dirección
@@ -45,6 +45,15 @@ export async function crearPaneles({piso,visita,obtenerEscena,hay3D,medidas,entr
     else limpiar();
     compartida=null;
   }
+  /** Quien cambia de versión a mano deja atrás el enlace con el que llegó: al recargar manda lo que eligió. */
+  function dejarEnlace() {
+    if (!new URLSearchParams(location.hash.slice(1)).has('p')) return;
+    dejado=location.hash;
+    // Se apunta cuál era: al volver atrás puede quedar una entrada que aún lo lleve, también después de recargar.
+    history.replaceState({...history.state,dejado},'',location.pathname+location.search);
+  }
+  // Con una propuesta recibida, sus medidas son de su versión; en las demás, el borrador de cada una.
+  const deRecibida=()=>!!compartida && version.igual(compartida.reforma);
   function editor() {
     propuestas ??= montarPanelPropuestas($('propuestas'),{
       almacen, capturar:()=>structuredClone({medidas:medidas.lista,vistas,reforma:version.dato}), aplicar, nuevaVista,
@@ -59,16 +68,18 @@ export async function crearPaneles({piso,visita,obtenerEscena,hay3D,medidas,entr
   function borrador() {
     propuestas?.destruir(); propuestas=null;
     compartida=null; vistas=[]; contador=0;
-    medidas.reemplazar(almacen.leerBorrador(version.actual.variante));
+    medidas.reemplazar(almacen.leerBorrador(version.actual));
   }
-  // Una propuesta se queda con sus medidas aunque se mire en la otra versión; el borrador, no.
+  // Una propuesta abierta se queda con sus medidas aunque se mire en la otra versión; el borrador, no.
   historial.alCambiarVersion=()=>{
-    if (!activa() && !compartida) medidas.reemplazar(almacen.leerBorrador(version.actual.variante));
+    if (!activa()) medidas.reemplazar(deRecibida() ? recibidas : almacen.leerBorrador(version.actual));
     historial.recordar();
+    if (panel.open && history.state?.panel==='cambia' && version.variante) { contenido.replaceChildren(); queCambia(contenido,piso.datos.reforma); }
   };
   medidas.alCambiar=lista=>{
     if (activa()) historial.aplazar();
-    else if (!compartida) almacen.guardarBorrador(lista,version.actual.variante);
+    else if (deRecibida()) recibidas=lista;
+    else almacen.guardarBorrador(lista,version.actual);
   };
   function verVista(vista) {
     elegirVersion(vista.reforma);
@@ -122,7 +133,7 @@ export async function crearPaneles({piso,visita,obtenerEscena,hay3D,medidas,entr
     contenido.append(gestionar);
   }
   function abrir(id,disparador) {
-    if (id==='cambia' && !version.variante) id='menu'; // se vuelve a un panel de la otra versión
+    if (id==='cambia' && !version.variante || id==='recibida' && !compartida) id='menu'; // se vuelve a un panel que ya no toca
     if (!panel.open) origen=disparador??$('menu');
     $('titulo').textContent=t(id);
     contenido.replaceChildren();
@@ -144,10 +155,10 @@ export async function crearPaneles({piso,visita,obtenerEscena,hay3D,medidas,entr
         b.dataset.espacio=e.id; b.append(s); contenido.append(b);
       }
     }
-    if (id==='cambia') queCambia(contenido,version.variante);
+    if (id==='cambia') queCambia(contenido,piso.datos.reforma);
     if (id==='medidas') {
       const caja=document.createElement('div'); contenido.append(caja);
-      medidas.panel(caja,!(activa() || compartida));
+      medidas.panel(caja,!(activa() || deRecibida()));
     }
     if (id==='superficies') contenido.innerHTML=superficies(piso);
     if (['medidas','superficies'].includes(id)) contenido.prepend(rotuloVersion(piso));
@@ -184,7 +195,7 @@ export async function crearPaneles({piso,visita,obtenerEscena,hay3D,medidas,entr
           try {
             const api=await cargar('exportar');
             if (!api) { estado.textContent=t('provisional'); return; }
-            const opciones={muebles:visita.muebles,medidas:medidas.lista,nombre:proyecto.nombre,propuesta:activa() ?? compartida};
+            const opciones={muebles:visita.muebles,medidas:medidas.lista,nombre:proyecto.nombre,propuesta:activa() ?? (deRecibida() ? compartida : null)};
             const datos=tipo==='glb' ? await api.exportarGLB(obtenerEscena().paraExportar({muebles:visita.muebles}),opciones)
               : await api['exportar'+ext](piso,opciones);
             api.descargar(api.nombreArchivo(proyecto.id,[nombreReforma(piso),opciones.propuesta?.nombre].filter(Boolean).join(' '))+'.'+tipo,datos,mime); estado.remove();
@@ -219,16 +230,19 @@ export async function crearPaneles({piso,visita,obtenerEscena,hay3D,medidas,entr
       borrador();
       return;
     }
-    quitarConsejo();
+    quitarConsejo(); dejado=undefined;
     let p;
     try { p=almacen.desdeEnlace(location.href); }
     catch { p=null; }
     if (!p) { abrir('enlace'); return; }
     // Al abrir otro enlace en la misma pestaña, desvincular el editor anterior.
     propuestas?.destruir(); propuestas=null;
-    aplicar(p); compartida=p; abrir('recibida');
+    aplicar(p); compartida=p; recibidas=p.medidas; abrir('recibida');
   }
-  window.addEventListener('hashchange',leerEnlace);
+  // Al volver atrás a una entrada que aún lleva el enlace dejado, se limpia en vez de abrirlo otra vez.
+  const esDejado=hash=>!!dejado && hash===dejado && !!history.state?.visor;
+  window.addEventListener('popstate',()=>{ if (esDejado(location.hash)) dejarEnlace(); });
+  window.addEventListener('hashchange',e=>{ if (!esDejado(new URL(e.newURL).hash)) leerEnlace(); });
   const {visor:v,panel:seccion}=history.state ?? {};
   if (new URLSearchParams(location.hash.slice(1)).has('p')) leerEnlace();
   else {
@@ -248,5 +262,5 @@ export async function crearPaneles({piso,visita,obtenerEscena,hay3D,medidas,entr
       if (seccion) abrir(seccion);
     }
   }
-  return historial;
+  return {...historial,dejarEnlace,alCambiarVersion:()=>historial.alCambiarVersion()};
 }

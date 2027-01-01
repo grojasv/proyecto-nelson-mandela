@@ -53,7 +53,7 @@ export function mandosVersion(version,elegir) {
     }
     return b;
   };
-  const todas=[{nombre:t('hoy')},...version.variantes].map(v=>[v.id,opcion(v.nombre,()=>elegir({variante:v.id},{ensenar:true}),v.nombreCorto)]);
+  const todas=[{nombre:t('hoy')},...version.variantes].map(v=>[v.id,opcion(v.nombre,()=>elegir({variante:v.id},{ensenar:true,persona:true}),v.nombreCorto)]);
   $('variantes').append(...todas.map(([,b])=>b));
   document.body.classList.add('versiones');
   $('version').hidden=false;
@@ -68,7 +68,7 @@ export function mandosVersion(version,elegir) {
       puesta=v;
       $('posiciones').setAttribute('aria-label',v?.posicionesDe ?? '');
       $('posiciones').replaceChildren(...(v?.posiciones ?? []).map(p=>{
-        const b=opcion(p.nombre,()=>elegir({variante:v.id,posicion:p.id}));
+        const b=opcion(p.nombre,()=>elegir({variante:v.id,posicion:p.id},{persona:true}));
         b.dataset.posicion=p.id;
         return b;
       }));
@@ -77,9 +77,13 @@ export function mandosVersion(version,elegir) {
   };
 }
 
-/** «Qué cambia»: las cuatro listas de la obra. */
-export function queCambia(contenido,{texto,obra}) {
-  const p=document.createElement('p'); p.textContent=texto; contenido.append(p);
+/** «Qué cambia»: la explicación, lo propio de la posición elegida y las cuatro listas de la obra. */
+export function queCambia(contenido,{texto,obra,posicion}) {
+  for (const frase of [texto,posicion?.texto]) {
+    if (!frase) continue;
+    const p=document.createElement('p'); p.textContent=frase; contenido.append(p);
+    if (frase!==texto) { p.className='posicion'; const b=document.createElement('strong'); b.textContent=posicion.nombre+'. '; p.prepend(b); }
+  }
   for (const k of ['quita','pone','queda','confirmar']) {
     if (!obra[k]?.length) continue;
     const h=document.createElement('h2'), ul=document.createElement('ul');

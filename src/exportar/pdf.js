@@ -426,6 +426,46 @@ function dibujarBloqueNotas(hoja, lineas, inicioIdx, x, y, ancho, yMax, {
   return { siguienteIdx: i, yFinal: yCajaIni + altoCaja + 4.0 };
 }
 
+/** Hoja «Qué cambia» de una reforma: la explicación a la izquierda y las cuatro listas en dos columnas. */
+function dibujarQueCambia(hoja, { texto, posicion, posicionesDe, obra }) {
+  const tinta = '#1f1d1b', acento = '#9c4a2b', gris = '#66615b';
+  const parrafo = (str, x, y, ancho, tam, paso, color = tinta) => {
+    for (const lin of envolverTexto(str, 'regular', tam, ancho)) { hoja.texto(lin, x, y, { fuente: 'regular', tam, color }); y += paso; }
+    return y;
+  };
+  hoja.texto(t('pdf.cambia'), 18, 45, { fuente: 'negrita', tam: 26, color: tinta });
+  let y = parrafo(texto, 18, 58, 104, 12.5, 6.2);
+  if (posicion?.texto) {
+    y += 7;
+    hoja.texto(posicionesDe ? t('pdf.cambiaPosicion', { de: posicionesDe, nombre: posicion.nombre.toLowerCase() }) : posicion.nombre, 18, y, { fuente: 'negrita', tam: 13, color: acento });
+    y = parrafo(posicion.texto, 18, y + 7, 104, 11.5, 5.8);
+  }
+  parrafo(t('pdf.cambiaAviso'), 18, y + 9, 104, 10, 5, gris);
+  // Si las listas crecen, encogen todas a la vez hasta que quepan.
+  const listas = (k, pintar) => [[['quita', 'pone'], 142], [['queda', 'confirmar'], 278]].map(([claves, x]) => {
+    let fila = 45;
+    for (const clave of claves) {
+      if (!obra?.[clave]?.length) continue;
+      if (pintar) hoja.texto(t('pdf.obra.' + clave), x, fila, { fuente: 'negrita', tam: 14 * k, color: acento });
+      if (pintar) { hoja.colorTrazo('#d9d5cd'); hoja.grosor(0.2); hoja.linea(x, fila + 3 * k, x + 122, fila + 3 * k); }
+      fila += 10.5 * k;
+      for (const frase of obra[clave]) {
+        for (const [i, lin] of envolverTexto(frase, 'regular', 11.5 * k, 116).entries()) {
+          if (pintar && !i) { hoja.colorRelleno(acento); hoja.circulo(x + 1.2, fila - 1.3 * k, 0.75 * k, 'f'); }
+          if (pintar) hoja.texto(lin, x + 6, fila, { fuente: 'regular', tam: 11.5 * k, color: tinta });
+          fila += 5.6 * k;
+        }
+        fila += 2.6 * k;
+      }
+      fila += 9 * k;
+    }
+    return fila - 11.6 * k;
+  });
+  let k = 1;
+  while (k > 0.55 && Math.max(...listas(k)) > 268) k -= 0.05;
+  listas(k, true);
+}
+
 /** Dibuja la tabla de medidas (o un tramo de ella hasta `yMax`). Devuelve `{ siguienteIdx, yFinal }`. */
 function dibujarTablaMedidas(hoja, piso, medidas, x, y, ancho, {
   inicioIdx = 0,
@@ -630,7 +670,7 @@ export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '', 
   const origX = dibujoX0 + (dibujoW - anchoPlanoMm) / 2 - minX * mm + 6;
   const origY = dibujoY0 + (dibujoH - 20 - altoPlanoMm) / 2 - minY * mm + 8;
 
-  dibujarPlantaEnPdf(hoja1, piso, { origX, origY, escala: mm, papel, anchoTextoMm, muebles, medidas: medidasValidas });
+  dibujarPlantaEnPdf(hoja1, piso, { origX, origY, escala: mm, papel, anchoTextoMm, muebles, medidas: medidasValidas, zona: [dibujoX0, dibujoY0, dibujoX0 + dibujoW - 2, 268] });
 
   dibujarEscalaGrafica(hoja1, 18, 272, escala);
   hoja1.texto(t(cotasExteriores(piso).cadenaNorte.length ? 'pdf.norteNota' : 'dxf.notaNorte'), 128, 276.5, { fuente: 'regular', tam: 6.8, color: '#66615b' });
@@ -843,6 +883,10 @@ export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '', 
     return h;
   };
 
+  // La explicación de la reforma va siempre justo detrás del plano y su cartela; notas y medidas, después.
+  if (reforma) dibujarQueCambia(crearHojaExtra(reforma), piso.datos.reforma);
+  const hojaResto = hojas.length + 1;
+
   const notasEnHojaExtra = [];
   let medidasEnHojaExtra = false;
 
@@ -867,20 +911,20 @@ export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '', 
       });
       y = rN.yFinal;
       hojaInfo.texto(t('pdf.medidas'), cx, y, { fuente: 'negrita', tam: 8.5, color: '#1f1d1b' });
-      hojaInfo.texto(t('pdf.verHoja', { hoja: 2 }), cx, y + 4.0, { fuente: 'regular', tam: 7.2, color: '#9c4a2b' });
+      hojaInfo.texto(t('pdf.verHoja', { hoja: hojaResto }), cx, y + 4.0, { fuente: 'regular', tam: 7.2, color: '#9c4a2b' });
       medidasEnHojaExtra = true;
     } else {
       if (lineasNotasCartela.length) {
         notasEnHojaExtra.push(...envolverParrafos(prop.notas, 'regular', 8.5, medidasValidas.length ? 176 : 220));
         hojaInfo.texto(t('pdf.notasPropuesta'), cx, y, { fuente: 'negrita', tam: 8.5, color: '#1f1d1b' });
-        hojaInfo.texto(t('pdf.verHoja', { hoja: 2 }), cx, y + 4.0, { fuente: 'regular', tam: 7.2, color: '#9c4a2b' });
+        hojaInfo.texto(t('pdf.verHoja', { hoja: hojaResto }), cx, y + 4.0, { fuente: 'regular', tam: 7.2, color: '#9c4a2b' });
         y += 9.5;
       }
       if (medidasValidas.length <= 4 && y + altoMedCartela <= yLimiteHoja1) {
         dibujarTablaMedidas(hojaInfo, piso, medidasValidas, cx, y, cw, { yMax: yLimiteHoja1 });
       } else {
         hojaInfo.texto(t('pdf.medidas'), cx, y, { fuente: 'negrita', tam: 8.5, color: '#1f1d1b' });
-        hojaInfo.texto(t('pdf.verHoja', { hoja: 2 }), cx, y + 4.0, { fuente: 'regular', tam: 7.2, color: '#9c4a2b' });
+        hojaInfo.texto(t('pdf.verHoja', { hoja: hojaResto }), cx, y + 4.0, { fuente: 'regular', tam: 7.2, color: '#9c4a2b' });
         medidasEnHojaExtra = true;
       }
     }

@@ -205,8 +205,21 @@ body[data-modo=plano] #lectura { align-self:flex-end; margin-right:60px; }
   body[data-modo=plano]:has(#instrumento:not([hidden])) #lugar { max-width:152px; }
   body[data-modo=plano] #lectura { max-width:26%; }
 }
+/* En el portátil, los cajones acaban encima de la barra, que ahora ocupa dos filas. */
+@media(min-width:741px) and (min-height:501px) {
+  .versiones #panel { bottom:calc(var(--ab) + 66px + var(--ver)); max-height:calc(100% - var(--arr) - var(--ab) - 66px - var(--ver)); }
+}
 #plano2d .pl-raiz { min-height:0; }
 #plano2d .pl-ficha { max-height:calc(100% - 24px); overflow:auto; }
+/* Móvil apaisado: «Entrar aquí» sube junto al nombre y los datos de la ficha se ven enteros. */
+@media(max-height:500px) {
+  body:not(.sin-3d) #plano2d .pl-ficha-acciones { position:absolute; top:8px; right:50px; bottom:auto; box-shadow:none; }
+  body:not(.sin-3d) #plano2d .pl-ficha:has(.pl-ficha-acciones) .pl-ficha-cab>div { padding-right:112px; }
+  #plano2d .pl-ficha-acciones .pl-btn { padding:0 12px; }
+  /* Los datos, en una fila; «Fiabilidad» sobra porque la etiqueta de abajo dice lo mismo. */
+  #plano2d .pl-ficha:has(.pl-ficha-acciones) .pl-ficha-datos { grid-template-columns:repeat(3,auto); justify-content:space-between; }
+  #plano2d .pl-ficha:has(.pl-ficha-acciones) .pl-ficha-dato:nth-child(4) { display:none; }
+}
 #contenido h2,#contenido p,#contenido button { overflow-wrap:anywhere; }
 body:has(#plano2d:not([hidden]) .pl-barra-medir:not([hidden])) #lectura:not(:has(strong)) { display:none; }
 #contenido #guardar-copia { background:var(--acento); color:var(--sobre-acento); padding:10px 12px; margin-bottom:12px; }

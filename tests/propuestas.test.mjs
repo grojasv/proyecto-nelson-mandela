@@ -297,3 +297,16 @@ test('borrador local por proyecto, independiente de propuestas y enlaces',()=>{
   assert.deepEqual(a.leerBorrador(),[]);
   assert.deepEqual(a.leer(ejemplo.id).medidas,ejemplo.medidas);
 });
+
+test('el borrador es de una variante y una posición; el antiguo, sin posición, pasa a la primera que se abre',()=>{
+  const storage=crearStorageMemoria(), a=crearAlmacen(ejemplo.proyecto,storage), [uno,...resto]=ejemplo.medidas;
+  const isla={variante:'abierta',posicion:'isla'}, peninsula={variante:'abierta',posicion:'peninsula'}, clave='arq:medidas:v1:'+ejemplo.proyecto;
+  a.guardarBorrador([uno],{}); a.guardarBorrador(resto,isla);
+  assert.deepEqual([{},isla,peninsula].map(v=>a.leerBorrador(v)),[[uno],resto,[]]);
+  a.guardarBorrador([],isla);
+  storage.setItem(clave+':abierta',storage.getItem(clave));
+  assert.deepEqual([peninsula,isla,peninsula].map(v=>a.leerBorrador(v)),[[uno],[],[uno]]);
+  assert.equal(storage.getItem(clave+':abierta'),null);
+  storage.setItem(clave+':abierta','{roto'); assert.deepEqual(a.leerBorrador(isla),[]);
+  assert.equal(storage.getItem(clave+':abierta'),'{roto');
+});
