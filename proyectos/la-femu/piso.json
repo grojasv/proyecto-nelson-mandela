@@ -259,6 +259,7 @@
     "aviso": "La calle, los árboles y los edificios de enfrente son una recreación, no una foto.",
     "suelo": -9.3,
     "edificios": [
+      {"caja": [25, 19, 39, 33], "alto": 15.4, "plantas": 5, "color": "#e7e0d3", "giro": 3.3, "cada": 3.2, "balcones": true},
       {"caja": [-22, -40, -7.5, -28], "alto": 15.5, "plantas": 5, "color": "#e3dccf", "giro": 3.3, "cada": 3, "balcones": true},
       {"caja": [-7, -40, 9, -28.5], "alto": 12.6, "plantas": 4, "color": "#d8c3a0", "giro": 3.3, "cada": 3.2, "balcones": false},
       {"caja": [24, -44, 36, -29], "alto": 15.4, "plantas": 5, "color": "#d9cdb8", "giro": 3.3, "cada": 3.2, "balcones": true},
