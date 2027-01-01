@@ -175,7 +175,7 @@ body[data-modo=plano] #lectura { align-self:flex-end; margin-right:60px; }
   #interfaz nav button { flex-direction:row; min-height:44px; }
   #lectura { align-self:flex-end; max-width:42%; }
   #plano2d { inset:calc(var(--arr) + 56px) var(--de) calc(var(--ab) + 55px + var(--ver,0px)) var(--iz); }
-  body[data-modo=plano] #lectura { position:fixed; right:var(--de); bottom:calc(var(--ab) + 112px); margin:0; max-width:45%; }
+  body[data-modo=plano] #lectura { position:fixed; right:calc(var(--de) + 56px); bottom:calc(var(--ab) + 62px); margin:0; max-width:36%; }
 }
 @media(max-height:500px) {
   .versiones { --ver:0px; }
@@ -201,7 +201,7 @@ body[data-modo=plano] #lectura { align-self:flex-end; margin-right:60px; }
 /* Móvil apaisado: la barra de medir sube a la fila de arriba y el plano gana el ancho que ocupaba. */
 @media(max-height:500px) and (min-width:620px) {
   body[data-modo=plano] #instrumento { top:var(--arr); right:calc(var(--de) + 188px); }
-  body[data-modo=plano] #instrumento select { width:112px; }
+  body[data-modo=plano] #instrumento select { width:158px; }
   body[data-modo=plano]:has(#instrumento:not([hidden])) #lugar { max-width:152px; }
   body[data-modo=plano] #lectura { max-width:26%; }
 }
