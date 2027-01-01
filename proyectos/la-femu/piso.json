@@ -288,18 +288,18 @@
   "recorrido": [
     {"espacio": "recibidor", "en": [0.35, -2], "mira": [2.6, 0.2], "texto": "Entrada. Al fondo se abre el salón; a la derecha queda la cocina."},
     {"espacio": "estar", "en": [2.85, -0.75], "mira": [6.6, 2.6], "texto": "Salón comedor, con el balcón a la izquierda y la ventana en esquina al fondo."},
-    {"espacio": "estar", "en": [6.3, 0.9], "mira": [2.9, 3.4], "texto": "El salón desde el balcón. La pared del fondo es la que separa la cocina."},
-    {"espacio": "balcon", "en": [7.75, 1.6], "mira": [7.95, -5], "texto": "Balcón a lo largo del salón y dos dormitorios. La calle es una recreación."},
+    {"espacio": "estar", "en": [6.5, 0.4], "mira": [3.2, 2.8], "texto": "El salón desde el balcón. La pared del fondo es la que separa la cocina."},
+    {"espacio": "balcon", "en": [8.35, 1.75], "mira": [8.5, -5], "texto": "Balcón a lo largo del salón y dos dormitorios. La calle es una recreación."},
     {"espacio": "cocina", "en": [1.25, 0.45], "mira": [1.3, 4.2], "texto": "Cocina, con salida a la galería."},
-    {"espacio": "cocina", "en": [1.9, 3.8], "mira": [0.5, 0.6], "texto": "Los muebles y la puerta al recibidor."},
-    {"espacio": "galeria", "en": [0.75, 5.2], "mira": [4.2, 5.4], "texto": "Galería, con el lavadero al fondo."},
+    {"espacio": "cocina", "en": [1.45, 3.7], "mira": [0.6, 0.4], "texto": "Los muebles y la puerta al recibidor."},
+    {"espacio": "galeria", "en": [1.6, 4.95], "mira": [4.6, 5.5], "texto": "Galería, con el lavadero al fondo."},
     {"espacio": "dormitorio2", "en": [2.95, -1.75], "mira": [6.6, -2.6], "texto": "Dormitorio 2, con armario empotrado y salida al balcón."},
     {"espacio": "distribuidor", "en": [0.55, -4.5], "mira": [-1, -4.5], "texto": "Distribuidor de los dormitorios."},
-    {"espacio": "bano1", "en": [-0.6, -5.5], "mira": [-0.7, -7.2], "texto": "Baño 1, con bañera."},
+    {"espacio": "bano1", "en": [-0.3, -5.5], "mira": [-0.9, -7.2], "texto": "Baño 1, con bañera."},
     {"espacio": "dormitorio1", "en": [-1.5, -4.45], "mira": [-5, -6.2], "texto": "Dormitorio 1. La ventana da al patio."},
     {"espacio": "principal", "en": [4.3, -4.4], "mira": [7, -5.7], "texto": "Dormitorio principal, con salida al balcón."},
     {"espacio": "principal", "en": [6.9, -4.6], "mira": [3.2, -5.3], "texto": "Al fondo, el armario y el paso al baño."},
-    {"espacio": "bano2", "en": [2.9, -5.35], "mira": [1.7, -7], "texto": "Baño 2, dentro del dormitorio principal, con ducha."}
+    {"espacio": "bano2", "en": [2.15, -5.3], "mira": [2.25, -7], "texto": "Baño 2, dentro del dormitorio principal, con ducha."}
   ],
   "variantes": [
     {

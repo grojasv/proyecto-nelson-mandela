@@ -151,7 +151,10 @@ function carpinteria(o, piso, h) {
     if (esquina?.poste) o.caja([esquina.x-.04,-.105,0],[esquina.x+.04,-.025,zt]);
     if (!izq) o.caja([0, b0, 0], [f, b1, zt], { sin: ['-a', '-c'] });
     if (!der) o.caja([W - f, b0, 0], [W, b1, zt], { sin: ['+a', '-c'] });
-    o.caja([L, b0, zt - f], [U, b1, zt], { sin: ['-a', '+a'] }); o.caja([L, b0, 0], [U, suelo ? b1 + 0.02 : b1, base], { sin: ['-a', '+a', '-c'] });
+    o.caja([L, b0, zt - f], [U, b1, zt], { sin: ['-a', '+a'] });
+    const pie = { sin: ['-a', '+a', '-c'] };
+    if (suelo && esquina) o.caja([izq ? L : 0, b0, 0], [der ? U : W, .002, base], pie); // sin otra estancia detrás, llega a ras de la pared: no queda canto de forjado a la vista
+    else o.caja([L, b0, 0], [U, suelo ? b1 + 0.02 : b1, base], pie);
     if (!suelo) { o.con('liso', '#b9b4aa', 0.7); o.caja([-0.0, -D - 0.03, -0.0], [W, b0, 0.022], { sin: ['-c'] }); }
     const pista = i => b1-.032-i*.065;
     if (corre) for (const i of [0,1]) {
