@@ -1,6 +1,8 @@
 import { centroInterior, limites } from './geometria.js';
-import { num } from '../nucleo/piso.js';
+import { num, dentroPoligono } from '../nucleo/piso.js';
 import { $, boton, t } from './interfaz.js';
+
+const ALTO=1.5; // a media altura: el suelo queda tapado por la pared de delante y el rótulo parecería de la estancia vecina
 
 export function capas(piso,camara,entrar) {
   const {espacios,recorrido} = piso.datos;
@@ -23,10 +25,10 @@ export function capas(piso,camara,entrar) {
     const s = document.createElement('span');
     s.className='cifra'; s.textContent=num(piso.superficie(e.id))+' m²';
     placa.append(nombre,s); b.append(placa);
-    const clave='corto.'+e.nombre, corto=t(clave)===clave?e.nombre:t(clave);
+    const clave='corto.'+e.nombre, nombreMaqueta=e.nombre.replace(/ \(.*\)$/,''), corto=t(clave)===clave?nombreMaqueta:t(clave); // «(del principal)» sobra: se ve dónde está
     b.title=e.nombre;
     $('rotulos').append(b);
-    return {p:[...p,0],b,nombre,corto,s};
+    return {p:[...p,ALTO],b,nombre,corto,largo:nombreMaqueta,s,contorno:e.poligono.map(q=>[...q,ALTO])};
   });
   const mini = $('mini').querySelector('div');
   mini.innerHTML = `<svg viewBox="${[caja.x0-.5,caja.y0-.5,caja.ancho+1,caja.alto+1].join(' ')}" aria-hidden="true">
@@ -41,8 +43,8 @@ export function capas(piso,camara,entrar) {
   }
   function rotular() {
     const pocaInfo=compactas();
-    for (const {b,nombre,corto,s} of etiquetas) {
-      const texto=movil.matches?corto:b.title;
+    for (const {b,nombre,corto,largo,s} of etiquetas) {
+      const texto=movil.matches?corto:largo;
       if (nombre.textContent!==texto) nombre.textContent=texto;
       const ocultar=pocaInfo && elegida!==b;
       if (s.hidden!==ocultar) s.hidden=ocultar;
@@ -51,9 +53,9 @@ export function capas(piso,camara,entrar) {
     }
     const arriba=$('lugar').getBoundingClientRect().bottom+3, abajo=$('pie').getBoundingClientRect().top-1;
     const rects=[$('ajustes').getBoundingClientRect()];
-    const visibles = etiquetas.map(({p,b})=>({q:camara.proyectar(p),b,w:b.offsetWidth,h:b.offsetHeight}));
+    const visibles = etiquetas.map(({p,b,contorno})=>({q:camara.proyectar(p),b,w:b.offsetWidth,h:b.offsetHeight,zona:contorno.map(camara.proyectar)}));
     visibles.sort((a,b)=>(a.q?.[1]??Infinity)-(b.q?.[1]??Infinity));
-    for (const {q,b,w,h} of visibles) {
+    for (const {q,b,w,h,zona} of visibles) {
       let lugar;
       if (q && q[0]>0 && q[0]<innerWidth && q[1]>0 && q[1]<innerHeight) {
         const [cx,cy]=q;
@@ -66,7 +68,8 @@ export function capas(piso,camara,entrar) {
         }
         let mejor=movil.matches?42:60;
         for (const x of xs) for (const y of ys) {
-          const d=Math.hypot(x+w/2-cx,y+h/2-cy);
+          const c=[x+w/2,y+h/2], d=Math.hypot(c[0]-cx,c[1]-cy);
+          if (d>.5 && !zona.includes(null) && !dentroPoligono(zona,...c)) continue; // un rótulo apartado no puede acabar en otra estancia
           if (d>=mejor || x<4 || x+w>innerWidth-4 || y<arriba || y+h>abajo) continue;
           if (rects.some(r=>r.left<x+w+1 && x<r.right+1 && y<r.bottom+1 && r.top<y+h+1)) continue;
           lugar={left:x,top:y,right:x+w,bottom:y+h}; mejor=d;

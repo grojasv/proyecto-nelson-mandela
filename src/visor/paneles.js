@@ -7,6 +7,9 @@ import { num, cmMargen } from '../nucleo/piso.js';
 function superficies(piso) {
   const {filas,totalInterior,totalTabla} = piso.superficies();
   const margen = piso.datos.fuentes.plano.margen;
+  const interior=piso.datos.espacios.filter(e=>!e.exterior), exterior=piso.datos.espacios.filter(e=>e.exterior);
+  const uno=(nombre,m2)=>'<p>'+nombre+' · '+num(m2)+' m²</p>', linea=l=>l.map(e=>uno(e.nombre,piso.areaEspacio(e.id))).join('');
+  const pasos=totalInterior-interior.reduce((s,e)=>s+piso.areaEspacio(e.id),0);
   const fila = (nombre,a,b) => '<tr><th scope="row">'+nombre+'</th><td>'+num(a)+'</td><td>'+num(b)+'</td><td>'+
     (a-b>=.005?'+':'')+num(Math.abs(a-b)<.005?0:a-b)+'</td></tr>';
   return `<p class="precaucion">${t('fiabilidad')}</p>
@@ -15,7 +18,7 @@ function superficies(piso) {
     <tbody>${filas.map(f=>fila(f.nombre,f.modelo,f.m2)+(f.nota?'<tr><td class="nota" colspan="4">'+f.nota+'</td></tr>':'')).join('')}</tbody>
     <tfoot>${fila(t('interior'),totalInterior,totalTabla)}</tfoot></table>
     <details><summary>${t('detalle')}</summary>
-    ${piso.datos.espacios.map(e=>'<p>'+e.nombre+' · '+num(piso.areaEspacio(e.id))+' m²</p>').join('')}</details>
+    ${linea(interior)}${pasos>=.005?uno(t('pasos'),pasos):''}<h2>${t('fuera')}</h2>${linea(exterior)}</details>
     <h2>${t('origen')}</h2>${Object.entries(piso.datos.fuentes).map(([id,f])=>
       '<p><strong class="'+id+'">'+f.nombre+'</strong> '+f.explica+(f.margen?' '+t('margen',{cm:cmMargen(f.margen)})+'.':'')+'</p>').join('')}
     <p>${t('margenDos',{punto:cmMargen(margen),distancia:cmMargen(Math.hypot(margen,margen))})}</p>`;
@@ -120,11 +123,14 @@ export async function crearPaneles({piso,visita,obtenerEscena,hay3D,medidas,entr
       for (const k of ['medidas','superficies','propuestas','exportar','ayuda']) {
         const b=boton(t(k),k,()=>abrir(k==='propuestas' && compartida && !guardada?'recibida':k)); b.id='abrir-'+k; contenido.append(b);
       }
+      contenido.append(boton(t('otrasViviendas'),'casas',()=>{ location.href=import.meta.env.BASE_URL; }));
     }
     if (id==='habitaciones') {
+      const donde=piso.espacioEn(...visita.p), aqui=donde?.parteDe ?? donde?.id;
       for (const e of estancias) {
         const b=boton(e.nombre,null,()=>{historial.cerrar();entrar(e);});
         const s=document.createElement('span'); s.className='cifra'; s.textContent=num(piso.superficie(e.id))+' m²';
+        if (visita.modo!=='plano' && visita.modo!=='maqueta' && e.id===aqui) b.setAttribute('aria-current','location');
         b.dataset.espacio=e.id; b.append(s); contenido.append(b);
       }
     }

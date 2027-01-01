@@ -6,7 +6,7 @@ export function crearVisita(piso, reducido, avisar) {
   const {recorrido,espacios} = piso.datos;
   const inicio = recorrido.find(p => p.espacio === 'estar') ?? recorrido[0];
   const mapas = new Map();
-  let nav, ruta, meta, orientar, velocidad = 0, lateral = 0, frontal = 0, espera;
+  let nav, ruta, meta, orientar, velocidad = 0, lateral = 0, frontal = 0, espera, suelto = false; // suelto: en pausa, pero yendo a la parada que se ha pedido a mano
   const v = {
     modo:'paseo', p:inicio.en, rumbo:rumboA(inicio.en,inicio.mira), cabeceo:inclinacion,
     get enCamino(){ return !!ruta?.length; },
@@ -16,7 +16,7 @@ export function crearVisita(piso, reducido, avisar) {
   };
   mueblesVisibles(true);
   function parar() {
-    ruta = meta = orientar = null;
+    ruta = meta = orientar = null; suelto = false;
     velocidad = lateral = frontal = 0;
     v.teclas.clear(); v.palanca = [0,0];
   }
@@ -59,14 +59,16 @@ export function crearVisita(piso, reducido, avisar) {
     v.cabeceo = inclinacion;
     parar();
   }
-  function parada(i) {
+  function parada(i, aMano) {
     v.paso = limitar(i,0,recorrido.length-1);
     const s = recorrido[v.paso];
+    const quieta = v.modo==='recorrido' && v.pausa && aMano;
     v.pausa = false; v.terminado=false; espera = 4;
     andar(s.en,s.mira);
+    if (quieta) v.pausa = suelto = true;
   }
   function actualizar(dt) {
-    if (v.modo === 'recorrido' && v.pausa) return false;
+    if (v.modo === 'recorrido' && v.pausa && !suelto) return false;
     if (meta && (ruta?.length || orientar) && reducido()) { completarTramo(); return true; }
     if (ruta?.length) {
       const q = ruta[0], d = distancia(v.p,q);
@@ -94,6 +96,7 @@ export function crearVisita(piso, reducido, avisar) {
       return true;
     }
     if (v.modo === 'recorrido') {
+      if (v.pausa) return suelto = false;
       espera -= dt;
       if (espera <= 0) {
         if (v.paso===recorrido.length-1) v.pausa=v.terminado=true;

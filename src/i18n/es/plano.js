@@ -52,7 +52,6 @@ export default {
   'corto.Vestíbulo': 'Entrada',
   'corto.Salón comedor': 'Salón',
   'corto.Dormitorio principal': 'Principal',
-  'corto.Recibidor': 'Entrada',
   'corto.Dormitorio 1': 'Dorm. 1',
   'corto.Galería y lavadero': 'Galería',
   'corto.Dormitorio 2': 'Dorm. 2',
