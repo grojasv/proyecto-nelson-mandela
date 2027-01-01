@@ -13,6 +13,32 @@ En Three.js: `(X, Y, Z) = (x, z, y)`. Es una terna a derechas, sin espejos. En D
 - `equipamiento[]`: lo fijo (cocina, baños, barandilla, armario). `instalaciones[]`: puntos en la pared o el techo; `mira` es hacia dónde da su cara. `muebles[]`: lo que quita y pone el botón; `caja` es su huella, `frente` hacia dónde mira.
 - `fuente` (`foto`, `plano`, `tabla`, `supuesto`) y `margen` (m): de dónde sale cada medida.
 
+## Plantas giradas
+No todo está a escuadra. Cualquier objeto con `caja` puede llevar además `giro`, en grados y positivo en sentido horario visto en el plano (de +x hacia +y):
+- **La `caja` se escribe sin girar** y el objeto real es esa caja girada `giro` grados alrededor de su centro. `frente`, `bisagra`, `mira`, `de`/`a` y los nombres de los lados se leen también sin girar. Sin `giro` (o 0) todo es como siempre.
+- `instalaciones[]`: `giro` gira su cara alrededor de su punto.
+- `muros[]`: en lugar de `caja` pueden llevar `poligono` (convexo, cualquier sentido) para los que terminan en ángulo. Su `giro` es la dirección de sus caras largas. Un hueco lleva siempre el `giro` de su muro.
+- `techosBajos[]`: `caja` o `poligono`.
+
+El núcleo lo resuelve una sola vez; nadie más gira cajas por su cuenta:
+```js
+planta(objeto) → [[x,y]…]            // contorno real de cualquier cosa con caja/giro o poligono
+aLocal(objeto, [x,y]) → [u,v]        // del plano a los ejes sin girar de su caja
+aPlano(objeto, [u,v]) → [x,y]        // al revés
+piso.solidos[]      → { muro, tipo, poligono, giro, z, caja? }   // `caja` solo si no está girado
+piso.obstaculos()[] → { id, poligono, caja? }
+```
+**Nelson Mandela no cambia**: con sus datos, la malla de la escena sale idéntica vértice a vértice (su luz ya está horneada), y el plano y las exportaciones también.
+
+## Tipos añadidos para La Femu
+- `huecos[].hojas[].tipo`: `corredera` (`de`, `a`, `carril` 0 o 1 desde dentro). `travesano`: altura del travesaño que parte una hoja acristalada. Puertas: `vidrios: n` (paños de vidrio al ácido en columna) y `acabado` (por defecto `lacadoBlanco`).
+- Dos ventanas que se juntan en esquina sin pilar llevan `esquina: '<id de la otra>'`: comparten un solo montante.
+- `equipamiento[]`: `banera`, `mampara` (`tipoHoja: 'fija' | 'corredera'`), `campana`, `frigorifico`, `torreHorno` (horno y microondas en columna), `lavavajillas`, `celosiaLamas` (pantalla exterior de lamas horizontales), `toldo` (recogido), `climaExterior`, `caldera`, `lavadora`, `barra` (toallero). `armarioEmpotrado` admite `acabado` de madera y `hojas` correderas (`apertura: 'corredera'`).
+- `muebles[]`: `taburete`, `mesaAlta`, `comoda`.
+
+## Variantes (reformas)
+`variantes[]`: `{ id, nombre, texto, quita: [ids], pone: { muros, huecos, equipamiento, instalaciones, muebles, espacios }, cambia: { <id>: { …campos } }, obra: { quita: [], pone: [], queda: [], confirmar: [] }, posiciones? }`. El núcleo da `conVariante(datos, id | null) → datos` y lo demás trabaja con esos datos sin saber que son una variante. Cada variante lleva su luz en `public/escena/luz/<proyecto>/<variante>/`. `posiciones`: juegos de cajas para los mismos muebles (`{ id, nombre, cajas: { <idMueble>: caja } }`).
+
 ## Núcleo (`src/nucleo/piso.js`)
 `crearPiso(datos)` → `solidos` (muros con huecos restados), `falsosTechos` (volúmenes: se ven su cara de abajo y también las laterales, p. ej. el escalón entre salón y pasillo, el dintel del paso al baño y el frente sobre el armario), `superficies()`, `areaEspacio(id)`, `superficie(id)` (la que se rotula: suma lo que tenga `parteDe: id`, como el armario empotrado, que no lleva rótulo propio), `espacioEn(x,y)`, `techoEn(x,y)`, `obstaculos({muebles})`, `mover(desde, hasta, radio, obstaculos)` (colisión), `puntosIman`, `origenDePunto([x,y,z])`, `medir(a,b)` → `{metros, horizontal, vertical, fuente, margen, extremos}`. `num(v, decimales)` da formato español. `cmMargen(m)` da el margen en cm enteros: es la única forma de rotularlo.
 
