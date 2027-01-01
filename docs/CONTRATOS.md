@@ -36,6 +36,9 @@ piso.obstaculos()[] → { id, poligono, caja? }
 - `equipamiento[]`: `banera`, `mampara` (`tipoHoja: 'fija' | 'corredera'`), `campana`, `frigorifico`, `torreHorno` (horno y microondas en columna), `lavavajillas`, `celosiaLamas` (pantalla exterior de lamas horizontales), `toldo` (recogido), `climaExterior`, `caldera`, `lavadora`, `barra` (toallero). `armarioEmpotrado` admite `acabado` de madera y `hojas` correderas (`apertura: 'corredera'`).
 - `muebles[]`: `taburete`, `mesaAlta`, `comoda`.
 
+- `espacios[].paredesDe`: acabado de las paredes de un lado, si cambia: `{ norte|sur|este|oeste: <acabado> }`, según el lado del espacio donde está la pared en el plano. Las demás siguen `paredes`.
+- `alturas.zocalo.acabado`: acabado del rodapié (sin él, blanco).
+
 ## Variantes (reformas)
 `variantes[]`: `{ id, nombre, texto, quita: [ids], pone: { muros, huecos, equipamiento, instalaciones, muebles, espacios }, cambia: { <id>: { …campos } }, obra: { quita: [], pone: [], queda: [], confirmar: [] }, posiciones? }`. El núcleo da `conVariante(datos, id | null) → datos` y lo demás trabaja con esos datos sin saber que son una variante. Cada variante lleva su luz en `public/escena/luz/<proyecto>/<variante>/`. `posiciones`: juegos de cajas para los mismos muebles (`{ id, nombre, cajas: { <idMueble>: caja } }`).
 
