@@ -21,7 +21,7 @@ const sinEscena = {
   load: (id) => id.split('?')[0].endsWith('/src/escena/index.js') ? `
     import { Group } from 'three';
     const nada = () => {};
-    export const crearEscena = async () => ({ raiz: new Group(), medibles: [], ponerMuebles: nada, verTechos: nada, modo: nada, actualizar: nada, paraExportar: () => new Group(), destruir: nada });` : null,
+    export const crearEscena = async () => ({ raiz: new Group(), medibles: [], ponerMuebles: nada, prevenir: nada, verTechos: nada, modo: nada, actualizar: nada, paraExportar: () => new Group(), destruir: nada });` : null,
 };
 const server = await createServer({ plugins: [sinEscena], server: { host: '127.0.0.1', port: 0, hmr: false }, logLevel: 'error' });
 let browser;

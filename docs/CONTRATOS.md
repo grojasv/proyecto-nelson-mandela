@@ -59,9 +59,10 @@ Cotas y «entre paredes» salen perpendiculares a una pared que siga los ejes; s
 ```js
 const escena = await crearEscena(piso, { renderer, calidad: 'alta' | 'media', alProgresar(0..1), comunes? });
 escena.comunes            // texturas ya bajadas, para otra escena del mismo proyecto; `destruir({ conservar: true })` no las suelta si queda otra usándolas
+escena.prevenir()         // trae la luz de las demás posiciones de la reforma, para que al pedirlas ya esté
 escena.guardar()          // suelta la sombra mientras no se ve; se rehace al volver a pintarla
 escena.peso               // { propia, comun } en bytes de memoria gráfica, aproximados
-escena.ponerPosicion(piso, { deGolpe? }) // otra posición de la misma variante: desliza los muebles y luego cambia la luz; `escena.moviendo` mientras dura
+escena.ponerPosicion(piso, { deGolpe? }) // otra posición de la misma variante: desliza los muebles y funde a la vez la luz con la de ese sitio (baja solo la luz con muebles: la demás es la misma); `escena.moviendo` mientras dura
 escena.raiz               // THREE.Group: se añade a la escena del visor (incluye luces, cielo y exterior)
 escena.ponerMuebles(bool) // también cambia lo que dependa de ello (sombras, mapas de luz)
 escena.verTechos(bool)    // false en casa de muñecas: fuera techos y falsos techos

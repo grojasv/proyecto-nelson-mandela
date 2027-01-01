@@ -66,6 +66,7 @@ async function preparar() {
       e.promesa=descargarEscena(version.piso(),renderer,calidad,e.muebles,comunes).then(hecha=>{
         if (mia!==vuelta) { hecha?.destruir(); return null; }
         e.escena=hecha; comunes??=hecha?.comunes;
+        if (!navigator.connection?.saveData) setTimeout(()=>hecha?.prevenir(),1500); // la luz de la otra mesa, para cuando se pida
         return hecha && e;
       }).catch(error=>{
         if (mia===vuelta) escenas.delete(variante);
@@ -113,7 +114,7 @@ async function preparar() {
   let foto, sucio=true, raf, ultimo, etiquetas=true, seleccionado;
   let previa, tiempo=0, cuadros=0;
   let estadoGuia, ubicacion, mobiliario, msPorFotograma=null, fotogramas=0;
-  let historial, actualizandoMuebles, pedidas=0;
+  let historial, actualizandoMuebles, llegada, pedidas=0;
   let renovar=true, muebles3D=visita.muebles;
   const matriz=new T.Matrix4(), proyeccion=new T.Matrix4();
   const plano = crearPlano($('plano2d'),piso,{
@@ -227,11 +228,13 @@ async function preparar() {
     });
     return true;
   }
-  /** Aviso breve mientras se prepara algo. Devuelve cómo quitarlo. */
+  let esperando=0, relojEspera;
+  /** Aviso breve mientras se prepara algo. Devuelve cómo quitarlo; solo manda quien lo pidió el último. */
   function esperar(frase,ms) {
-    const aviso=$('cargandoMuebles');
-    const reloj=setTimeout(()=>{ aviso.textContent=frase; aviso.hidden=false; },ms);
-    return (quitar=true)=>{ clearTimeout(reloj); if (quitar) aviso.hidden=true; };
+    const aviso=$('cargandoMuebles'), turno=++esperando;
+    clearTimeout(relojEspera);
+    relojEspera=setTimeout(()=>{ aviso.textContent=frase; aviso.hidden=false; },ms);
+    return ()=>{ if (turno===esperando) { clearTimeout(relojEspera); aviso.hidden=true; } };
   }
   /** Cambia de versión o de posición. El plano y los datos, al momento; la escena, cuando esté: mientras, se ve la de antes. */
   async function elegirVersion(pedida,{ensenar=false}={}) {
@@ -248,7 +251,7 @@ async function preparar() {
     historial?.alCambiarVersion();
     sincronizar(true); tamano();
     if (!escena) return;
-    const llegada=ensenar && !mesa && variante && acercar();
+    if (ensenar && !mesa && variante) llegada=acercar(); // si ya se estaba yendo, también espera quien mueve la mesa a mitad
     const pide=++pedidas, sigue=()=>pide===pedidas && !!escena;
     const listo=esperar(t(mesa?'ajustandoLuz':variante?'preparandoVersion':'preparandoHoy',{nombre:version.variante?.nombre}),mesa?600:120);
     try {
@@ -276,7 +279,7 @@ async function preparar() {
       if (!sigue()) return;
       avisar('sinVersion'); elegirVersion(antes);
     } finally {
-      listo(pide===pedidas || !escena);
+      listo();
       if (pide!==pedidas && escena) aligerar();
     }
   }
@@ -437,7 +440,7 @@ async function preparar() {
   Object.assign(api,{
     modo:()=>visita.modo, irA, elegirVersion, version:()=>version.actual,
     estado:()=>structuredClone({modo:visita.modo,espacio:piso.espacioEn(...visita.p)?.id,
-      memoria:[...escenas.values()].map(e=>e.escena?.peso),camara:foto??visita.camara(),muebles:visita.muebles,medidas:medidas.lista,paso:visita.paso,pausa:visita.pausa,ratio,msPorFotograma,fotogramas,hay3D:hay3D()}),
+      escena:escena && {...escena.version,moviendo:escena.moviendo},memoria:[...escenas.values()].map(e=>e.escena?.peso),camara:foto??visita.camara(),muebles:visita.muebles,medidas:medidas.lista,paso:visita.paso,pausa:visita.pausa,ratio,msPorFotograma,fotogramas,hay3D:hay3D()}),
     ponerCamara(config) {
       if (!escena) return;
       irA('paseo'); foto=structuredClone(config); visita.p=foto.p.slice(0,2);

@@ -7,23 +7,25 @@ import { $, t, boton } from './interfaz.js';
 export function crearVersion(datos) {
   const variantes=datos.variantes ?? [];
   const de=r=>variantes.find(v=>v.id===r?.variante);
+  const ultima={}; // la última posición elegida en cada variante: al volver a ella, la mesa sigue donde se dejó
   const claveDe=v=>(v?.posicionesDe ?? 'posicion').toLowerCase();
   /** Devuelve siempre una versión que existe. Nada, o algo desconocido, es «hoy». */
   function validar(r) {
     const v=de(r);
     if (!v) return {};
-    const p=v.posiciones?.find(k=>k.id===r.posicion) ?? v.posiciones?.[0];
+    const p=v.posiciones?.find(k=>k.id===(r.posicion ?? ultima[v.id])) ?? v.posiciones?.[0];
     return {variante:v.id,...(p && {posicion:p.id})};
   }
   const q=new URLSearchParams(location.search);
-  let actual=validar({variante:q.get('version'),posicion:q.get(claveDe(de({variante:q.get('version')})))});
+  let actual={};
+  const poner=r=>{ actual=validar(r); if (actual.posicion) ultima[actual.variante]=actual.posicion; };
+  poner({variante:q.get('version'),posicion:q.get(claveDe(de({variante:q.get('version')})))});
   const version={
-    variantes, validar,
+    variantes, validar, poner,
     get actual(){ return actual; },
     /** Para guardar en una propuesta o una vista. Hoy no se apunta. */
     get dato(){ return actual.variante && {...actual}; },
     get variante(){ return de(actual); },
-    poner(r){ actual=validar(r); },
     igual(r){ const o=validar(r); return o.variante===actual.variante && o.posicion===actual.posicion; },
     piso:()=>crearPiso(conVariante(datos,actual.variante,actual.posicion)),
     /** La dirección de esta versión. Si ya lo es, no se toca. */

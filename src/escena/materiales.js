@@ -28,7 +28,7 @@ function trama(ancho, alto, llena) {
 }
 
 export function crearMateriales({ datos, texturas, medias, luces, calidad }) {
-  const comun = { bajoLuz: { value: luces?.bajo ?? -7 }, pasosLuz: { value: luces?.pasos ?? 9.5 }, brilloExterior: { value: 1 } };
+  const comun = { bajoLuz: { value: luces?.bajo ?? -7 }, pasosLuz: { value: luces?.pasos ?? 9.5 }, brilloExterior: { value: 1 }, mezcla: { value: 1 } };
   const tramas = { malla: trama(32, 32, (i, j) => i < 3 || j < 3), barrotes: trama(32, 4, (i) => i < 6), junta: trama(32, 4, (i) => i > 13 && i < 18), lamas: trama(4, 32, (i, j) => (j < 9 ? 0.8 : 0.42 * Math.max(0, 1 - (j - 9) / 9))),
     sombra: trama(64, 64, (i, j) => { const d = Math.hypot(...[i, j].map((v) => Math.max(0, Math.abs(v - 31.5) / 32 - SOMBRA))) / (1 - SOMBRA); return 0.62 * Math.max(0, 1 - d) ** 1.6; }) }; tramas.malla.repeat.set(20, 20); tramas.barrotes.repeat.set(9, 1);
   const cache = new Map(), copias = new Map(), alta = calidad !== 'media';
@@ -42,7 +42,7 @@ export function crearMateriales({ datos, texturas, medias, luces, calidad }) {
   function material(mat, espacio, atlas, sala) {
     const clave = mat + '|' + espacio + '|' + atlas; if (cache.has(clave)) return cache.get(clave);
     const base = texturaDe(mat, datos.acabados), { rugosidad: fijo, variacion, contraste } = datos.acabados[mat] ?? {}, t = TEXTURAS[base], ext = atlas === 'ext', m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, envMap: sala.env, shadowSide: THREE.DoubleSide, name: mat });
-    const u = { ...comun, mapaLuz: { value: sala.mapa(atlas) }, salaMin: { value: sala.min }, salaMax: { value: sala.max }, salaCentro: { value: sala.centro }, salaFoco: { value: sala.foco }, salaLuz: sala.luz };
+    const u = { ...comun, mapaLuz: { value: sala.mapa(atlas) }, mapaAntes: { value: sala.mapa(atlas) }, salaMin: { value: sala.min }, salaMax: { value: sala.max }, salaCentro: { value: sala.centro }, salaFoco: { value: sala.foco }, salaLuz: sala.luz };
     if (t && !texturas[base]) m.color.setRGB(...tinte(mat, datos.acabados));
     else if (t) {
       const c = tinte(mat, datos.acabados), k = medias[base] ?? [1, 1, 1], [w, h] = t.m(datos.acabados[mat]);
@@ -62,17 +62,19 @@ export function crearMateriales({ datos, texturas, medias, luces, calidad }) {
       Object.assign(s.uniforms, u);
       // centroid: con el suavizado de bordes, lo que se interpola no debe salirse del triángulo (daba luz negativa y puntos negros)
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-attribute vec2 brillo; attribute vec3 uvl; attribute vec3 luz; centroid varying vec2 vBrillo; centroid varying vec3 vUvl; centroid varying vec3 vLuz; centroid varying vec3 vMundo;
-uniform float bajoLuz; uniform float pasosLuz;`).replace('#include <begin_vertex>', `#include <begin_vertex>
-vBrillo = brillo; vUvl = uvl; vLuz = exp2(luz * pasosLuz + bajoLuz); vMundo = (modelMatrix * vec4(position, 1.0)).xyz;`);
+attribute vec2 brillo; attribute vec3 uvl; attribute vec3 luz; attribute vec3 luzAntes; centroid varying vec2 vBrillo; centroid varying vec3 vUvl; centroid varying vec3 vLuz; centroid varying vec3 vMundo;
+uniform float bajoLuz; uniform float pasosLuz; uniform float mezcla;`).replace('#include <begin_vertex>', `#include <begin_vertex>
+vBrillo = brillo; vUvl = uvl; vLuz = exp2(luz * pasosLuz + bajoLuz); if (mezcla < 1.0) vLuz = mix(exp2(luzAntes * pasosLuz + bajoLuz), vLuz, mezcla); vMundo = (modelMatrix * vec4(position, 1.0)).xyz;`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 centroid varying vec2 vBrillo; centroid varying vec3 vUvl; centroid varying vec3 vLuz; centroid varying vec3 vMundo;
-uniform sampler2D mapaLuz; uniform float bajoLuz; uniform float pasosLuz; uniform float brilloExterior; uniform vec3 salaMin; uniform vec3 salaMax; uniform vec3 salaCentro; uniform vec4 salaFoco; uniform float salaLuz;
+uniform sampler2D mapaLuz; uniform sampler2D mapaAntes; uniform float mezcla; uniform float bajoLuz; uniform float pasosLuz; uniform float brilloExterior; uniform vec3 salaMin; uniform vec3 salaMax; uniform vec3 salaCentro; uniform vec4 salaFoco; uniform float salaLuz;
 #ifdef CONTRASTE
 uniform vec3 media;
 #endif
 // mapa de luz: r y g son el brillo en 16 bits (escala logarítmica); b, lo cálido o frío que es
 vec3 leerLuz(vec3 t) { float y = exp2((t.r * 65280.0 + t.g * 255.0) / 65535.0 * pasosLuz + bajoLuz), k = t.b * 2.0 - 1.0; return y * vec3(exp2(k), 1.0, exp2(-k)); }
+// mezcla: al mover lo suelto de una reforma, cuánto ha entrado ya la luz de su sitio nuevo
+vec3 leerMapa(vec2 p) { vec3 l = leerLuz(texture2D(mapaLuz, p).rgb); return mezcla < 1.0 ? mix(leerLuz(texture2D(mapaAntes, p).rgb), l, mezcla) : l; }
 // sin luz horneada: ambiente con volumen (rincones más oscuros y caída desde la ventana o la lámpara)
 vec3 luzDeRepuesto(vec3 p, vec3 n) {
   float l = 0.8 + 0.2 * n.y;
@@ -118,7 +120,7 @@ vec3 luzDeRepuesto(vec3 p, vec3 n) {
 #ifdef VIDRIO
   vec3 luzPi = vec3(salaLuz);
 #else
-  vec3 luzPi = vUvl.z < -0.5 ? luzDeRepuesto(vMundo, inverseTransformDirection(geometryNormal, viewMatrix)) : mix(max(vLuz, 0.0), leerLuz(texture2D(mapaLuz, vUvl.xy).rgb), step(0.5, vUvl.z));
+  vec3 luzPi = vUvl.z < -0.5 ? luzDeRepuesto(vMundo, inverseTransformDirection(geometryNormal, viewMatrix)) : mix(max(vLuz, 0.0), leerMapa(vUvl.xy), step(0.5, vUvl.z));
 #endif
   luzPi += salaLuz * 0.05; // las rendijas nunca quedan negras del todo
   irradiance = luzPi * PI;

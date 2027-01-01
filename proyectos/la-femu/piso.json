@@ -336,9 +336,9 @@
         "alfombra-salon": {"caja": [4.07, 1.85, 5.83, 3.7]},
         "mesa-centro": {"caja": [4.4, 2.65, 5.5, 3.2]},
         "mueble-tv": {"caja": [4.06, 3.84, 5.82, 4.24]},
-        "parada-entrada": {"texto": "Entrada. Al fondo se abre el salón, unido a la cocina."},
-        "parada-balcon": {"texto": "El salón desde el balcón, con la mesa alta y la cocina al fondo."},
-        "parada-cocina": {"en": [1.2, 1.2], "mira": [5.2, 3.2], "texto": "La cocina, abierta al salón. La mesa alta queda entre los dos."},
+        "parada-entrada": { "en": [0.6, -1.2], "mira": [3.5, -0.3],"texto": "Entrada. Al fondo se abre el salón, unido a la cocina."},
+        "parada-balcon": { "mira": [2.6, 2.5],"texto": "El salón desde el balcón, con la mesa alta y la cocina al fondo."},
+        "parada-cocina": {"en": [1, 0.95], "mira": [3.8, 3.2], "texto": "La cocina, abierta al salón. La mesa alta queda entre los dos."},
         "parada-cocina-fondo": {"mira": [1.6, 0.2], "texto": "Los muebles nuevos, donde estaba la puerta al recibidor."}
       },
       "obra": {

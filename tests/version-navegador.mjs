@@ -1,4 +1,4 @@
-// scripts/turno.sh node tests/version-navegador.mjs [vistas | casos]   Los mandos de la versión en el visor.
+// scripts/turno.sh node tests/version-navegador.mjs [vistas | casos | bruto]   Los mandos de la versión en el visor.
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
@@ -113,6 +113,30 @@ if (toca('casos')) await Promise.all([
     assert.equal(await p.locator('#version').isVisible(), false); await p.screenshot({ path: `${dir}/nelson-mandela.png` }); await p.close();
   })(),
 ]);
+// A lo bruto: muchos cambios seguidos, a mitad de un giro, con atrás, adelante y recargas. Nunca se queda a medias ni protesta.
+if (toca('bruto')) await Promise.all([tamanos.movil, tamanos.escritorio].map(async (viewport, k) => {
+  const p = await abrir(url, viewport, !k), boton = (nombre) => p.getByRole('button', { name: nombre, exact: true }), dice = (x) => { if (['error', 'warning'].includes(x.type()) && !/GPU stall|GL Driver/.test(x.text())) errores.push(x.text()); }; p.on('console', dice);
+  const posada = async (variante, posicion, donde) => { // la dirección, los mandos, la escena y la luz dicen lo mismo
+    await espera(p, 900); await quieta(p); const q = new URL(p.url()).searchParams;
+    assert.deepEqual(await p.evaluate(() => visor.version()), variante ? { variante, posicion } : {}, donde); assert.equal(q.get('version'), variante ?? null); assert.equal(q.get('mesa'), posicion ?? null);
+    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('#version [aria-pressed=true]')].filter((b) => b.checkVisibility()).map((b) => b.getAttribute('aria-label') ?? b.textContent)), variante ? ['Cocina abierta', posicion === 'isla' ? 'Isla' : 'Península'] : ['Hoy'], donde);
+    const { escena } = await p.evaluate(() => visor.estado()); assert.deepEqual(escena, { ...(variante && { variante, posicion, luz: posicion }), moviendo: false }, donde);
+  }, abierta = 'cocina-abierta';
+  await boton('Cocina abierta').click(); await espera(p, 400); await boton('Península').click(); // a mitad del giro: sigue hasta la cocina y la mesa ya está en su sitio
+  await posada(abierta, 'peninsula', 'mesa a mitad del giro'); const c = (await p.evaluate(() => visor.estado())).camara.p; assert.ok(Math.hypot(c[0] - 6.5, c[1] - 0.4) < 0.05, 'el giro llega: ' + c);
+  await boton('Hoy').click(); await posada(undefined, undefined, 'hoy'); await boton('Cocina abierta').click(); await posada(abierta, 'peninsula', 'se acuerda de la mesa');
+  await boton('Hoy').click(); await espera(p, 60); await boton('Cocina abierta').click(); await espera(p, 60); await boton('Isla').click(); await posada(abierta, 'isla', 'mesa a mitad del cambio');
+  for (let i = 0; i < 10; i++) { await boton(i % 2 ? 'Cocina abierta' : 'Hoy').click(); await espera(p, 40 * (i % 4)); } await posada(abierta, 'isla', 'diez de versión');
+  for (let i = 0; i < 11; i++) { await boton(i % 2 ? 'Isla' : 'Península').click(); await espera(p, 70 * (i % 5)); } await posada(abierta, 'peninsula', 'once de mesa');
+  await p.evaluate(() => visor.irA('recorrido')); await boton('Isla').click(); await espera(p, 200); await boton('Hoy').click(); await boton('Cocina abierta').click(); await posada(abierta, 'isla', 'en el recorrido'); await p.evaluate(() => visor.irA('paseo'));
+  await p.locator('#cambia').click(); await espera(p, 150); await p.goBack(); await boton('Península').click(); await p.goForward(); await espera(p, 200); assert.ok(await p.locator('#panel').isVisible()); await p.goBack(); await posada(abierta, 'peninsula', 'atrás y adelante');
+  await boton('Hoy').click(); await boton('Cocina abierta').click(); await p.reload(); await p.evaluate(() => visor.listo); await posada(abierta, 'peninsula', 'recargar a mitad');
+  await boton('Isla').click(); await p.reload(); await p.evaluate(() => visor.listo); await posada(abierta, 'isla', 'recargar moviendo la mesa');
+  p.off('console', dice); await p.route(/peninsula\//, (r) => r.abort()); await p.reload(); await p.evaluate(() => visor.listo); await boton('Península').click(); await espera(p, 1500); // sin red: la mesa se mueve y la luz se queda
+  assert.deepEqual((await p.evaluate(() => visor.estado())).escena, { variante: abierta, posicion: 'peninsula', luz: 'isla', moviendo: false });
+  await p.unroute(/peninsula\//); await boton('Isla').click(); await espera(p, 800); await boton('Península').click(); await posada(abierta, 'peninsula', 'vuelve la red');
+  await p.close();
+}));
 await browser.close(); await server.close();
 if (errores.length) { console.log(errores.length + ' fallos'); process.exit(1); }
 console.log('Versiones OK'); process.exit(0);

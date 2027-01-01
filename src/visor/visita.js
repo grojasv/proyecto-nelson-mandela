@@ -32,9 +32,10 @@ export function crearVisita(piso, reducido, avisar) {
   }
   /** El piso ha cambiado de versión: se sigue en el mismo sitio, o en el libre más cercano. En el recorrido, en la misma parada. */
   function renovar() {
-    const antes=actual;
-    mapas.clear();
+    const antes=actual, w=viaje;
+    mapas.clear(); viaje=null;
     mueblesVisibles(v.muebles);
+    if (w) { viaje=w; w.a=nav.cerca(w.a,piso.espacioEn(...w.a)?.id) ?? w.a; } // el giro hacia la cocina sigue, a un sitio libre en la versión nueva
     if (v.modo!=='recorrido') return;
     actual=recorrido()[v.paso];
     if (String(antes?.en)===String(actual.en) && String(antes?.mira)===String(actual.mira)) return;
