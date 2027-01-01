@@ -19,7 +19,7 @@ export function bajoDeBarra(o, q, { piso, W, D, H }) {
   pinta(); o.caja([0, 0, 0], [W, D - G - 0.001, H], { sin: ['-b', '+c'] }); if (q.z[0] > 0.02) zocalo(o, q, W, D);
   const r = q.reparto ?? 'una puerta', n = { 'dos cajones': 2, 'tres cajones': 3 }[r];
   if (n) for (let k = 0; k < n; k++) cajon((k * H) / n, ((k + 1) * H) / n);
-  else if (r === 'cajon y puerta') { puertas(o, pinta, q, W, D, 0, H - 0.17, true); cajon(H - 0.17, H); }
+  else if (r === 'cajón y puerta') { puertas(o, pinta, q, W, D, 0, H - 0.17, true); cajon(H - 0.17, H); }
   else if (r === 'ciego') { pinta(); frente(o, 0, W, D - G, D, 0, H); }
   else puertas(o, pinta, q, W, D, 0, H, true);
 }
@@ -67,7 +67,7 @@ export function campana(o, q, { W, D, H }) {
 
 /** Frigorífico combi: nevera arriba, congelador abajo, tirador fresado en el canto. */
 export function frigorifico(o, q, { piso, W, D, H }) {
-  const zc = Math.min(H * 0.38, 0.72), g = 0.055, metal = () => (q.acabado && q.acabado !== 'inox' ? pintar(o, piso, q.acabado, 0.35) : o.con('liso', '#8f9090', 0.36, 0.9));
+  const zc = Math.min(H * 0.38, 0.72), g = 0.055, metal = () => (q.acabado && q.acabado !== 'acero' ? pintar(o, piso, q.acabado, 0.35) : o.con('liso', '#8f9090', 0.36, 0.9));
   o.con('liso', '#77797a', 0.5, 0.3); o.caja([0.002, 0, 0.02], [W - 0.002, D - g - 0.006, H], { sin: ['-b', '-c'] });
   o.con(...OSCURO); o.caja([0.006, 0.02, 0], [W - 0.006, D - g - 0.02, 0.06], { sin: ['-b', '-c'] }); o.caja([0.008, D - g - 0.007, 0.05], [W - 0.008, D - g, H - 0.004], { sin: ['-b'] }); // burlete
   const izq = q.mano === 'izquierda';

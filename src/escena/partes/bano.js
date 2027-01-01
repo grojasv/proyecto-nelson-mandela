@@ -12,11 +12,11 @@ function griferiaBanera(o, b, z) {
   o.cilindro([f, b, z + 0.015], [f, b, z + 0.045], 0.019, 0.017, 18); o.redonda([f - 0.01, b - 0.009, z + 0.043], [f + 0.085, b + 0.009, z + 0.054], 0.004);
   // teleducha apoyada en la grifería, con el flexo colgando
   o.cilindro([f + 0.005, b - 0.115, z + 0.02], [f + 0.075, b - 0.115, z + 0.065], 0.0095, 0.012, 10); o.cilindro([f + 0.07, b - 0.115, z + 0.074], [f + 0.092, b - 0.115, z + 0.05], 0.03, 0.036, 20);
-  const c = []; for (let k = 0; k <= 14; k++) { const t = k / 14; c.push([f - 0.01 + 0.03 * Math.sin(Math.PI * t), b + 0.06 - 0.175 * t, z - 0.015 + 0.035 * t - 0.3 * Math.sin(Math.PI * t)]); }
+  const c = []; for (let k = 0; k <= 14; k++) { const t = k / 14; c.push([f + 0.075 * Math.sin(Math.PI * t), b + 0.06 - 0.175 * t, z - 0.015 + 0.035 * t - 0.27 * Math.sin(Math.PI * t) ** 0.8]); }
   o.con('liso', '#c6c8ca', 0.3, 1); o.tubo(c, 0.0065, 7);
 }
 
-/** Bañera encastrada: faldón alicatado, borde esmaltado y vaso. `griferia` y `mampara.lado` dicen el lado visto de frente. */
+/** Bañera encastrada: faldón alicatado, borde esmaltado y vaso. `griferia` dice el lado visto de frente. */
 export function banera(o, q, { piso, W, D, H }) {
   const n = o.detalle ? 7 : 2, rb = 0.032, z = H, C = (m, k, c, r) => contorno(m[0], W - m[1], k[0], D - k[1], c, r, n);
   const izq = (q.griferia ?? 'izquierda') === 'izquierda', lado = (fn) => (izq ? fn() : o.local([W, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], fn));
@@ -30,26 +30,22 @@ export function banera(o, q, { piso, W, D, H }) {
     o.con(...CROMO); o.torno([0.36, D / 2, pz - 0.004], [[0, 0.004], [0.026, 0.003], [0.032, 0]], 20); o.cilindro([0.112, D / 2, z - 0.13], [0.124, D / 2, z - 0.133], 0.03, 0.028, 20); // desagüe y rebosadero
     griferiaBanera(o, D / 2, z + 0.17);
   });
-  if (!q.mampara) return;
-  const m = q.mampara, L = Math.min(m.ancho ?? 0.8, W), A = m.alto ?? 1.4, hojas = m.hojas ?? 1, w = (L - 0.035) / hojas, b = D - 0.035;
-  (m.lado ?? q.griferia ?? 'izquierda') === 'izquierda' ? hoja() : o.local([W, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], hoja);
-  function hoja() { // poste a la pared y hojas que pliegan hacia dentro
-    o.con(...PERFIL); o.caja([0, b - 0.014, z + 0.002], [0.016, b + 0.014, z + A], { sin: ['-a'] }); o.cilindro([0.026, b, z + 0.002], [0.026, b, z + A], 0.011, 0.011, 14);
-    for (let k = 0; k < hojas; k++) {
-      const a = 0.035 + k * w; cristal(o, a + 0.002, a + w - 0.002, b, z + 0.014, z + A - 0.004);
-      o.con('liso', '#cfd4d3', 0.35); o.caja([a + 0.002, b - 0.004, z + 0.003], [a + w - 0.002, b + 0.004, z + 0.015]); // junta de goma
-      if (k) { o.con(...PERFIL); o.cilindro([a, b, z + 0.01], [a, b, z + A - 0.004], 0.008, 0.008, 12); }
-    }
-    o.con('liso', '#3a3c3d', 0.3, 0.8); o.caja([L - 0.1, b - 0.012, z + A - 0.022], [L - 0.065, b + 0.012, z + A + 0.006]);
-  }
 }
 
-/** Mampara de ducha. Corredera: una hoja fija y otra que corre detrás, colgada de una guía cromada. */
+/** Mampara. Corredera: una hoja fija y otra que corre detrás, colgada de una guía cromada. Fija: uno o varios paños desde la pared de `lado`. */
 export function mampara(o, q, { W, D, H }) {
   const c = D / 2, t = 0.022;
-  if (q.tipoHoja === 'fija') { // un solo paño con perfil a la pared y tirante
-    o.con(...PERFIL); o.caja([0, c - 0.012, 0], [0.02, c + 0.012, H], { sin: ['-c'] }); cristal(o, 0.02, W, c, 0.004, H - 0.002);
-    o.con(...CROMO); o.cilindro([W - 0.12, c, H - 0.012], [W - 0.12, Math.max(-0.9, c - (q.tirante ?? 0.7)), H - 0.012], 0.008, 0.008, 10); o.caja([W - 0.14, c - 0.012, H - 0.03], [W - 0.1, c + 0.012, H + 0.003]); return;
+  if (q.tipoHoja === 'fija') { // poste a la pared, bisagra y `hojas` que pliegan; con `tirante`, una barra a la pared de atrás
+    const n = q.hojas ?? 1, w = (W - 0.035) / n, hoja = () => {
+      o.con(...PERFIL); o.caja([0, c - 0.014, 0], [0.016, c + 0.014, H], { sin: ['-a', '-c'] }); o.cilindro([0.026, c, 0], [0.026, c, H], 0.011, 0.011, 14);
+      for (let k = 0; k < n; k++) {
+        const a = 0.035 + k * w; cristal(o, a + 0.002, a + w - 0.002, c, 0.012, H - 0.004);
+        o.con('liso', '#cfd4d3', 0.35); o.caja([a + 0.002, c - 0.004, 0.001], [a + w - 0.002, c + 0.004, 0.013], { sin: ['-c'] }); // junta de goma
+        if (k) { o.con(...PERFIL); o.cilindro([a, c, 0.01], [a, c, H - 0.004], 0.008, 0.008, 12); }
+      }
+      if (q.tirante) { o.con(...CROMO); o.cilindro([W - 0.12, c, H - 0.012], [W - 0.12, c - q.tirante, H - 0.012], 0.008, 0.008, 10); o.caja([W - 0.14, c - 0.012, H - 0.03], [W - 0.1, c + 0.012, H + 0.003]); }
+    };
+    q.lado === 'derecha' ? o.local([W, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], hoja) : hoja(); return;
   }
   const izq = q.fija === 'izquierda', corre = q.apertura ?? 0, w = (W - 2 * t) / 2 + 0.03, alto = H - 0.062;
   const montar = () => { // hoja fija a la derecha, la que corre a la izquierda

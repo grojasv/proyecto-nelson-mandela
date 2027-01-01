@@ -211,9 +211,10 @@ const TIPOS = {
 };
 
 Object.assign(TIPOS, {
-  taburete(o, W, D, H) { // asiento de roble algo cóncavo y cuatro patas negras finas con reposapiés
-    const g = 0.03, c = [W / 2, D / 2], r = 0.055, ds = (z, k) => anillo(c[0], c[1], z, (W / 2 - 0.02) * k, (D / 2 - 0.02) * k, 32, 3.6), h = H - 0.006;
-    o.con(...ROBLE); o.anillos([ds(H - g, 0.93), ds(H - g * 0.55, 1), ds(H - 0.005, 0.995), ds(H, 0.965), ds(h + 0.002, 0.8), ds(h, 0.45)], { tapas: [true, true] });
+  taburete(o, W, D, H) { // asiento de roble y cuatro patas negras finas con reposapiés
+    const g = 0.03, c = [W / 2, D / 2], r = 0.055, ds = (z, k) => anillo(c[0], c[1], z, (W / 2 - 0.02) * k, (D / 2 - 0.02) * k, 32, 3.6);
+    o.con(...ROBLE); o.anillos([ds(H - g, 0.93), ds(H - g * 0.55, 1), ds(H - 0.005, 0.995), ds(H, 0.965)], { tapas: [true, false] });
+    const t = ds(H, 0.965), v = (i, j) => (j ? [...c, H] : t[i % 32]); o.rejilla(32, 1, v, { cierraU: true, normal: () => [0, 0, 1], uv: (i, j) => [v(i, j)[1], v(i, j)[0]] }); // la veta, de lado a lado
     const e = [[r, r], [W - r, r], [W - r, D - r], [r, D - r]], pie = ([a, b], z) => { const k = 1 - z / H; return [a + Math.sign(a - c[0]) * (r - 0.012) * k, b + Math.sign(b - c[1]) * (r - 0.012) * k, z]; };
     o.con(...NEGRO); for (const p of e) o.cilindro(pie(p, 0), pie(p, H - g + 0.002), 0.0085, 0.0085, 8);
     const zr = H * 0.32, q = e.map((p) => pie(p, zr)); q.forEach((p, i) => o.cilindro(p, q[(i + 1) % 4], 0.0065, 0.0065, 6, { tapas: false }));
@@ -231,7 +232,7 @@ Object.assign(TIPOS, {
     o.redonda([0, 0, H - g], [W, D, H], 0.005, { seg: 2, paso: 0.25, veta: 'a' });
     o.con('liso', '#ece9e3', 0.55); o.caja([0.002, 0, z0], [W - 0.002, D - 0.024, H - g], { sin: ['+c', '+b'] }); o.con('liso', '#8f8a81', 0.8); o.caja([0.003, D - 0.026, z0 + 0.002], [W - 0.003, D - 0.024, H - g], { sin: ['-a', '+a', '-b', '-c', '+c'] });
     o.con('liso', '#f0ede7', 0.5); for (let j = 0; j < f; j++) for (let i = 0; i < n; i++) o.redonda([i * w + 0.002, D - 0.023, z0 + j * h + 0.0015], [(i + 1) * w - 0.002, D - 0.004, z0 + (j + 1) * h - 0.016], 0.003, { seg: 1, paso: 0.3 });
-    jarron(o, W * 0.2, D * 0.5, H, 0.85, '#d9d2c5', 5, 4); libros(o, W * 0.72, D * 0.5, H, 2, 2);
+    jarron(o, W * 0.2, D * 0.5, H, 0.85); libros(o, W * 0.72, D * 0.5, H, 2, 2);
   },
 });
 

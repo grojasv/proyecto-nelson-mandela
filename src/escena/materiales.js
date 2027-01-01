@@ -13,6 +13,8 @@ const TEXTURAS = {
   madera: { m: () => [1.83, 1.83] }, lino: { m: () => [0.135, 0.135], relieve: 0.9 }, punto: { m: () => [0.14, 0.14], relieve: 1.1 }, lana: { m: () => [0.157, 0.195], relieve: 1.6 },
   cesped: { m: () => [2.6, 2.6], ext: true }, senda: { m: () => [1.92, 1.92], ext: true }, hoja: { m: () => [1, 1] }, tronco: { m: () => [1, 1] },
 };
+/** A qué altura de la textura de roble empieza la primera tabla de cada una de sus 16 hileras (hay dos por hilera). */
+const TESTAS = [0.472, 0.4025, 0.0063, 0.1399, 0.4775, 0.0666, 0.426, 0.1418, 0.4925, 0.1895, 0.417, 0.2443, 0.0218, 0.0557, 0.2981, 0.0161];
 /** Textura de un material: la suya o la que diga `textura` en su acabado (varios suelos y azulejos salen así de las mismas descargas). */
 export const texturaDe = (mat, acabados) => acabados[mat]?.textura ?? mat;
 /** Metros (ancho, alto) que cubre la textura de un material. */
@@ -39,20 +41,22 @@ export function crearMateriales({ datos, texturas, medias, luces, calidad }) {
 
   function material(mat, espacio, atlas, sala) {
     const clave = mat + '|' + espacio + '|' + atlas; if (cache.has(clave)) return cache.get(clave);
-    const base = texturaDe(mat, datos.acabados), fijo = datos.acabados[mat]?.rugosidad, t = TEXTURAS[base], ext = atlas === 'ext', m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, envMap: sala.env, shadowSide: THREE.DoubleSide, name: mat });
+    const base = texturaDe(mat, datos.acabados), { rugosidad: fijo, variacion, contraste } = datos.acabados[mat] ?? {}, t = TEXTURAS[base], ext = atlas === 'ext', m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, envMap: sala.env, shadowSide: THREE.DoubleSide, name: mat });
+    const u = { ...comun, mapaLuz: { value: sala.mapa(atlas) }, salaMin: { value: sala.min }, salaMax: { value: sala.max }, salaCentro: { value: sala.centro }, salaFoco: { value: sala.foco }, salaLuz: sala.luz };
     if (t && !texturas[base]) m.color.setRGB(...tinte(mat, datos.acabados));
     else if (t) {
       const c = tinte(mat, datos.acabados), k = medias[base] ?? [1, 1, 1], [w, h] = t.m(datos.acabados[mat]);
       m.map = aMedida(base, mat, w, h); m.color.setRGB(c[0] / k[0], c[1] / k[1], c[2] / k[2]);
+      if (contraste !== undefined) u.media = { value: new THREE.Vector3(...k) };
       if (t.relieve && alta && texturas[base + '_n']) { m.normalMap = aMedida(base + '_n', mat, w, h); m.normalScale.set(t.relieve, t.relieve); }
     }
     if (tramas[mat]) { m.map = tramas[mat]; m.transparent = true; m.side = THREE.DoubleSide; m.depthWrite = false; }
     if (mat === 'vidrio') { m.transparent = true; m.side = THREE.DoubleSide; m.depthWrite = false; }
     if (mat === 'hoja') m.side = THREE.DoubleSide;
     if (!ext && mat !== 'vidrio') m.dithering = true;
-    const u = { ...comun, mapaLuz: { value: sala.mapa(atlas) }, salaMin: { value: sala.min }, salaMax: { value: sala.max }, salaCentro: { value: sala.centro }, salaFoco: { value: sala.foco }, salaLuz: sala.luz };
     m.userData.u = u; m.userData.atlas = atlas; m.userData.sala = sala;
-    const def = { ...(ext ? { EXTERIOR: 1 } : {}), ...(mat === 'vidrio' ? { VIDRIO: 1 } : {}), ...(sala.caja ? { CAJA: 1 } : {}), ...(mat === 'cesped' && m.map ? { PRADO: 1 } : {}), ...(fijo ? { RUGOSIDAD: fijo.toFixed(3) } : {}) }; Object.assign(m.defines, def);
+    const def = { ...(ext ? { EXTERIOR: 1 } : {}), ...(mat === 'vidrio' ? { VIDRIO: 1 } : {}), ...(sala.caja ? { CAJA: 1 } : {}), ...(mat === 'cesped' && m.map ? { PRADO: 1 } : {}), ...(fijo ? { RUGOSIDAD: fijo.toFixed(3) } : {}),
+      ...(variacion && base === 'roble' && m.map ? { TABLAS: variacion.toFixed(3) } : {}), ...(u.media ? { CONTRASTE: contraste.toFixed(3) } : {}) }; Object.assign(m.defines, def);
     m.customProgramCacheKey = () => Object.entries(def).join();
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, u);
@@ -64,6 +68,9 @@ vBrillo = brillo; vUvl = uvl; vLuz = exp2(luz * pasosLuz + bajoLuz); vMundo = (m
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 centroid varying vec2 vBrillo; centroid varying vec3 vUvl; centroid varying vec3 vLuz; centroid varying vec3 vMundo;
 uniform sampler2D mapaLuz; uniform float bajoLuz; uniform float pasosLuz; uniform float brilloExterior; uniform vec3 salaMin; uniform vec3 salaMax; uniform vec3 salaCentro; uniform vec4 salaFoco; uniform float salaLuz;
+#ifdef CONTRASTE
+uniform vec3 media;
+#endif
 // mapa de luz: r y g son el brillo en 16 bits (escala logarítmica); b, lo cálido o frío que es
 vec3 leerLuz(vec3 t) { float y = exp2((t.r * 65280.0 + t.g * 255.0) / 65535.0 * pasosLuz + bajoLuz), k = t.b * 2.0 - 1.0; return y * vec3(exp2(k), 1.0, exp2(-k)); }
 // sin luz horneada: ambiente con volumen (rincones más oscuros y caída desde la ventana o la lámpara)
@@ -82,6 +89,17 @@ vec3 luzDeRepuesto(vec3 p, vec3 n) {
   if (aDist > 0.0) reflectVec = normalize(mix(vMundo + reflectVec * aDist - salaCentro, reflectVec, pow2(roughness) * 0.5));
 #endif
   vec4 envMapColor = textureLod(envMap, reflectVec, roughnessToMip(roughness));`))
+        .replace('#include <map_fragment>', `#include <map_fragment>
+#ifdef CONTRASTE
+  diffuseColor.rgb = diffuse * mix(media, texture2D(map, vMapUv).rgb, CONTRASTE);
+#endif
+#ifdef TABLAS
+  { // cada tabla, un poco más clara o más oscura: así no se repite el dibujo y se distinguen como en un suelo de verdad
+    const float testas[16] = float[16](${TESTAS.map((v) => v.toFixed(4)).join()});
+    float h = floor(vMapUv.x * 16.0), t = floor((vMapUv.y - testas[int(mod(h, 16.0))]) * 2.0), a = fract(sin(dot(vec2(h, t), vec2(12.9898, 78.233))) * 43758.5453);
+    diffuseColor.rgb *= 1.0 + TABLAS * (a * 2.0 - 1.0) * vec3(0.9, 1.0, 1.15);
+  }
+#endif`)
         .replace('#include <color_fragment>', `#include <color_fragment>
 #ifdef PRADO
   { // manchas anchas: la misma hierba leída a dos escalas mucho mayores
