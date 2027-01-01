@@ -1,6 +1,6 @@
 // De los datos a las piezas, y de las piezas a mallas fundidas con sitio en el mapa de luz.
 import { Obra } from './obra.js';
-import { ponerMuros } from './partes/muros.js';
+import { oblicuo, ponerMuros } from './partes/muros.js';
 import { ponerHuecos } from './partes/huecos.js';
 import { ponerEquipamiento, ponerInstalaciones } from './partes/equipo.js';
 import { ponerMuebles } from './partes/muebles.js';
@@ -8,7 +8,10 @@ import { ponerExterior } from './partes/exterior.js';
 
 export function construir(piso, { recursos = {}, detalle = 1, muebles = true, exterior = true } = {}) {
   const o = new Obra({ detalle, recursos });
-  ponerMuros(o, piso); ponerHuecos(o, piso); ponerEquipamiento(o, piso); ponerInstalaciones(o, piso);
+  ponerMuros(o, piso); ponerHuecos(o, piso);
+  const { datos } = piso;
+  const equipo = oblicuo(piso) ? { ...piso, datos:{ ...datos, equipamiento:datos.equipamiento.filter(q=>q.tipo!=='losa') } } : piso;
+  ponerEquipamiento(o, equipo); ponerInstalaciones(o, piso);
   if (muebles) ponerMuebles(o, piso);
   if (exterior) ponerExterior(o, piso);
   return o.piezas.filter((p) => p.idx.length);

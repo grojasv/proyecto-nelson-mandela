@@ -38,7 +38,7 @@ piso.obstaculos()[] → { id, poligono, caja? }
 
 ## Calle y acabados
 - `exterior.suelo`: cota de la calle en metros respecto al piso. `edificios[]`: `{caja, giro?, alto, plantas, color, cada?, balcones?}`, con alto desde la calle, color hexadecimal, separación aproximada entre ventanas en metros y balcones opcionales (booleano). `arboles[]`: `{x,y,alto,tipo?}` desde la calle, tipo `arbol1` o `arbol2`. Se mantiene el formato con `jardin` y `edificio`.
-- `espacios[].giro` orienta la textura del suelo en grados sin mover el polígono. `travesano` es la cota desde el suelo terminado. Para la chapa de roble se usa `acabado: "roble"`.
+- `espacios[].giro` orienta la textura del suelo en grados sin mover el polígono. `travesano` es la cota desde el suelo terminado. Para la chapa de roble se usa un acabado con `textura: "madera"`.
 
 ## Variantes (reformas)
 `variantes[]`: `{ id, nombre, texto, quita: [ids], pone: { muros, huecos, equipamiento, instalaciones, muebles, espacios }, cambia: { <id>: { …campos } }, obra: { quita: [], pone: [], queda: [], confirmar: [] }, posiciones? }`. El núcleo da `conVariante(datos, id | null) → datos` y lo demás trabaja con esos datos sin saber que son una variante. Cada variante lleva su luz en `public/escena/luz/<proyecto>/<variante>/`. `posiciones`: juegos de cajas para los mismos muebles (`{ id, nombre, cajas: { <idMueble>: caja } }`).

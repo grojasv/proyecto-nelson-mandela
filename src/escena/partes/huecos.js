@@ -51,8 +51,8 @@ export function manilla(o, x, y, z, s, lado) { // sobre una hoja: s = sentido de
 
 function puerta(o, piso, h) {
   const hoja = h.hojas[0], ac = piso.datos.acabados, acabado = h.acabado ?? hoja.acabado ?? 'lacadoBlanco';
-  const roble = /roble|madera/i.test(acabado), vidrios = h.vidrios ?? hoja.vidrios ?? 0;
-  const madera = r => roble ? o.con('madera', '#ffffff', r) : o.con('liso', ac[acabado]?.color ?? '#f4f4f2', r);
+  const roble = ac[acabado]?.textura==='madera' || /roble|madera/i.test(acabado), vidrios = h.vidrios ?? hoja.vidrios ?? 0;
+  const madera = r => roble ? o.con(ac[acabado]?.textura==='madera' ? acabado : 'madera', '#ffffff', ac[acabado]?.rugosidad ?? r) : o.con('liso', ac[acabado]?.color ?? '#f4f4f2', r);
   const espacio = h.une[0];
   o.en({ id: h.id, espacio, capa: 'fijo' });
   enMuro(o, piso, h, alMas(piso, h, hoja.hacia), (W, D, enX) => {
@@ -159,7 +159,9 @@ function carpinteria(o, piso, h) {
       o.caja([L,pista(i)-.003,base],[U,pista(i)+.003,base+.006]);
     }
     h.hojas.forEach((j, k) => {
-      const inicio = Math.abs(j.de-de0)<1e-5, fin = Math.abs(j.a-de0-W)<1e-5;
+      // En esquina la caja de corte atraviesa el testero entero, más allá de la hoja.
+      const inicio = (izq && !k) || Math.abs(j.de-de0)<1e-5;
+      const fin = (der && k===h.hojas.length-1) || Math.abs(j.a-de0-W)<1e-5;
       // Los perfiles de encuentro de dos correderas cerradas solapan en planta.
       const solape = t => corre && h.hojas.some(v=>v!==j && (v.de===t || v.a===t)) ? M*.45 : 0;
       const a0 = inicio ? L : j.de-de0-solape(j.de), a1 = fin ? U : j.a-de0+solape(j.a), z1 = zt-f, g = 0.003;

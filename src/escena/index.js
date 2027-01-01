@@ -1,6 +1,6 @@
 // Escena 3D del piso. Contrato en docs/CONTRATOS.md. La malla sale de los datos; la luz, del horno (herramientas/).
 import * as THREE from 'three';
-import { planta as contorno, aLocal, dentroPoligono } from '../nucleo/piso.js';
+import { planta as contorno, aLocal, aPlano, dentroPoligono } from '../nucleo/piso.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { construir, repartir, uvCarta, fundir, ATLAS, DIBUJOS } from './malla.js';
 import { crearDescarga } from './descarga.js';
@@ -17,8 +17,15 @@ function caraExterior(piso,id) {
   const ejes = [0,1].map(k=>pol.map(p=>p[k])), largo = a=>Math.max(...a)-Math.min(...a);
   const k = largo(ejes[0])<largo(ejes[1]) ? 0 : 1, v = ejes[k];
   const centro = (Math.min(...v)+Math.max(...v))/2;
-  const salas = piso.datos.espacios.filter(e=>!e.exterior).flatMap(e=>e.poligono);
-  const signo = Math.sign(salas.reduce((a,p)=>a+centro-aLocal(muro,p)[k],0));
+  const salas = piso.datos.espacios.filter(e=>!e.exterior);
+  const origen = ejes.map(a=>(Math.min(...a)+Math.max(...a))/2);
+  let signo = 0;
+  for (const lado of [1,-1]) {
+    const q = [...origen]; q[k]+=lado*(largo(v)/2+.05);
+    const [x,y] = aPlano(muro,q);
+    if (salas.some(e=>dentroPoligono(e.poligono,x,y))) { signo=-lado; break; }
+  }
+  if (!signo) signo = Math.sign(salas.flatMap(e=>e.poligono).reduce((a,p)=>a+centro-aLocal(muro,p)[k],0));
   return ojo => (aLocal(muro,[ojo.x,ojo.z])[k]-centro)*signo>largo(v)/2;
 }
 
@@ -101,6 +108,7 @@ export async function crearEscena(piso, { renderer, calidad = 'alta', alProgresa
   const luzSol = new THREE.DirectionalLight(new THREE.Color().setRGB(...(luces?.sol.color ?? [1, 0.9, 0.77])), luces?.sol.fuerza ?? 11);
   { // sol y su sombra, ajustada al piso y dibujada una sola vez por cambio
     const M = datos.muros.flatMap(contorno), lim = new THREE.Box3(new THREE.Vector3(Math.min(...M.map((c) => c[0])), -0.3, Math.min(...M.map((c) => c[1])) - 1.8), new THREE.Vector3(Math.max(...M.map((c) => c[0])), 2.95, Math.max(...M.map((c) => c[1]))));
+    for (const e of datos.espacios) for (const [x,y] of e.poligono) lim.expandByPoint(new THREE.Vector3(x,e.techo.z ?? 0,y));
     const a = (sol.azimutPlano * Math.PI) / 180, b = (sol.altura * Math.PI) / 180, d = new THREE.Vector3(Math.sin(a) * Math.cos(b), Math.sin(b), -Math.cos(a) * Math.cos(b)), c = lim.getCenter(new THREE.Vector3());
     luzSol.position.copy(c).addScaledVector(d, 14); luzSol.target.position.copy(c); raiz.add(luzSol, luzSol.target);
     const cam = luzSol.shadow.camera; cam.position.copy(luzSol.position); cam.lookAt(c); cam.updateMatrixWorld(); const inv = cam.matrixWorldInverse.copy(cam.matrixWorld).invert(), v = new THREE.Vector3(), r = new THREE.Box3();
@@ -132,7 +140,7 @@ export async function crearEscena(piso, { renderer, calidad = 'alta', alProgresa
     g.setAttribute('uvl', new THREE.BufferAttribute(uvl, 3)); g.setAttribute('luz', new THREE.BufferAttribute(luz, 3, true)); g.setIndex(new THREE.BufferAttribute(q.index, 1));
     if (luz2) cambian.push({ g, vacio: g.attributes.luz, amueblado: new THREE.BufferAttribute(luz2, 3, true) });
     const m = new THREE.Mesh(g, mats.material(mat, espacio, atlas, salas.get(espacio) ?? salas.get('fuera'))); m.name = clave; m.matrixAutoUpdate = false;
-    const ext = atlas === 'ext', clara = ['vidrio', 'acido', 'malla'].includes(mat) || DIBUJOS.has(mat); m.castShadow = !ext && !clara && capa !== 'corte'; m.receiveShadow = !ext;
+    const ext = atlas === 'ext', clara = ['vidrio', 'acido', 'malla'].includes(mat) || DIBUJOS.has(mat); m.castShadow = !ext && !clara && capa !== 'corte' && capa !== 'recorte'; m.receiveShadow = !ext;
     if (retirar || mostrar) cortes.push({m,retirar,mostrar});
     if (mat === 'acido') { m.material.transparent=true; m.material.opacity=.82; m.renderOrder=9; }
     if (mat === 'vidrio') m.renderOrder = 10; if (['malla', 'barrotes'].includes(mat) || DIBUJOS.has(mat)) m.renderOrder = 8;

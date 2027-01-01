@@ -23,13 +23,14 @@ export function piezasParaExportar(piso, { muebles = false, recursos = {} } = {}
 export function grupoParaExportar(piso, { texturas = {}, medias = {}, ...opciones } = {}) {
   const raiz = new THREE.Group(), ac = piso.datos.acabados, mats = new Map(), grupos = new Map(); raiz.name = piso.datos.proyecto.id;
   const fotos = new Map(), foto = (k) => { // copia con su tamaño en metros ya metido en las uv: así la entiende cualquier programa
-    if (!CON_TEXTURA.has(k) || !texturas[k]) return null;
-    if (!fotos.has(k)) { const t = new THREE.Texture(texturas[k].image); Object.assign(t, { name: k, flipY: false, colorSpace: THREE.SRGBColorSpace, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping }); t.userData.mimeType = 'image/jpeg'; fotos.set(k, t); }
+    const base = ac[k]?.textura ?? k;
+    if (!CON_TEXTURA.has(base) || !texturas[base]) return null;
+    if (!fotos.has(k)) { const t = new THREE.Texture(texturas[base].image); Object.assign(t, { name: k, flipY: false, colorSpace: THREE.SRGBColorSpace, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping }); t.userData.mimeType = 'image/jpeg'; fotos.set(k, t); }
     return fotos.get(k);
   };
   const mat = (p) => {
     const t = tinte(p.mat, ac) ?? [1, 1, 1], c = p.col.map((v, i) => v * t[i]), k = [p.mat, ...c.map((v) => v.toFixed(3)), p.r, p.m].join();
-    if (!mats.has(k)) { const m = new THREE.MeshStandardMaterial({ roughness: p.mat === 'espejo' ? 0.05 : p.r, metalness: p.m }); m.color.setRGB(...c); m.name = p.mat === 'vidrio' ? 'vidrio' : `${p.mat}-${m.color.getHexString()}`; if (foto(p.mat)) { const k = medias[p.mat]; m.map = foto(p.mat); m.color.setRGB(...c.map((v, i) => Math.min(1, v / k[i]))); } if (p.mat === 'acido') { m.transparent = true; m.opacity = .8; } if (p.mat === 'vidrio') { m.transparent = true; m.opacity = 0.18; m.roughness = 0.05; m.side = THREE.DoubleSide; } mats.set(k, m); }
+    if (!mats.has(k)) { const m = new THREE.MeshStandardMaterial({ roughness: p.mat === 'espejo' ? 0.05 : p.r, metalness: p.m }); m.color.setRGB(...c); m.name = p.mat === 'vidrio' ? 'vidrio' : `${p.mat}-${m.color.getHexString()}`; if (foto(p.mat)) { const k = medias[ac[p.mat]?.textura ?? p.mat]; m.map = foto(p.mat); m.color.setRGB(...c.map((v, i) => Math.min(1, v / k[i]))); } if (p.mat === 'acido') { m.transparent = true; m.opacity = .8; } if (p.mat === 'vidrio') { m.transparent = true; m.opacity = 0.18; m.roughness = 0.05; m.side = THREE.DoubleSide; } mats.set(k, m); }
     return [k, mats.get(k)];
   };
   const usado = new Map(), f = fundir(piezasParaExportar(piso, opciones), (p) => { const [k, m] = mat(p), c = p.id + '\n' + k; usado.set(c, [p.id, m]); return c; });

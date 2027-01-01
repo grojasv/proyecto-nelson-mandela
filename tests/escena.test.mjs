@@ -142,7 +142,7 @@ test('la luz horneada corresponde a esta malla', () => {
 });
 
 import { datosGirados } from './girado.test.mjs';
-import { aLocal, aPlano, areaPoligono, planta } from '../src/nucleo/piso.js';
+import { aLocal, aPlano, areaPoligono } from '../src/nucleo/piso.js';
 import { Obra, cruz, resta, largo } from '../src/escena/obra.js';
 import { ponerMuros } from '../src/escena/partes/muros.js';
 import { vegetacion } from '../src/escena/partes/exterior.js';
@@ -196,14 +196,12 @@ const areaCara = p => {
   }
   return a;
 };
-test('la envolvente girada es estanca con techo y sin él, sin caras duplicadas',()=>{
-  const d = ejemploGirado(), o = new Obra();
-  ponerMuros(o,crearPiso(d));
-  for (const oculta of ['techo','corte']) {
+function comprobarCierre(o,cercanos) {
+  for (const [oculta,retirados] of [['corte',[]],['techo',[]],['techo',cercanos]]) {
     const aristas = new Map(), caras = new Set();
-    for (const p of o.piezas.filter(p=>p.capa!==oculta && p.capa!=='recorte' && p.id!=='zocalo')) {
+    for (const p of o.piezas.filter(p=>p.capa!==oculta && p.id!=='zocalo' && !retirados.includes(p.retirar) && (!p.mostrar || retirados.includes(p.mostrar)))) {
       for (let i=0;i<p.idx.length;i+=3) {
-        const t = p.idx.slice(i,i+3).map(k=>p.pos.slice(k*3,k*3+3).map(n=>Math.round(n*1e7)).join());
+        const t = p.idx.slice(i,i+3).map(k=>p.pos.slice(k*3,k*3+3).map(n=>Math.round(n*1e8)).join());
         assert.equal(new Set(t).size,3);
         const clave = [...t].sort().join('|');
         assert.ok(!caras.has(clave),clave); caras.add(clave);
@@ -215,6 +213,11 @@ test('la envolvente girada es estanca con techo y sin él, sin caras duplicadas'
     }
     for (const [k,v] of aristas) assert.equal(v,2,k);
   }
+}
+test('la envolvente girada es estanca con techo y sin él, sin caras duplicadas',()=>{
+  const d = ejemploGirado(), o = new Obra();
+  ponerMuros(o,crearPiso(d));
+  comprobarCierre(o,['este','sur','derecha']);
   const bajos = d.espacios[1].techosBajos[0], suma = filtro=>o.piezas.filter(filtro).reduce((a,p)=>a+areaCara(p),0);
   cerca(suma(p=>p.id==='techo' && p.pos[2]===bajos.z),areaPoligono(bajos.poligono),'falso techo');
   cerca(suma(p=>p.id==='techo' && p.pos[2]===2.6)+areaPoligono(bajos.poligono),d.espacios.reduce((a,e)=>a+areaPoligono(e.poligono),0),'techo');
@@ -247,4 +250,28 @@ test('carpinterías y calle giradas, con las mismas piezas al exportar',()=>{
   }
   const exportadas = piezasParaExportar(p);
   for (const m of [...d.muros,...d.espacios]) assert.ok(exportadas.some(p=>p.id===m.id),m.id);
+});
+
+import femu from '../proyectos/la-femu/piso.json' with {type:'json'};
+import { ponerHuecos } from '../src/escena/partes/huecos.js';
+
+test('La Femu: techos de exteriores, lamas en x y las dos hojas con travesaño',()=>{
+  const p = crearPiso(femu), o = new Obra();
+  ponerMuros(o,p);
+  comprobarCierre(o,['fachada-este','fachada-sur','balcon-sur','esquina-ventana-sur','esquina-ventana-este']);
+  ponerHuecos(o,p);
+  for (const e of femu.espacios.filter(e=>e.exterior)) {
+    const techo = o.piezas.filter(q=>q.id==='techo' && q.espacio===e.id && q.capa==='techo' && q.pos[2]===e.techo.z);
+    cerca(techo.reduce((s,q)=>s+areaCara(q),0),p.areaEspacio(e.id),e.id);
+  }
+  const suelo = o.piezas.find(q=>q.mat==='maderaMiel' && q.espacio==='estar');
+  assert.ok(suelo);
+  assert.deepEqual(suelo.uv.slice(0,2),[suelo.pos[1],suelo.pos[0]]);
+  assert.ok(o.piezas.some(q=>q.mat==='robleMiel' && q.id==='puerta-cocina'));
+  for (const h of femu.huecos.filter(h=>h.esquina)) {
+    const vidrios = o.piezas.filter(q=>q.id===h.id && q.mat==='vidrio');
+    assert.equal(vidrios.length,2);
+    const [a,b] = vidrios.map(q=>limites([q]));
+    assert.ok(a[1][2]<h.hojas[0].travesano && b[0][2]>h.hojas[0].travesano);
+  }
 });

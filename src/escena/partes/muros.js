@@ -1,6 +1,6 @@
 // Muros, suelos, techos y zócalos: la superficie vista de la unión de todas las cajas del piso.
 // Las caras que se tocan desaparecen y las que siguen en el mismo plano se juntan, así no hay costuras ni caras dobles.
-import { dentroPoligono, dentroCaja, planta, aLocal, recto } from '../../nucleo/piso.js';
+import { alBorde, dentroPoligono, dentroCaja, planta, aLocal, recto } from '../../nucleo/piso.js';
 
 const E = 1e-4;
 const unicos = (l) => [...l].sort((a, b) => a - b).filter((v, i, a) => !i || v - a[i - 1] > 2e-4);
@@ -64,7 +64,9 @@ export const clasePared = (piso, [x, y, z]) => { const e = piso.datos.espacios.f
 
 /** Dibuja una cara de carasVistas con el acabado `sup`. */
 function acabado(o, sup, ac, luz) {
-  if (ac[sup] && ['azulejo', 'gres', 'roble', 'gresExterior'].includes(sup)) o.con(sup, '#ffffff', { azulejo: 0.32, gres: 0.5, gresExterior: 0.7, roble: 0.62 }[sup]);
+  const textura = ac[sup]?.textura ?? sup;
+  if (ac[sup] && ['azulejo', 'gres', 'roble', 'gresExterior', 'madera'].includes(textura))
+    o.con(sup, '#ffffff', ac[sup].rugosidad ?? { azulejo: 0.32, gres: 0.5, gresExterior: 0.7, roble: 0.62, madera: 0.5 }[textura]);
   else o.con('liso', { fachada: '#e6e3dc', canto: '#d9d5cd', corte: '#aaa59d' }[sup] ?? ac.blanco?.color ?? '#f5f4f0', 0.92);
   if (luz) o.ac.emite = luz;
 }
@@ -286,22 +288,63 @@ function paneles(o) {
   return { agregar, cartas };
 }
 
+// En una ventana de esquina la jamba puede acabar contra un pilar que
+// no está a escuadra. El remate triangular une el marco al pilar.
+function remates(piso) {
+  const piezas = [];
+  for (const h of piso.datos.huecos.filter(h=>h.esquina)) {
+    const m = piso.muro.get(h.muro), pol = planta(m);
+    for (const pilar of piso.datos.muros.filter(p=>p.tipo==='pilar')) {
+      const borde = planta(pilar);
+      pol.forEach((p,i)=>{
+        const q = pol[(i+1)%pol.length], a = alBorde(borde,...p), b = alBorde(borde,...q);
+        if (Math.min(a.d,b.d)>EPS || Math.max(a.d,b.d)>(h.marco ?? .07) || Math.max(a.d,b.d)<EPS) return;
+        const r = a.d>b.d ? a.p : b.p;
+        if (Math.abs((q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0]))<EPS) return;
+        piezas.push({muro:m.id, poligono:[p,q,r], z:m.z, tipo:m.tipo});
+      });
+    }
+  }
+  return piezas;
+}
+
 export function ponerPrismas(o,piso,exportar=false) {
-  const { datos, solidos, falsosTechos } = piso, ac = datos.acabados, H = datos.alturas.libre.valor, F = exportar ? .02 : datos.alturas.forjado.valor;
-  const muros = datos.muros.map(planta), huecos = datos.huecos.map(h => ({ ...h, poligono:planta(h) }));
+  const { datos, falsosTechos } = piso, ac = datos.acabados, H = datos.alturas.libre.valor, F = exportar ? .02 : datos.alturas.forjado.valor;
+  // Las losas exteriores participan en la unión para que no se duplique
+  // el intradós del forjado. En el GLB se conservan como objetos separados.
+  const losas = exportar ? [] : datos.equipamiento.filter(q=>q.tipo==='losa').map(q=>({...q,poligono:planta(q)}));
+  const juntas = remates(piso), solidos = [...piso.solidos,...juntas];
+  const muros = [...datos.muros,...juntas].map(planta), huecos = datos.huecos.map(h => ({ ...h, poligono:planta(h) }));
   const falsos = falsosTechos.map((f,i) => ({ ...f, techo:true, id:'techo-'+f.espacio+'-'+i }));
-  const z = niveles([-F,0,H,...(exportar ? [] : [H+F]), ...[...solidos,...falsos].flatMap(s => s.z)]);
+  const z = niveles([-F,0,H,...(exportar ? [] : [H+F,...datos.espacios.filter(e=>e.exterior && e.techo.z).map(e=>e.techo.z)]), ...[...solidos,...falsos,...losas].flatMap(s => s.z)]);
   const macizos = solidos.map(s => ['fachada','medianera'].includes(s.tipo) && !exportar ? {...s,retirar:s.muro} : s);
   const cubierta = { techo:true }, panel = paneles(o);
-  const columnas = celdas([...muros,...[...datos.espacios,...solidos,...falsos,...huecos].map(s => s.poligono)], (x,y) => {
-    const e = datos.espacios.find(e => dentroPoligono(e.poligono,x,y)), muro = muros.some(p => dentroPoligono(p,x,y));
-    if (!e && !muro) return;
-    const suelo = { suelo:true, e:e ?? piso.espacioEn(x,y) };
-    const piezas = [...macizos,...falsos].filter(s => dentroPoligono(s.poligono,x,y));
+  const columnas = celdas([...muros,...[...datos.espacios,...solidos,...falsos,...huecos,...losas].map(s => s.poligono)], (x,y) => {
+    const muro = muros.some(p => dentroPoligono(p,x,y));
+    let e = datos.espacios.find(e => dentroPoligono(e.poligono,x,y));
+    const losa = losas.find(q=>dentroPoligono(q.poligono,x,y));
+    // Las coordenadas de dos caras contiguas pueden redondearse a
+    // milímetros distintos. Cerrar solo la rendija entre ambas.
+    let encuentro;
+    if (!e && !muro && !losa) {
+      const cerca = p => alBorde(p,x,y).d < .001;
+      const vecinas = muros.filter(cerca);
+      if (!vecinas.length) return;
+      e = datos.espacios.find(e=>cerca(e.poligono));
+      if (!e && vecinas.length<2) return;
+      if (!e) encuentro = macizos.filter(s=>cerca(s.poligono));
+    }
+    const hueco = !e && huecos.find(h=>dentroPoligono(h.poligono,x,y));
+    const salida = hueco && ['balconera','ventana'].includes(hueco.tipo);
+    const suelo = { suelo:true, e:e ?? piso.espacioEn(x,y), umbral:salida && (piso.espacio.get(hueco.une[1])?.suelo ?? 'canto') };
+    const piezas = encuentro ?? [...macizos,...falsos].filter(s => dentroPoligono(s.poligono,x,y));
     return z.slice(1).map((b,i) => {
       const h = (z[i]+b)/2;
+      if (losa && h>losa.z[0] && h<losa.z[1]) return losa;
+      if (!muro && !e && losa) return;
       if (h<0) return suelo;
-      if (h>H && !exportar && (muro || !e?.exterior)) return cubierta;
+      if (encuentro && h<=H && piezas.filter(s=>h>s.z[0] && h<s.z[1]).length<2) return;
+      if (!exportar && (muro || !e?.exterior ? h>H : e.techo.z && h>e.techo.z)) return cubierta;
       return piezas.find(s => h>s.z[0] && h<s.z[1]);
     });
   });
@@ -312,12 +355,14 @@ export function ponerPrismas(o,piso,exportar=false) {
     const espacio = e?.id ?? 'fuera', capa = mostrar ? 'recorte' : corte ? 'corte' : s.techo ? 'techo' : 'fijo';
     let sup;
     if (corte) sup = mostrar || n[2]>0 ? 'corte' : 'blanco';
-    else if (s.suelo) sup = n[2]>0 ? e?.suelo ?? 'canto' : 'canto';
+    else if (s.tipo==='losa') sup = s.acabado ?? 'canto';
+    else if (s.suelo) sup = n[2]>0 ? s.umbral || e?.suelo || 'canto' : 'canto';
     else if (s.techo) sup = n[2]<0 ? 'techo' : 'canto';
     else if (n[2]) sup = n[2]<0 ? 'techo' : 'blanco';
     else sup = !e || e.exterior ? 'fachada' : dentroPoligono(e.poligono,x,y) ? e.paredes : 'blanco';
     o.en({ id:exportar ? s.muro ?? s.id ?? s.e?.id ?? sup : sup, espacio, capa, retirar:s.retirar, mostrar });
-    acabado(o,sup,ac,corte ? .75 : 0);
+    if (s.tipo==='losa' && !corte) o.con('liso',ac[sup]?.color ?? '#d9d5cd',.9);
+    else acabado(o,sup,ac,corte ? .75 : 0);
     const uv = n[2] ? p => {
       const [a,b] = e?.giro ? aLocal(e,p) : p;
       return ac[sup]?.sentido === 'x' ? [b,a] : [a,b];
@@ -333,7 +378,7 @@ export function ponerPrismas(o,piso,exportar=false) {
 // obstáculos. Así el inglete queda cerrado también en una esquina oblicua.
 function zocalos(o,piso) {
   const {datos} = piso, g = .012, alto = datos.alturas.zocalo.valor;
-  const salas = datos.espacios.filter(e => e.suelo==='roble' && !e.parteDe);
+  const salas = datos.espacios.filter(e => (datos.acabados[e.suelo]?.textura ?? e.suelo)==='roble' && !e.parteDe);
   if (!salas.length || !alto) return;
   const paredes = piso.solidos.filter(s => s.z[0]<alto && s.z[1]>0).map(s => s.poligono);
   const bandas = paredes.flatMap(pol => pol.map(([x,y],i) => {
