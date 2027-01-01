@@ -289,7 +289,7 @@ function paneles(o) {
       p.idx.push(...indices.slice(0,3));
       if (q.length===4) p.idx.push(indices[0],indices[2],indices[3]);
     }
-    const eje = e => q.map(c => e.reduce((s,k,j) => s+k*(c[j]-origen[j]),0)), a = eje(u), b = eje(v);
+    const eje = e => q.map(c => e[0]*(c[0]-origen[0])+e[1]*(c[1]-origen[1])+e[2]*(c[2]-origen[2])), a = eje(u), b = eje(v);
     celdas.push({ desde, hasta:p.pos.length/3, x:Math.min(...a), X:Math.max(...a), y:Math.min(...b), Y:Math.max(...b),
       area:Math.abs(a.reduce((s,x,i) => { const j=(i+1)%a.length; return s+x*b[j]-a[j]*b[i]; },0))/2 });
   }
@@ -319,7 +319,7 @@ function paneles(o) {
         if (Math.max(w,h)<.3 || Math.min(w,h)<.004) continue;
         const esquinas = [[x,y],[X,y],[X,Y],[x,Y]].map(([a,b]) => origen.map((k,i) => k+a*u[i]+b*v[i]));
         const vertices = l.flatMap(c => Array.from({ length:c.hasta-c.desde },(_,i) => c.desde+i));
-        const en = (e,i) => e.reduce((s,k,j) => s+k*(p.pos[i*3+j]-origen[j]),0);
+        const en = (e,i) => e[0]*(p.pos[i*3]-origen[0])+e[1]*(p.pos[i*3+1]-origen[1])+e[2]*(p.pos[i*3+2]-origen[2]);
         p.cartas.push({ v:vertices[0], vertices, w, h, dens, marco:esquinas, uv:vertices.map(i => [(en(u,i)-x)/w,(en(v,i)-y)/h]) });
       }
     }
@@ -347,7 +347,18 @@ function remates(piso) {
   return piezas;
 }
 
+// Se pregunta por miles de puntos: antes de recorrer un contorno se mira si el punto cae en su caja.
+const cajas = new WeakMap();
+function enCaja(pol,x,y,m=0) {
+  let c = cajas.get(pol);
+  if (!c) { const [xs,ys] = [0,1].map(k => pol.map(p => p[k])); cajas.set(pol,c = [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]); }
+  return x>=c[0]-m && y>=c[1]-m && x<=c[2]+m && y<=c[3]+m;
+}
+const dentro = (pol,x,y) => enCaja(pol,x,y) && dentroPoligono(pol,x,y);
+const junto = (pol,x,y,m) => enCaja(pol,x,y,m) && alBorde(pol,x,y).d < m;
+
 export function ponerPrismas(o,piso,exportar=false) {
+  const espacioEn = (x,y) => piso.datos.espacios.find(e => dentro(e.poligono,x,y)) ?? piso.espacioEn(x,y);
   const { datos, falsosTechos } = piso, ac = datos.acabados, H = datos.alturas.libre.valor, F = exportar ? .02 : datos.alturas.forjado.valor;
   // Las losas exteriores participan en la unión para que no se duplique
   // el intradós del forjado. En el GLB se conservan como objetos separados.
@@ -359,24 +370,24 @@ export function ponerPrismas(o,piso,exportar=false) {
   const macizos = solidos.map(s => ['fachada','medianera'].includes(s.tipo) && !exportar ? {...s,retirar:s.muro} : s);
   const cubierta = { techo:true }, panel = paneles(o);
   const columnas = celdas([...muros,...[...datos.espacios,...solidos,...falsos,...huecos,...losas].map(s => s.poligono)], (x,y) => {
-    const muro = muros.some(p => dentroPoligono(p,x,y));
-    let e = datos.espacios.find(e => dentroPoligono(e.poligono,x,y));
-    const losa = losas.find(q=>dentroPoligono(q.poligono,x,y));
+    const muro = muros.some(p => dentro(p,x,y));
+    let e = datos.espacios.find(e => dentro(e.poligono,x,y));
+    const losa = losas.find(q=>dentro(q.poligono,x,y));
     // Las coordenadas de dos caras contiguas pueden redondearse a
     // milímetros distintos. Cerrar solo la rendija entre ambas.
     let encuentro;
     if (!e && !muro && !losa) {
-      const cerca = p => alBorde(p,x,y).d < .001;
+      const cerca = p => junto(p,x,y,.001);
       const vecinas = muros.filter(cerca);
       if (!vecinas.length) return;
       e = datos.espacios.find(e=>cerca(e.poligono));
       if (!e && vecinas.length<2) return;
       if (!e) encuentro = macizos.filter(s=>cerca(s.poligono));
     }
-    const hueco = !e && huecos.find(h=>dentroPoligono(h.poligono,x,y));
+    const hueco = !e && huecos.find(h=>dentro(h.poligono,x,y));
     const salida = hueco && ['balconera','ventana'].includes(hueco.tipo);
-    const suelo = { suelo:true, e:e ?? piso.espacioEn(x,y), umbral:salida && (piso.espacio.get(hueco.une[1])?.suelo ?? 'canto') };
-    const piezas = encuentro ?? [...macizos,...falsos].filter(s => dentroPoligono(s.poligono,x,y));
+    const suelo = { suelo:true, e:e ?? espacioEn(x,y), umbral:salida && (piso.espacio.get(hueco.une[1])?.suelo ?? 'canto') };
+    const piezas = encuentro ?? [...macizos,...falsos].filter(s => dentro(s.poligono,x,y));
     return z.slice(1).map((b,i) => {
       const h = (z[i]+b)/2;
       if (losa && h>losa.z[0] && h<losa.z[1]) return losa;
@@ -391,10 +402,10 @@ export function ponerPrismas(o,piso,exportar=false) {
   const largos = new Map(datos.espacios.map(({id,poligono}) => [id,direccionLarga(poligono)]));
   frontera(columnas,z,(s,corte,q,n,mostrar) => {
     if (exportar && corte) return;
-    let [x,y] = n.map((v,k) => q.reduce((a,p) => a+p[k],0)/q.length + v*.0001), e = s.suelo && n[2]>0 ? s.e : piso.espacioEn(x,y);
+    let [x,y] = n.map((v,k) => q.reduce((a,p) => a+p[k],0)/q.length + v*.0001), e = s.suelo && n[2]>0 ? s.e : espacioEn(x,y);
     if (!e) { // entre una cara inclinada y su estancia, o su hueco, puede quedar una rendija de redondeo: sigue siendo de la estancia, no de la calle
-      if (n[2]) e = datos.espacios.find(e => alBorde(e.poligono,x,y).d<.0015) ?? null;
-      else { x += n[0]*.01; y += n[1]*.01; e = piso.espacioEn(x,y); }
+      if (n[2]) e = datos.espacios.find(e => junto(e.poligono,x,y,.0015)) ?? null;
+      else { x += n[0]*.01; y += n[1]*.01; e = espacioEn(x,y); }
     }
     const espacio = e?.id ?? 'fuera', capa = mostrar ? 'recorte' : corte ? 'corte' : s.techo ? 'techo' : 'fijo';
     let sup;
@@ -403,7 +414,7 @@ export function ponerPrismas(o,piso,exportar=false) {
     else if (s.suelo) sup = n[2]>0 ? s.umbral || e?.suelo || 'canto' : 'canto';
     else if (s.techo) sup = n[2]<0 ? 'techo' : 'canto';
     else if (n[2]) sup = n[2]<0 ? 'techo' : 'blanco';
-    else sup = !e || e.exterior ? 'fachada' : dentroPoligono(e.poligono,x,y) ? paredDe(e,n) : 'blanco';
+    else sup = !e || e.exterior ? 'fachada' : dentro(e.poligono,x,y) ? paredDe(e,n) : 'blanco';
     o.en({ id:exportar ? s.muro ?? s.id ?? s.e?.id ?? sup : sup, espacio, capa, retirar:s.retirar, mostrar });
     if (s.tipo==='losa' && !corte) o.con('liso',ac[sup]?.color ?? '#d9d5cd',.9);
     else acabado(o,sup,ac,corte ? .75 : 0);
@@ -440,14 +451,14 @@ function zocalos(o,piso) {
     estorbos.push(planta({ caja:[x-a,y-b,u+a,v+b], giro:h.giro }));
   }
   const c = celdas([...salas.map(e=>e.poligono),...bandas,...paredes,...estorbos],(x,y) => {
-    const en = p => dentroPoligono(p,x,y);
+    const en = p => dentro(p,x,y);
     const sala = salas.find(e => en(e.poligono));
     if (sala && bandas.some(en) && !paredes.some(en) && !estorbos.some(en)) return [sala];
   });
   const panel = paneles(o);
   frontera(c,[0,alto],(e,_,q,n) => {
     if (n[2]<0) return;
-    if (!n[2] && paredes.some(p => dentroPoligono(p,...[0,1].map(k => (q[0][k]+q[1][k])/2+n[k]*1e-5)))) return;
+    if (!n[2] && paredes.some(p => dentro(p,...[0,1].map(k => (q[0][k]+q[1][k])/2+n[k]*1e-5)))) return;
     // La tira de arriba sigue su tramo de pared: ahí van la veta de la madera y la carta de luz.
     const t = n[2] ? direccionLarga(q) : [-n[1],n[0]];
     o.en({ id:'zocalo', espacio:e.id, capa:'fijo' });

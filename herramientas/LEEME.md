@@ -14,6 +14,7 @@ node herramientas/exportar-luz.mjs nelson-mandela $T                 # malla par
 scripts/turno.sh python -I herramientas/horno.py $T 192              # Cycles: cielo, sol y focos por separado
 python -I herramientas/mezclar.py $T                                 # mezcla y escribe public/escena/luz/<proyecto>
 scripts/turno.sh node herramientas/capturas.mjs capturas todas ambos # vistas fijas
+PROYECTO=la-femu scripts/turno.sh node herramientas/capturas.mjs capturas todas ambos # lo mismo, de otro proyecto
 scripts/turno.sh node herramientas/fallos.mjs                        # corta descargas: la escena debe abrirse igual
 ```
 
