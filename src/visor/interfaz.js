@@ -19,6 +19,7 @@ const trazos = {
   propuestas:'M3 6h7l2 2h9v12H3zM3 6V4h7l2 2h8v2',
   exportar:'M12 3v13m-5-5 5 5 5-5M4 15v5h16v-5',
   info:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 11v6M12 7v.2',
+  casas:'M3 11l9-7 9 7M6 9v11h12V9M10 20v-6h4v6',
   ayuda:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM9 9a3 3 0 1 1 5 2l-2 2v1m0 3v.2',
   pausa:'M8 5v14m8-14v14', continuar:'M6 4l13 8-13 8z', repetir:'M4 10a8 8 0 1 1 2 8M4 4v6h6',
   deshacer:'M8 4 3 9l5 5M4 9h10a6 6 0 0 1 0 12h-2', borrar:'M4 6h16M9 6V3h6v3m3 0-1 15H7L6 6m4 4v7m4-7v7',

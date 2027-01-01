@@ -292,7 +292,7 @@
     {"espacio": "balcon", "en": [8.35, 1.75], "mira": [8.5, -5], "texto": "Balcón a lo largo del salón y dos dormitorios. La calle es una recreación."},
     {"id": "parada-cocina", "espacio": "cocina", "en": [1.25, 0.45], "mira": [1.3, 4.2], "texto": "Cocina, con salida a la galería."},
     {"id": "parada-cocina-fondo", "espacio": "cocina", "en": [1.45, 3.7], "mira": [0.6, 0.4], "texto": "Los muebles y la puerta al recibidor."},
-    {"espacio": "galeria", "en": [1.6, 4.95], "mira": [4.6, 5.5], "texto": "Galería, con el lavadero al fondo."},
+    {"espacio": "galeria", "en": [2, 5], "mira": [4.6, 5.35], "texto": "Galería, con el lavadero al fondo."},
     {"espacio": "dormitorio2", "en": [2.95, -1.75], "mira": [6.6, -2.6], "texto": "Dormitorio 2, con armario empotrado y salida al balcón."},
     {"espacio": "distribuidor", "en": [0.55, -4.5], "mira": [-1, -4.5], "texto": "Distribuidor de los dormitorios."},
     {"espacio": "bano1", "en": [-0.3, -5.5], "mira": [-0.9, -7.2], "texto": "Baño 1, con bañera."},

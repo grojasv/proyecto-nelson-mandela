@@ -104,6 +104,7 @@ body:has(#instrumento:not([hidden])) #plano2d { top:calc(var(--arr) + 116px); bo
 #contenido:empty { display:none; }
 #contenido button { width:100%; justify-content:flex-start; font-size:16px; gap:14px; min-height:48px; padding:5px 0; }
 #contenido button svg { color:var(--acento); }
+#contenido button[aria-current] { color:var(--acento); font-weight:600; }
 #contenido button span { margin-left:auto; font-size:14px; white-space:nowrap; }
 #contenido article { border-top:1px solid var(--linea); padding:12px 0; }
 #contenido article button { width:44px; justify-content:center; }

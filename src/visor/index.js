@@ -417,8 +417,8 @@ async function preparar() {
     $('plegar').setAttribute('aria-label',t(plegado?'desplegar':'plegar'));
     $('plegar').title=t(plegado?'desplegar':'plegar');
   };
-  $('anterior').onclick=()=>{visita.parada(visita.paso-1); repintar();};
-  $('siguiente').onclick=()=>{visita.parada(visita.paso+1); repintar();};
+  $('anterior').onclick=()=>{visita.parada(visita.paso-1,true); repintar();};
+  $('siguiente').onclick=()=>{visita.parada(visita.paso+1,true); repintar();};
   $('pausa').onclick=()=>{
     if (visita.terminado) visita.parada(0);
     else visita.pausa=!visita.pausa;
