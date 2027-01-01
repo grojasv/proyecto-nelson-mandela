@@ -129,6 +129,12 @@ try {
         }), e);
         const tapado = Math.max(0, Math.min(ficha[2], sala[2]) - Math.max(ficha[0], sala[0])) * Math.max(0, Math.min(ficha[3], sala[3]) - Math.max(ficha[1], sala[1]));
         assert.equal(tapado, 0, `${id} ${width}x${height}: la ficha tapa ${e}`);
+        // El color de la estancia tocada se ve: nada opaco (ni su losa) va por encima del suelo.
+        const encima = await page.evaluate((id) => {
+          const suelo = document.querySelector(`.pl-espacio--activo[data-espacio="${id}"]`);
+          return !suelo || [...document.querySelectorAll('.pl-losa')].some((l) => suelo.compareDocumentPosition(l) & Node.DOCUMENT_POSITION_FOLLOWING);
+        }, e);
+        assert.equal(encima, false, `${id}: ${e} no se colorea al tocarla`);
         await page.locator('.pl-ficha-cerrar').tap();
       }
     }
