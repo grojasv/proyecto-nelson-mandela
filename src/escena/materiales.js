@@ -13,8 +13,10 @@ const TEXTURAS = {
   madera: { m: () => [1.83, 1.83] }, lino: { m: () => [0.135, 0.135], relieve: 0.9 }, punto: { m: () => [0.14, 0.14], relieve: 1.1 }, lana: { m: () => [0.157, 0.195], relieve: 1.6 },
   cesped: { m: () => [2.6, 2.6], ext: true }, senda: { m: () => [1.92, 1.92], ext: true }, hoja: { m: () => [1, 1] }, tronco: { m: () => [1, 1] },
 };
+/** Textura de un material: la suya o la que diga `textura` en su acabado (varios suelos y azulejos salen así de las mismas descargas). */
+export const texturaDe = (mat, acabados) => acabados[mat]?.textura ?? mat;
 /** Metros (ancho, alto) que cubre la textura de un material. */
-export const medidaTextura = (mat, acabados) => TEXTURAS[mat]?.m(acabados[mat]);
+export const medidaTextura = (mat, acabados) => TEXTURAS[texturaDe(mat, acabados)]?.m(acabados[mat]);
 export const ARCHIVOS = Object.entries(TEXTURAS).flatMap(([k, t]) => (t.relieve ? [k, k + '_n'] : [k]));
 
 /** Rejilla de alambre y barrotes: dibujos de un píxel con mipmaps, para que de lejos se vean como un velo. */
@@ -27,16 +29,22 @@ export function crearMateriales({ datos, texturas, medias, luces, calidad }) {
   const comun = { bajoLuz: { value: luces?.bajo ?? -7 }, pasosLuz: { value: luces?.pasos ?? 9.5 }, brilloExterior: { value: 1 } };
   const tramas = { malla: trama(32, 32, (i, j) => i < 3 || j < 3), barrotes: trama(32, 4, (i) => i < 6), junta: trama(32, 4, (i) => i > 13 && i < 18), lamas: trama(4, 32, (i, j) => (j < 9 ? 0.8 : 0.42 * Math.max(0, 1 - (j - 9) / 9))),
     sombra: trama(64, 64, (i, j) => { const d = Math.hypot(...[i, j].map((v) => Math.max(0, Math.abs(v - 31.5) / 32 - SOMBRA))) / (1 - SOMBRA); return 0.62 * Math.max(0, 1 - d) ** 1.6; }) }; tramas.malla.repeat.set(20, 20); tramas.barrotes.repeat.set(9, 1);
-  const cache = new Map(), alta = calidad !== 'media';
+  const cache = new Map(), copias = new Map(), alta = calidad !== 'media';
+  /** La textura a la medida de un acabado. Los que la comparten llevan una copia: misma imagen en la gráfica, distinta repetición. */
+  const aMedida = (archivo, mat, w, h) => {
+    let t = texturas[archivo]; if (!t) return null; const k = archivo + '|' + mat;
+    if (datos.acabados[mat]?.textura) { if (!copias.has(k)) { const c = t.clone(); c.needsUpdate = true; copias.set(k, c); } t = copias.get(k); }
+    t.repeat.set(1 / w, 1 / h); return t;
+  };
 
   function material(mat, espacio, atlas, sala) {
     const clave = mat + '|' + espacio + '|' + atlas; if (cache.has(clave)) return cache.get(clave);
-    const t = TEXTURAS[mat], ext = atlas === 'ext', m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, envMap: sala.env, shadowSide: THREE.DoubleSide, name: mat });
-    if (t && !texturas[mat]) m.color.setRGB(...tinte(mat, datos.acabados));
+    const base = texturaDe(mat, datos.acabados), fijo = datos.acabados[mat]?.rugosidad, t = TEXTURAS[base], ext = atlas === 'ext', m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, envMap: sala.env, shadowSide: THREE.DoubleSide, name: mat });
+    if (t && !texturas[base]) m.color.setRGB(...tinte(mat, datos.acabados));
     else if (t) {
-      const c = tinte(mat, datos.acabados), k = medias[mat] ?? [1, 1, 1], [w, h] = t.m(datos.acabados[mat]);
-      m.map = texturas[mat]; m.color.setRGB(c[0] / k[0], c[1] / k[1], c[2] / k[2]); m.map.repeat.set(1 / w, 1 / h);
-      if (t.relieve && alta && texturas[mat + '_n']) { m.normalMap = texturas[mat + '_n']; m.normalMap.repeat.set(1 / w, 1 / h); m.normalScale.set(t.relieve, t.relieve); }
+      const c = tinte(mat, datos.acabados), k = medias[base] ?? [1, 1, 1], [w, h] = t.m(datos.acabados[mat]);
+      m.map = aMedida(base, mat, w, h); m.color.setRGB(c[0] / k[0], c[1] / k[1], c[2] / k[2]);
+      if (t.relieve && alta && texturas[base + '_n']) { m.normalMap = aMedida(base + '_n', mat, w, h); m.normalScale.set(t.relieve, t.relieve); }
     }
     if (tramas[mat]) { m.map = tramas[mat]; m.transparent = true; m.side = THREE.DoubleSide; m.depthWrite = false; }
     if (mat === 'vidrio') { m.transparent = true; m.side = THREE.DoubleSide; m.depthWrite = false; }
@@ -44,8 +52,8 @@ export function crearMateriales({ datos, texturas, medias, luces, calidad }) {
     if (!ext && mat !== 'vidrio') m.dithering = true;
     const u = { ...comun, mapaLuz: { value: sala.mapa(atlas) }, salaMin: { value: sala.min }, salaMax: { value: sala.max }, salaCentro: { value: sala.centro }, salaFoco: { value: sala.foco }, salaLuz: sala.luz };
     m.userData.u = u; m.userData.atlas = atlas; m.userData.sala = sala;
-    const def = { ...(ext ? { EXTERIOR: 1 } : {}), ...(mat === 'vidrio' ? { VIDRIO: 1 } : {}), ...(sala.caja ? { CAJA: 1 } : {}), ...(mat === 'cesped' && m.map ? { PRADO: 1 } : {}) }; Object.assign(m.defines, def);
-    m.customProgramCacheKey = () => Object.keys(def).join();
+    const def = { ...(ext ? { EXTERIOR: 1 } : {}), ...(mat === 'vidrio' ? { VIDRIO: 1 } : {}), ...(sala.caja ? { CAJA: 1 } : {}), ...(mat === 'cesped' && m.map ? { PRADO: 1 } : {}), ...(fijo ? { RUGOSIDAD: fijo.toFixed(3) } : {}) }; Object.assign(m.defines, def);
+    m.customProgramCacheKey = () => Object.entries(def).join();
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, u);
       // centroid: con el suavizado de bordes, lo que se interpola no debe salirse del triángulo (daba luz negativa y puntos negros)
@@ -81,7 +89,12 @@ vec3 luzDeRepuesto(vec3 p, vec3 n) {
     diffuseColor.rgb *= clamp(1.0 + m * 0.75, 0.55, 1.5) * mix(vec3(1.0), vec3(1.12, 1.0, 0.86), clamp(0.5 + m * 1.6, 0.0, 1.0));
   }
 #endif`)
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vBrillo.x, 0.02, 1.0);')
+        .replace('#include <roughnessmap_fragment>', `
+#ifdef RUGOSIDAD
+  float roughnessFactor = RUGOSIDAD;
+#else
+  float roughnessFactor = clamp(vBrillo.x, 0.02, 1.0);
+#endif`)
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vBrillo.y;')
         .replace('#include <lights_fragment_maps>', `
 #ifdef VIDRIO
@@ -112,5 +125,5 @@ vec3 luzDeRepuesto(vec3 p, vec3 n) {
     };
     cache.set(clave, m); return m;
   }
-  return { material, comun, todos: cache, destruir() { for (const m of cache.values()) m.dispose(); for (const t of Object.values(tramas)) t.dispose(); } };
+  return { material, comun, todos: cache, destruir() { for (const m of cache.values()) m.dispose(); for (const t of [...Object.values(tramas), ...copias.values()]) t.dispose(); } };
 }
