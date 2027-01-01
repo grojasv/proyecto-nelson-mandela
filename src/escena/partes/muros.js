@@ -391,8 +391,11 @@ export function ponerPrismas(o,piso,exportar=false) {
   const largos = new Map(datos.espacios.map(({id,poligono}) => [id,direccionLarga(poligono)]));
   frontera(columnas,z,(s,corte,q,n,mostrar) => {
     if (exportar && corte) return;
-    const [x,y,h] = n.map((v,k) => q.reduce((a,p) => a+p[k],0)/q.length + v*.0001);
-    const e = s.suelo && n[2]>0 ? s.e : piso.espacioEn(x,y);
+    let [x,y] = n.map((v,k) => q.reduce((a,p) => a+p[k],0)/q.length + v*.0001), e = s.suelo && n[2]>0 ? s.e : piso.espacioEn(x,y);
+    if (!e) { // entre una cara inclinada y su estancia, o su hueco, puede quedar una rendija de redondeo: sigue siendo de la estancia, no de la calle
+      if (n[2]) e = datos.espacios.find(e => alBorde(e.poligono,x,y).d<.0015) ?? null;
+      else { x += n[0]*.01; y += n[1]*.01; e = piso.espacioEn(x,y); }
+    }
     const espacio = e?.id ?? 'fuera', capa = mostrar ? 'recorte' : corte ? 'corte' : s.techo ? 'techo' : 'fijo';
     let sup;
     if (corte) sup = mostrar || n[2]>0 ? 'corte' : 'blanco';
@@ -429,7 +432,10 @@ function zocalos(o,piso) {
     return [[x-a+b,y-b-a],[u+a+b,v+b-a],[u+a-b,v+b+a],[x-a-b,y-b+a]];
   }));
   const estorbos = datos.equipamiento.filter(q => q.z[0]<alto || ['muebleBajo','horno'].includes(q.tipo)).map(planta);
-  for (const h of datos.huecos) if (h.z[0]<alto) {
+  // Un paso sin puerta ni tapetas: el rodapié sigue por sus jambas.
+  const pasos = datos.huecos.filter(h => h.tipo==='paso' && !h.tapeta && h.z[0]<alto);
+  for (const h of pasos) salas.push({ id:h.une[0], poligono:planta(h) });
+  for (const h of datos.huecos) if (h.z[0]<alto && !pasos.includes(h)) {
     const [x,y,u,v] = h.caja, t = h.tapeta ?? 0, a = u-x>v-y ? t : .05, b = u-x>v-y ? .05 : t;
     estorbos.push(planta({ caja:[x-a,y-b,u+a,v+b], giro:h.giro }));
   }

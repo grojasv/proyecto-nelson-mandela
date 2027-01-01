@@ -18,6 +18,6 @@ const FEMU = {
   bano1: { p: [-0.6, -5.4, O], m: [-0.7, -7.3, 1], f: 68 }, bano2: { p: [3.0, -5.35, O], m: [1.6, -7, 1], f: 68 },
   galeriaPuerta: { p: [1.5, 4.9, O], m: [3.6, 6, 1.1], f: 70 }, galeriaOeste: { p: [0.45, 5.6, O], m: [4.6, 5.3, 1.1], f: 66 }, galeriaEste: { p: [3.75, 5.2, O], m: [0.2, 5.5, 1.1], f: 66 }, galeriaLadoLavadora: { p: [2.9, 5.0, O], m: [4.6, 5.6, 1], f: 70 },
   balconSur: { p: [7.95, 1.6, O], m: [8.35, -5, 1.5], f: 66 }, balconNorte: { p: [8.5, -6.4, O], m: [8.05, 2, 1.5], f: 66 }, balconTechoSur: { p: [8.0, 1.7, O], m: [8.5, -3, 2.9], f: 74 }, balconTechoNorte: { p: [8.5, -6.5, O], m: [8.1, -2, 2.9], f: 74 }, balconCalle: { p: [8.4, -1.5, O], m: [20, 2, -4], f: 60 },
-  maqueta: { maqueta: true, p: [10, 12, 15], m: [1.4, -1.2, 0.2], f: 40 }, maquetaCenital: { maqueta: true, p: [1.4, -0.9, 23], m: [1.4, -1, 0], f: 40 }, maquetaBalcon: { maqueta: true, p: [17, -5, 9], m: [4.5, -2, 0.5], f: 40 },
+  maqueta: { maqueta: true, p: [10, 12, 15], m: [1.4, -1.2, 0.2], f: 40 }, maquetaCenital: { maqueta: true, p: [1.4, -0.9, 23], m: [1.4, -1, 0], f: 40 }, maquetaBalcon: { maqueta: true, p: [17, -5, 9], m: [4.5, -2, 0.5], f: 40 }, maquetaArmarios: { maqueta: true, p: [7, 0.5, 8], m: [2, -4.5, 1.5], f: 30 },
 };
 export const VISTAS = { 'nelson-mandela': NELSON, 'la-femu': FEMU };

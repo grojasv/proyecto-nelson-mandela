@@ -326,7 +326,7 @@ export function ponerEquipamiento(o, piso) {
     else o.objeto(c, q.frente ?? 'norte', q.z[0], (W, D) => f(o, q, { col, piso, W, D, H }), giro);
     // tapa de lo que llega al techo: solo se ve al quitar los techos
     const alto = q.tipo === 'armarioEmpotrado' ? piso.techoEn(cx, cy) : q.z[1], techo = piso.techoEn(cx, cy);
-    if (techo && techo < H0 && alto > techo - 0.01 && !SIN_TAPA.has(q.tipo)) { const p = planta(q).map((v) => [...v, alto]); o.en({ capa: 'corte' }).con('liso', q.tipo === 'armarioEmpotrado' ? '#d5d2cb' : col, 0.8, 0, 0.6); o.quad(p, [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]]); }
+    if (techo && techo < H0 && alto > techo - 0.01 && !SIN_TAPA.has(q.tipo)) { const p = planta(q).map((v) => [...v, alto + (q.apertura === 'corredera' || q.cerco ? 0.001 : 0)]); /* el cerco ya llega hasta arriba: la tapa, un pelo más alta, o parpadean */ o.en({ capa: 'corte' }).con('liso', q.tipo === 'armarioEmpotrado' ? '#d5d2cb' : col, 0.8, 0, 0.6); o.quad(p, [0, 0, 1], [[0, 0], [1, 0], [1, 1], [0, 1]]); }
   }
 }
 const AL_DERECHO = new Set(['telefonillo', 'cuadroElectrico']);
