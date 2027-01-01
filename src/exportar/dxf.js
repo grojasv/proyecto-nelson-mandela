@@ -1,7 +1,7 @@
 // Exportador DXF (AC1021 / R2007 UTF-8) en metros a escala real 1:1 ($INSUNITS = 6).
 // Ejes DXF según docs/CONTRATOS.md: (x, -y). Sin metadatos personales ni rutas locales.
 // Produce muros cerrados (LWPOLYLINE), huecos, arcos de puerta, falsos techos, símbolos y cotas DIMENSION reales.
-import { cadenas, remates } from '../plano/cadenas.js';
+import { aEscuadra, cadenas, remates } from '../plano/cadenas.js';
 import { num, cmMargen, planta, aPlano } from '../nucleo/piso.js';
 import textosExp from '../i18n/es/exportar.js';
 import {
@@ -9,6 +9,7 @@ import {
   solidosEnCorte,
   geometriaHueco,
   disponerAnotaciones,
+  lineasNombreEspacio,
   cotasExteriores,
 } from '../plano/geometria.js';
 import {
@@ -654,9 +655,11 @@ export function exportarDXF(piso, { muebles = false, medidas = [], nombre = '', 
     if (e.parteDe || area < 1.0) continue;
     const info = anotaciones.get(e.id);
     if (!info) continue;
-    const tx = info.etiqueta.x, ty = cadY(info.etiqueta.y);
     const nombreLimpio = e.nombre.replace(/\s*\([^)]*\)\s*/g, '').trim();
-    emitirTexto(w, 'TEXTOS', tx, ty + 0.08, 0.16, nombreLimpio, hRecMS, { hAlign: 1 });
+    // En una planta girada el nombre largo va en dos líneas, como en el plano, para no pisar las cotas.
+    const lineas = aEscuadra(piso) ? [nombreLimpio] : lineasNombreEspacio(e.nombre, info.cotas.ancho);
+    const tx = info.etiqueta.x, ty = cadY(info.etiqueta.y) - 0.1 * (lineas.length - 1);
+    lineas.forEach((l, i) => emitirTexto(w, 'TEXTOS', tx, ty + 0.08 + 0.2 * (lineas.length - 1 - i), 0.16, l, hRecMS, { hAlign: 1 }));
     emitirTexto(w, 'TEXTOS', tx, ty - 0.12, 0.13, `${num(area, 2)} m²`, hRecMS, { hAlign: 1 });
     if (e.techo.z !== null) {
       emitirTexto(w, 'TEXTOS', tx, ty - 0.28, 0.10, `h=${num(e.techo.z, 2)} m`, hRecMS, { hAlign: 1, color: 8 });
@@ -720,7 +723,7 @@ export function exportarDXF(piso, { muebles = false, medidas = [], nombre = '', 
   emitirTexto(w, 'TEXTOS', minX, yAviso, 0.22, `${piso.datos.proyecto.nombre} — ${etiquetaEstado}`, hRecMS);
   emitirTexto(w, 'TEXTOS', minX, yAviso - 0.34, 0.16, t('aviso.titulo'), hRecMS, { color: 1 });
   emitirTexto(w, 'TEXTOS', minX, yAviso - 0.62, 0.13, t('aviso.cuerpo'), hRecMS);
-  emitirTexto(w, 'TEXTOS', minX, yAviso - 0.88, 0.12, `${t('dxf.notaEscala')} ${t('dxf.notaNorte')}`, hRecMS, { color: 8 });
+  emitirTexto(w, 'TEXTOS', minX, yAviso - 0.88, 0.12, `${t(cotasExteriores(piso).cadenaNorte.length ? 'dxf.notaEscala' : 'dxf.notaEscalaSinFachada')} ${t('dxf.notaNorte')}`, hRecMS, { color: 8 });
   emitirTexto(w, 'TEXTOS', minX, yAviso - 1.12, 0.12, t('dxf.notaFuentes', {
     foto: cmMargen(piso.datos.fuentes.foto.margen), plano: cmMargen(piso.datos.fuentes.plano.margen),
     supuesto: cmMargen(piso.datos.fuentes.supuesto.margen),

@@ -51,6 +51,7 @@ export default {
   'pdf.leyendaTabique': 'Tabique',
   'pdf.leyendaFalsoTecho': 'Falso techo',
   'dxf.notaEscala': 'Unidades: metros (1:1). Ejes: X derecha, Y arriba (fachada principal arriba).',
+  'dxf.notaEscalaSinFachada': 'Unidades: metros (1:1). Ejes: X derecha, Y arriba.',
   'dxf.notaNorte': 'Norte geográfico no confirmado.',
   'dxf.notaFuentes': 'Fuentes: Foto (±{foto} cm), Plano a escala (±{plano} cm), Supuesta (±{supuesto} cm).',
   'dxf.diferenciaAltura': 'diferencia de altura {z} m',

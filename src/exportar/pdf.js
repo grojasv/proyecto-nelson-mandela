@@ -3,7 +3,7 @@
 // Síncrono, sin DOM, sin peticiones externas, sin autor ni datos personales.
 import { num, cmMargen } from '../nucleo/piso.js';
 import textosExp from '../i18n/es/exportar.js';
-import { cajaPiso, resumenAlturas } from '../plano/geometria.js';
+import { cajaPiso, cotasExteriores, resumenAlturas } from '../plano/geometria.js';
 import { dibujarPlantaEnPdf } from './planta-pdf.js';
 import { FUENTES_PDF } from './fuentes-pdf.js';
 
@@ -631,7 +631,7 @@ export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '', 
   dibujarPlantaEnPdf(hoja1, piso, { origX, origY, escala: mm, papel, anchoTextoMm, muebles, medidas: medidasValidas });
 
   dibujarEscalaGrafica(hoja1, 18, 272, escala);
-  hoja1.texto(t('pdf.norteNota'), 128, 276.5, { fuente: 'regular', tam: 6.8, color: '#66615b' });
+  hoja1.texto(t(cotasExteriores(piso).cadenaNorte.length ? 'pdf.norteNota' : 'dxf.notaNorte'), 128, 276.5, { fuente: 'regular', tam: 6.8, color: '#66615b' });
 
   const hojas = [hoja1];
   const hojaInfo = cabeConCartela ? hoja1 : new HojaPdf();
