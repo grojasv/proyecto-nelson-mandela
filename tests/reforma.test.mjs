@@ -48,7 +48,8 @@ test('el PDF de la reforma lleva una segunda hoja con lo que cambia; sin reforma
   for (const s of ['(Qu\\351 cambia)', 'Mesa: pen', 'Frase de prueba.', 'Se quita', 'Se pone', 'Se queda', 'Hay que confirmar', 'documento de obra']) assert.ok(a.includes(s), s);
   assert.match(pdf(con(undefined)), /\/Count 2\b/);
   const hoja = pdf(hoy); assert.match(hoja, /\/Count 1\b/); assert.doesNotMatch(hoja, /Se queda/);
-  const medidas = Array.from({ length: 6 }, (_, i) => ({ a: [3, i * 0.5, 0], b: [5, i * 0.5, 0] })), larga = pdf(abierta[0], { medidas }); assert.match(larga, /\/Count 3\b/); assert.match(larga, /en la hoja 3\)/);
+  const medidas = Array.from({ length: 40 }, (_, i) => ({ a: [3, i * 0.1, 0], b: [5, i * 0.1, 0] })), larga = pdf(abierta[0], { medidas }); assert.match(larga, /\/Count 3\b/); assert.match(larga, /en la hoja 3\)/);
+  assert.match(pdf(abierta[0], { medidas: medidas.slice(0, 7) }), /\/Count 2\b/); // si caben junto al plano, no piden otra hoja
 });
 
 test('en el PDF, la etiqueta de una medida busca sitio sin pisar cotas ni salirse de la zona', () => {

@@ -58,8 +58,8 @@ test('exportarPDF genera PDF vectorial A3 apaisado a escala exacta 1:50 con fuen
   assert.equal(texto1.includes('/Creator'), false);
   assert.equal(texto1.includes('/Users/'), false);
 
-  // Con 6 medidas debe generar automáticamente una segunda hoja A3
-  const muchas = Array.from({ length: 6 }, (_, i) => ({
+  // Con 40 medidas debe generar automáticamente una segunda hoja A3
+  const muchas = Array.from({ length: 40 }, (_, i) => ({
     id: `m${i}`, a: [0.5, 1 + i * 0.5, 0], b: [2.5, 1 + i * 0.5, 0], nota: `Medida ${i + 1}`,
   }));
   const pdf2 = exportarPDF(piso, { muebles: false, medidas: muchas });

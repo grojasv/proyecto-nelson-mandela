@@ -893,7 +893,7 @@ export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '', 
   if (cabeConCartela) {
     const notasCortas = lineasNotasCartela.length <= 8;
     const cabenNotasYMedidas =
-      notasCortas && medidasValidas.length <= 4 && y + altoNotasCartela + altoMedCartela <= yLimiteHoja1;
+      notasCortas && y + altoNotasCartela + altoMedCartela <= yLimiteHoja1;
     const cabenSoloNotas =
       notasCortas && lineasNotasCartela.length > 0 && y + altoNotasCartela + 10 <= yLimiteHoja1;
 
@@ -920,7 +920,7 @@ export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '', 
         hojaInfo.texto(t('pdf.verHoja', { hoja: hojaResto }), cx, y + 4.0, { fuente: 'regular', tam: 7.2, color: '#9c4a2b' });
         y += 9.5;
       }
-      if (medidasValidas.length <= 4 && y + altoMedCartela <= yLimiteHoja1) {
+      if (y + altoMedCartela <= yLimiteHoja1) {
         dibujarTablaMedidas(hojaInfo, piso, medidasValidas, cx, y, cw, { yMax: yLimiteHoja1 });
       } else {
         hojaInfo.texto(t('pdf.medidas'), cx, y, { fuente: 'negrita', tam: 8.5, color: '#1f1d1b' });
