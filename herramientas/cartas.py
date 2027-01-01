@@ -60,7 +60,11 @@ def pulir(m, sitio, paso, umbral=0.05):
     if not paso: return m
     r = np.log2(np.maximum(m, 1e-6)).astype('f4')
     for x, y, w, h in sitio:
-        if min(w, h) < 12: continue
+        if min(w, h) < 12:  # un canto (el escalón de un techo): se alisa solo a lo largo, y solo donde no hay sombra
+            if max(w, h) < 60: continue
+            q = r[y:y + h, x:x + w]; b = cv2.GaussianBlur(q, (0, 0), sigmaX=14 if w > h else 0.01, sigmaY=0.01 if w > h else 14, borderType=cv2.BORDER_REPLICATE).reshape(q.shape)
+            d = cv2.GaussianBlur(np.abs(b - q).max(2), (0, 0), 3)[..., None]; q = q + (b - q) * np.exp(-(d / 0.25) ** 2)
+            a, b, c, d = min(2, y), min(2, m.shape[0] - y - h), min(2, x), min(2, m.shape[1] - x - w); r[y - a:y + h + b, x - c:x + w + d] = np.pad(q, ((a, b), (c, d), (0, 0)), 'edge'); continue
         q = r[y:y + h, x:x + w].copy(); tope = umbral if min(w, h) > 30 else umbral * 4  # en una franja estrecha (sobre una puerta) el filtro de ruido deja nubes más marcadas
         for s in (paso, paso * 2, paso * 4):
             n = min(int(3 * s), min(w, h) - 1); b = cv2.GaussianBlur(np.pad(q, ((n, n), (n, n), (0, 0)), 'reflect', reflect_type='odd'), (0, 0), s)[n:-n, n:-n];  # bordes que siguen la pendiente: así dos cartas de la misma pared casan

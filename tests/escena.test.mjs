@@ -84,7 +84,10 @@ test('la malla para exportar lleva los ids de los datos y respeta sus cajas', ()
 test('nada degenerado y dentro del presupuesto', () => {
   let t = 0; for (const p of piezas) { assert.ok(p.pos.every(Number.isFinite) && p.nor.every(Number.isFinite) && p.uv.every(Number.isFinite), p.id); if (p.capa !== 'horno') t += p.idx.length / 3; }
   assert.ok(t < 350000, t + ' triángulos'); assert.ok(fundir(piezas, (p) => `${p.capa}|${p.espacio}|${p.mat}`).size <= 150);
-  let kb = 0; const sumar = (d) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const u = new URL(f.name + (f.isDirectory() ? '/' : ''), d); if (f.isDirectory()) sumar(u); else kb += fs.statSync(u).size / 1024; } }; sumar(new URL('public/escena/', raiz)); assert.ok(kb < 12 * 1024, kb + ' KB');
+  // lo que descarga una visita: lo común y la luz de una sola versión, la que más pesa
+  const peso = (d, hondo) => fs.readdirSync(d, { withFileTypes: true }).reduce((n, f) => { const u = new URL(f.name + (f.isDirectory() ? '/' : ''), d); return n + (!f.isDirectory() ? fs.statSync(u).size / 1024 : hondo && f.name !== 'luz' ? peso(u, true) : 0); }, 0);
+  const carpetas = (d) => [d, ...fs.readdirSync(d, { withFileTypes: true }).filter((f) => f.isDirectory()).flatMap((f) => carpetas(new URL(f.name + '/', d)))], base = new URL('public/escena/', raiz);
+  const kb = peso(base, true) + Math.max(...carpetas(new URL('luz/', base)).map((d) => peso(d))); assert.ok(kb > 4096 && kb < 12 * 1024, kb + ' KB');
 });
 
 test('formas que dependen de hacia dónde miran', () => {
