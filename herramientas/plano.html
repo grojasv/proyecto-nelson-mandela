@@ -115,7 +115,11 @@
 </div>
 <script type="module">
 import * as THREE from 'three';
-import datos from '../proyectos/nelson-mandela/piso.json';
+import indice from '../proyectos/indice.json';
+const archivos = import.meta.glob('../proyectos/*/*.json', { import: 'default' });
+const id = new URLSearchParams(location.search).get('proyecto');
+const entrada = indice.find(p => p.id === id) ?? indice[0];
+const datos = await archivos[`../proyectos/${entrada.id}/${entrada.datos ?? 'piso.json'}`]();
 import { crearPiso, num, cmMargen } from '../src/nucleo/piso.js';
 import { crearPlano } from '../src/plano/index.js';
 import { crearAlmacen, montarPanelPropuestas, generarId } from '../src/propuestas/index.js';
@@ -237,14 +241,15 @@ document.getElementById('btn-glb').addEventListener('click', async () => {
   const grupo = new THREE.Group();
   grupo.name = datos.proyecto.id;
   for (const s of piso.solidos) {
-    const [x0, y0, x1, y1] = s.caja;
+    const forma = new THREE.Shape(s.poligono.map(([x, y]) => new THREE.Vector2(x, -y)));
     const [z0, z1] = s.z;
     const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(x1 - x0, z1 - z0, y1 - y0),
+      new THREE.ExtrudeGeometry(forma, { depth: z1 - z0, bevelEnabled: false }),
       new THREE.MeshStandardMaterial({ color: 0xcccccc }),
     );
     mesh.name = s.muro;
-    mesh.position.set((x0 + x1) / 2, (z0 + z1) / 2, (y0 + y1) / 2);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.y = z0;
     grupo.add(mesh);
   }
   const glb = await exportarGLB(grupo);

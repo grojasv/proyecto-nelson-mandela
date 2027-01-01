@@ -4,7 +4,7 @@ export default {
   'aviso.cuerpo': 'Las medidas proceden de fotografías calibradas, plano del promotor ajustado a superficies y valores supuestos. No encargar mobiliario, cocina ni carpintería sin comprobar antes cada cota in situ con un técnico o instalador.',
   'aviso.corto': 'Comprobar todas las cotas en obra antes de encargar o construir.',
   'pdf.subtitulo': 'Plano de estado actual a escala 1:50',
-  'pdf.escala': 'Escala 1:50 (A3 apaisado — imprimir al 100 % sin ajustar a página)',
+  'pdf.escala': 'Escala 1:50 ({papel} apaisado — imprimir al 100 % sin ajustar a página)',
   'pdf.escalaCorta': 'Escala 1:50',
   'pdf.escalaGrafica': 'Escala gráfica (m)',
   'pdf.fecha': 'Fecha',

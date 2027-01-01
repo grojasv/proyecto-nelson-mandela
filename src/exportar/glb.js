@@ -9,8 +9,13 @@ export async function exportarGLB(grupo, { nombre, propuesta } = {}) {
   if (!grupo || typeof grupo !== 'object') {
     throw new Error('Se necesita un grupo 3D válido para exportar a GLB.');
   }
+  const raiz = grupo;
+  if (nombre || propuesta?.nombre) {
+    grupo = raiz.clone(false);
+    grupo.children = raiz.children;
+    grupo.name = [nombre || raiz.name, propuesta?.nombre].filter(Boolean).join(' — ');
+  }
   if (propuesta?.nombre) {
-    grupo.name = [nombre, propuesta.nombre].filter(Boolean).join(' — ');
     Object.assign(grupo.userData, { propuesta: propuesta.nombre, notas: propuesta.notas ?? '' });
   }
   const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js');

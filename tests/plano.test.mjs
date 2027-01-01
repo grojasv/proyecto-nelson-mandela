@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import { crearPiso, dentroPoligono } from '../src/nucleo/piso.js';
+import { proyectos } from './plano-proyectos.mjs';
+import { crearPiso, alBorde, dentroPoligono } from '../src/nucleo/piso.js';
 import {
   cajaPiso,
   solidosEnCorte,
@@ -18,10 +18,10 @@ import {
 } from '../src/plano/geometria.js';
 import { ordenarEquipamiento, trazosMueble } from '../src/plano/simbolos.js';
 
-const datos = JSON.parse(fs.readFileSync(new URL('../proyectos/nelson-mandela/piso.json', import.meta.url), 'utf8'));
+const { datos } = proyectos.find(p => p.entrada.id === 'nelson-mandela');
 const piso = crearPiso(datos);
 
-test('solidosEnCorte corta a z=1,20 m excluyendo antepechos y dinteles', () => {
+for (const { entrada, datos, piso } of proyectos) test(entrada.id + ': solidosEnCorte corta a z=1,20 m excluyendo antepechos y dinteles', () => {
   const corte = solidosEnCorte(piso);
   assert.ok(corte.length > 0);
   for (const s of corte) {
@@ -33,10 +33,10 @@ test('solidosEnCorte corta a z=1,20 m excluyendo antepechos y dinteles', () => {
   assert.equal(pilaresCorte, pilaresDatos);
 });
 
-test('geometriaHueco orienta cada puerta hacia la estancia correcta con radio exacto', () => {
+for (const { entrada, datos, piso } of proyectos) test(entrada.id + ': geometriaHueco orienta cada puerta hacia la estancia correcta con radio exacto', () => {
   for (const h of datos.huecos) {
     const geo = geometriaHueco(piso, h);
-    for (const hj of geo.hojas) {
+    for (const [i, hj] of geo.hojas.entries()) {
       if (hj.tipo !== 'abatible' || !hj.dibujarArco) continue;
       // Distancia bisagra -> abierto y bisagra -> cerrado iguales a la longitud de la hoja
       const dAbierto = Math.hypot(hj.abierto[0] - hj.bisagra[0], hj.abierto[1] - hj.bisagra[1]);
@@ -48,7 +48,7 @@ test('geometriaHueco orienta cada puerta hacia la estancia correcta con radio ex
       const vx2 = hj.abierto[0] - hj.bisagra[0], vy2 = hj.abierto[1] - hj.bisagra[1];
       assert.ok(Math.abs(vx1 * vx2 + vy1 * vy2) < 1e-6, `${h.id}: no es 90°`);
       // El extremo abierto cae dentro de la estancia destino
-      const hojaDato = h.hojas.find((o) => o.tipo === 'abatible');
+      const hojaDato = h.hojas[i];
       const destinoId = hojaDato.hacia ?? (hojaDato.haciaDentro ? h.une[0] : h.une[1]);
       if (destinoId) {
         const esp = piso.espacio.get(destinoId);
@@ -76,14 +76,14 @@ test('cotasInterioresEspacio obtiene luces reales sin depender de constantes fij
   assert.ok(Math.abs(d3.largo - 5.113) < 1e-3);
 });
 
-test('puntoEntradaEspacio cae dentro de cada estancia y despejado de obstáculos', () => {
+for (const { entrada, datos, piso } of proyectos) test(entrada.id + ': puntoEntradaEspacio cae dentro de cada estancia y despejado de obstáculos', () => {
   const obs = piso.obstaculos({ muebles: false });
   for (const e of datos.espacios) {
     if (e.parteDe) continue;
     const pt = puntoEntradaEspacio(piso, e);
     assert.ok(dentroPoligono(e.poligono, pt[0], pt[1]), `${e.id}: fuera del polígono`);
-    for (const { caja: [x0, y0, x1, y1] } of obs) {
-      const d = Math.hypot(Math.max(x0 - pt[0], 0, pt[0] - x1), Math.max(y0 - pt[1], 0, pt[1] - y1));
+    for (const { poligono } of obs) {
+      const d = dentroPoligono(poligono, ...pt) ? 0 : alBorde(poligono, ...pt).d;
       assert.ok(d >= 0.15, `${e.id}: punto entrada demasiado cerca de obstáculo (${d})`);
     }
   }

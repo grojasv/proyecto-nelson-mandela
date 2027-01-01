@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
-import datos from '../proyectos/nelson-mandela/piso.json' with {type:'json'};
+import { proyectos } from './plano-proyectos.mjs';
+const { datos } = proyectos.find(p => p.entrada.id === 'nelson-mandela');
 
 await mkdir('capturas',{recursive:true});
 const server=await createServer({server:{host:'127.0.0.1',port:0},logLevel:'error'});
@@ -13,6 +14,21 @@ try {
   await server.listen();
   const url=server.resolvedUrls.local[0]+'nelson-mandela/';
   browser=await chromium.launch({channel:'chrome',headless:true});
+  for (const { entrada, datos } of proyectos) {
+    if (entrada.id === 'nelson-mandela') continue; // abajo se prueban también sus recorridos y medidas concretas
+    const pagina = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const errores = [];
+    pagina.on('pageerror', e => errores.push(e.message));
+    await pagina.goto(server.resolvedUrls.local[0] + entrada.id + '/');
+    await pagina.evaluate(() => visor.listo);
+    await pagina.locator('#plano').tap();
+    assert.equal(await pagina.evaluate(() => visor.estado().modo), 'plano');
+    assert.equal(await pagina.locator('#plano2d polygon.pl-espacio').count(), datos.espacios.length);
+    await pagina.locator('#muebles').tap();
+    await pagina.locator('#medir').tap();
+    assert.deepEqual(errores, []);
+    await pagina.close();
+  }
   await casosMovil(browser,url);
   for (const movil of [true,false]) {
     const viewport=movil?{width:360,height:640}:{width:1280,height:800};

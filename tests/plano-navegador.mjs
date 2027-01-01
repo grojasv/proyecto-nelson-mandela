@@ -8,6 +8,7 @@
 // - Vista apaisada 640×360 con y sin Medir (y 360×640, 390×844, 1280×800)
 // - Portada en 360×640 con «Abrir» visible sin desplazarse
 import assert from 'node:assert/strict';
+import indice from '../proyectos/indice.json' with { type: 'json' };
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
@@ -31,6 +32,8 @@ try {
     page.on('pageerror', (e) => errores.push(e.message));
     await page.goto(baseUrl);
     await page.waitForSelector('.pt-enlace');
+    assert.equal(await page.locator('.pt-proyecto').count(), indice.length);
+    for (const { id } of indice) assert.equal(await page.locator(`.pt-lamina[href="./${id}/"] svg .pl-capa-muros`).count(), 1);
     const txt = await page.locator('.pt-pagina').innerText();
     assert.equal(txt.includes('Archivo de proyectos'), false, 'sin jerga de estudio');
     const boxAbrir = await page.locator('.pt-enlace').first().boundingBox();
