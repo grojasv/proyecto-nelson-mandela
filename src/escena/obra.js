@@ -2,6 +2,8 @@
 // Se trabaja en los ejes de los datos (x, y, z hacia arriba, metros). El cambio a Three.js, (x, z, y), se hace al fundir.
 // Sirve igual en el navegador, en los tests y para hornear la luz: así la luz horneada siempre casa con la malla.
 
+import { aPlano } from '../nucleo/piso.js';
+
 const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 export const color = (hex) => [1, 3, 5].map((i) => lin(parseInt(hex.slice(i, i + 2), 16) / 255));
 
@@ -46,8 +48,15 @@ export class Obra {
     this.T = { o: suma(base.o, v(o)), a: v(a), b: v(b), c: v(c) };
     try { fn(); } finally { this.T = antes; }
   }
+  /** Dibuja en las coordenadas de los datos antes del giro, también para puntos de instalación. */
+  enPlanta(obj, fn) {
+    if (!obj.giro) return fn();
+    const marco = obj.caja ? obj : { caja: [obj.x, obj.y, obj.x, obj.y], giro: obj.giro };
+    this.girado([...aPlano(marco, [0, 0]), 0], obj.giro * Math.PI / 180, fn);
+  }
   /** Ejes de un objeto apoyado en su caja: a = ancho, b = de la trasera al frente, c = alto. */
-  objeto(caja, frente, z, fn) {
+  objeto(caja, frente, z, fn, giro = 0) {
+    if (giro) return this.enPlanta({ caja, giro }, () => this.objeto(caja, frente, z, fn));
     const [x0, y0, x1, y1] = caja, f = DIR[frente];
     const o = [f[0] < 0 ? x1 : x0, f[1] < 0 ? y1 : y0, z];
     const ancho = f[0] ? y1 - y0 : x1 - x0, fondo = f[0] ? x1 - x0 : y1 - y0;
