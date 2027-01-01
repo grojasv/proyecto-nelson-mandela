@@ -163,7 +163,8 @@
 .pl-medida--foto { stroke: var(--foto); color: var(--foto); }
 .pl-medida--plano, .pl-medida--tabla { stroke: var(--plano); color: var(--plano); }
 .pl-medida--supuesto { stroke: var(--supuesto); color: var(--supuesto); }
-.pl-capa-medidas--fondo .pl-medida:not(.pl-medida--activa) { opacity: 0.55; }
+.pl-capa-medidas--fondo .pl-medida:not(.pl-medida--activa) > :not(.pl-medida-etiqueta),
+.pl-capa-medidas--fondo .pl-medida:not(.pl-medida--activa) .pl-medida-etiqueta-dist { opacity: 0.6; } /* la caja, opaca: si no, se mezcla con el nombre de la estancia */
 .pl-medida-etiqueta--compacta .pl-medida-etiqueta-caja { stroke-width: 1px; }
 .pl-medida-etiqueta--compacta .pl-medida-etiqueta-dist { font-size: 11px; }
 .pl-medida-etiqueta-caja { fill: var(--hoja); stroke-width: 1.5px; }
