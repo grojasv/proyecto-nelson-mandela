@@ -7,6 +7,7 @@
 // - Rótulos cortos en móvil sin m² hasta acercar o tocar, dentro de cada habitación
 // - Vista apaisada 640×360 con y sin Medir (y 360×640, 390×844, 1280×800)
 // - La ficha no tapa la estancia tocada y las cotas no se pisan al acercar (La Femu)
+// - Al medir: mismo encuadre, mandos en el borde, sin puntos en el vacío ni «Vertical», rótulos pegados a su línea (La Femu)
 // - Portada en 360×640 con «Abrir» visible sin desplazarse
 import assert from 'node:assert/strict';
 import indice from '../proyectos/indice.json' with { type: 'json' };
@@ -341,6 +342,46 @@ try {
     await page.close();
   }
   console.log('Rótulos de medidas separados y enteros OK');
+
+  // 2c. La Femu: la ficha, la píldora y la herramienta de medir en el plano
+  for (const [width, height] of [[667, 375], [1280, 800]]) {
+    const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
+    page.setDefaultTimeout(8000);
+    await page.goto(`${baseUrl}la-femu/`); await page.evaluate(() => visor.listo);
+    const pildora = () => page.locator('#lugar span').innerText();
+    const tocar = async (x, y) => page.mouse.click(...await mundoAPx(page, x, y));
+    const medidas = () => page.evaluate(() => visor.estado().medidas.length);
+    await page.click('#plano'); await tocar(5.4, -3);
+    assert.equal(await pildora(), 'Dormitorio 2');
+    const [boton, ficha] = await page.evaluate(() => ['.pl-ficha .pl-btn--acento', '.pl-ficha'].map((q) => document.querySelector(q).getBoundingClientRect().bottom));
+    assert.ok(boton <= ficha, `${width}: «Entrar aquí» queda cortado`);
+    await page.click('#maqueta'); await page.click('#lugar'); await page.click('#contenido [data-espacio="cocina"]');
+    await page.click('#medir'); await page.selectOption('#direccion', 'vertical'); await page.click('#medir');
+    await page.click('#plano');
+    await page.waitForFunction(() => document.querySelector('#lugar span').textContent === 'Plano 2D');
+    await page.click('.pl-controles button:last-child');
+    const encuadre = () => page.evaluate(() => [document.querySelector('.pl-capa-muros'), document.querySelector('.pl-controles')].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width].map(Math.round); }));
+    const antes = await encuadre();
+    await page.click('#medir'); await page.waitForTimeout(200);
+    assert.deepEqual(await encuadre(), antes, `${width}: medir mueve el plano o sus mandos`);
+    assert.equal(await page.inputValue('#direccion'), 'libre');
+    await tocar(-3, 1); await tocar(1, 2.9); await tocar(-3, 2);
+    assert.equal(await medidas(), 0, 'se ha medido en el vacío');
+    await page.click('#maqueta');
+    await page.waitForFunction(() => document.querySelector('#direccion').value === 'vertical'); // en 3D vuelve lo elegido
+    await page.click('#plano'); await page.click('#medir');
+    await page.selectOption('#direccion', 'ancho');
+    await tocar(4, 2.9); await tocar(4, -3);
+    assert.equal(await medidas(), 2);
+    await page.click('#medir'); await page.waitForTimeout(200);
+    const rotulos = await page.evaluate(() => [...document.querySelectorAll('.pl-medida')].map((m) => {
+      const [l, r] = ['.pl-medida-linea', '.pl-medida-etiqueta-caja'].map((q) => m.querySelector(q).getBoundingClientRect());
+      return { hueco: Math.max(0, l.top - r.bottom, r.top - l.bottom), alto: r.height, meta: !!m.querySelector('.pl-medida-etiqueta-meta') };
+    }));
+    for (const r of rotulos) assert.ok(r.hueco < 8 && r.alto < 22 && !r.meta, `${width}: rótulo lejos o grande ${JSON.stringify(r)}`);
+    await page.close();
+  }
+  console.log('La Femu: ficha, píldora y medir en el plano OK');
 
   // 3. Capturas y comprobaciones en 390×844, 640×360 y 1280×800, con y sin Medir
   const escenarios = [

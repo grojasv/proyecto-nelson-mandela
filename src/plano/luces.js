@@ -1,5 +1,5 @@
 // Intersección de una recta con caras finitas. La distancia tiene signo.
-import { planta, dentroPoligono } from '../nucleo/piso.js';
+import { planta, dentroPoligono, alBorde } from '../nucleo/piso.js';
 
 const cruz = ([x, y], [u, v]) => x * v - y * u;
 const resta = ([x, y], [u, v]) => [x - u, y - v];
@@ -91,12 +91,51 @@ export function luzEntreCaras(poligonos, p, eje) {
   return null;
 }
 
+// Dos polígonos convexos se tocan como mucho en el borde.
+function separados(p, q) {
+  return [p, q].some(pol => pol.some((a, i) => {
+    const [x, y] = resta(pol[(i + 1) % pol.length], a), l = Math.hypot(x, y);
+    const [m, n] = [p, q].map(k => k.map(([u, v]) => (v * x - u * y) / l));
+    return Math.max(...m) <= Math.min(...n) + 0.001 || Math.max(...n) <= Math.min(...m) + 0.001;
+  }));
+}
+
+/**
+ * Paso libre: lo que recorre una persona sin rozar nada, no una línea que se cuela por una rendija.
+ * Si junto al punto no hay sitio a los dos lados, se aparta lo justo. null si no cabe.
+ */
+const MEDIO_CUERPO = 0.25, APARTARSE = 0.3;
+function pasoLibre(poligonos, p, eje) {
+  for (let i = 0; i <= APARTARSE * 200; i++) {
+    const q = [...p.slice(0, 2)];
+    q[1 - eje] += (i % 2 ? 1 : -1) * Math.ceil(i / 2) / 100;
+    if (poligonos.some(pol => dentroPoligono(pol, ...q))) continue;
+    const luz = luzEntreCaras(poligonos, q, eje);
+    if (!luz) continue;
+    const [a, b] = luz, largo = Math.hypot(...resta(b, a));
+    if (largo < 0.01) continue;
+    const d = resta(b, a).map(v => v / largo), n = [-d[1], d[0]];
+    const fin = Math.min(0.05, largo / 4); // una pared algo inclinada no cierra el paso
+    const franja = [[fin, -1], [largo - fin, -1], [largo - fin, 1], [fin, 1]]
+      .map(([t, lado]) => avanzar(avanzar(a, d, t), n, lado * MEDIO_CUERPO));
+    if (poligonos.every(pol => separados(franja, pol))) return luz;
+  }
+  return null;
+}
+
+/** ¿El punto está en la vivienda, muros incluidos? */
+export const enVivienda = (piso, [x, y]) => [...piso.datos.espacios, ...piso.datos.muros, ...piso.datos.huecos]
+  .some(o => { const pol = planta(o); return dentroPoligono(pol, x, y) || alBorde(pol, x, y).d < 0.05; });
+
 export function medirLuz(piso, p, eje, paso = false, muebles = true) {
+  if (paso) {
+    const poligonos = piso.obstaculos({ muebles, altura: 1.9 }).map(o => o.poligono);
+    if (poligonos.some(pol => dentroPoligono(pol, ...p))) return null;
+    return pasoLibre(poligonos, p, eje)?.map(q => [...q, 0]) ?? null;
+  }
   const z = Math.abs(p[2]) < 0.001 ? 0 : p[2];
   const cierres = piso.datos.huecos.filter(h => ['ventana', 'balconera'].includes(h.tipo));
   const barandillas = piso.datos.equipamiento.filter(q => q.tipo === 'barandilla');
-  const poligonos = paso ? piso.obstaculos({ muebles }).map(o => o.poligono)
-    : [...piso.solidos, ...cierres, ...barandillas].filter(o => z >= o.z[0] && z <= o.z[1]).map(planta);
-  if (paso && poligonos.some(pol => dentroPoligono(pol, ...p))) return null;
+  const poligonos = [...piso.solidos, ...cierres, ...barandillas].filter(o => z >= o.z[0] && z <= o.z[1]).map(planta);
   return luzEntreCaras(poligonos, p, eje)?.map(q => [...q, z]) ?? null;
 }

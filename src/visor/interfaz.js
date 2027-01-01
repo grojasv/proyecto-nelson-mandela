@@ -40,7 +40,7 @@ export function montarUI(datos,limpio) {
       <canvas id="vista" tabindex="0" aria-label="${t('camara')}"></canvas>
       <div id="plano2d" hidden></div>
       <div id="rotulos"></div>
-      <svg id="trazos" aria-hidden="true"><line/><circle r="5"/><circle r="5"/></svg>
+      <svg id="trazos" aria-hidden="true"><line/><circle r="5"/><circle r="5"/><path/></svg>
       <div id="cota" hidden></div><div id="mira" hidden></div>
     </main>
     <div id="interfaz">
