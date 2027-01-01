@@ -69,6 +69,8 @@ for f in info['focos']:
         x0, y0, x1, y1 = f['caja']; d = {'norte': (0, 1), 'sur': (0, -1), 'este': (1, 0), 'oeste': (-1, 0)}[f['frente']]
         ce = Vector(((x0 + x1) / 2 + d[0] * ((x1 - x0) / 2 + 0.01), -(y0 + y1) / 2 + d[1] * ((y1 - y0) / 2 + 0.01), sum(f['z']) / 2))
         l.shape = 'RECTANGLE'; l.size = max(x1 - x0, y1 - y0); l.size_y = f['z'][1] - f['z'][0]; o.location = ce; o.rotation_euler = Vector((-d[0], -d[1], 0)).to_track_quat('Z', 'Y').to_euler(); l.energy = 3.0
+    elif f['tipo'] == 'tira':  # bajo los muebles altos, mirando hacia abajo; la fuerza, a ojo: el lado largo manda
+        x0, y0, x1, y1 = f['caja']; l.shape = 'RECTANGLE'; l.size = x1 - x0; l.size_y = y1 - y0; o.location = ((x0 + x1) / 2, -(y0 + y1) / 2, f['z'][0] - 0.003); l.energy = 5.0
     else:
         l.shape = 'DISK'; l.size = f['r'] * 1.6; o.location = (f['p'][0], -f['p'][1], f['p'][2] - (0.052 if f['tipo'] == 'plafon' else 0.008)); l.energy = 9.0 if f['tipo'] == 'foco' else 11.0
 

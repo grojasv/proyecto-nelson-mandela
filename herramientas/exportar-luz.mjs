@@ -1,18 +1,19 @@
-// Prepara la malla para hornear la luz: node herramientas/exportar-luz.mjs <proyecto> <carpeta de trabajo>
+// Prepara la malla para hornear la luz: node herramientas/exportar-luz.mjs <proyecto> [<variante> [<posición>]] <carpeta de trabajo>
 import fs from 'node:fs';
 import path from 'node:path';
-import { crearPiso } from '../src/nucleo/piso.js';
+import { crearPiso, conVariante, carpetaLuz } from '../src/nucleo/piso.js';
 import { construir, repartir, empaquetar, uvCarta, fundir, PLANOS, DIBUJOS } from '../src/escena/malla.js';
 import { tinte, leerPlanta, huella } from '../src/escena/tintes.js';
 
-const [id, dir] = process.argv.slice(2); if (!dir) throw new Error('Uso: exportar-luz.mjs <proyecto> <carpeta>');
+const args = process.argv.slice(2), dir = args.pop(), [id, variante, posicion] = args; if (!id) throw new Error('Uso: exportar-luz.mjs <proyecto> [<variante> [<posición>]] <carpeta>');
 const raiz = new URL('..', import.meta.url), leer = (r) => fs.readFileSync(new URL(r, raiz));
-const datos = JSON.parse(leer(`proyectos/${id}/piso.json`)), piso = crearPiso(datos);
+const base = JSON.parse(leer(`proyectos/${id}/piso.json`)), datos = conVariante(base, variante, posicion), piso = crearPiso(datos);
 const b = leer('public/escena/planta.bin'), planta = leerPlanta(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
 const piezas = construir(piso, { recursos: { planta } }), partes = repartir(piezas);
 fs.mkdirSync(dir, { recursive: true });
 const sal = (n, a) => { fs.writeFileSync(path.join(dir, n + '.bin'), Buffer.from(a.buffer, a.byteOffset, a.byteLength)); return a.length; };
-const info = { id, huella: huella(piezas), sol: datos.orientacion.sol, atlas: {}, focos: [] };
+if (variante && (datos === base || (posicion && datos.reforma.posicion?.id !== posicion))) throw new Error(`No existe ${variante} ${posicion ?? ''} en ${id}`);
+const info = { id: carpetaLuz(datos), huella: huella(piezas), sol: datos.orientacion.sol, atlas: {}, focos: [] };
 
 // lo que tapa y rebota la luz
 const NO = new Set(['vidrio', 'acido', 'malla', 'barrotes', ...DIBUJOS]);
@@ -51,5 +52,6 @@ for (const k in PLANOS) {
 // luces encendidas: las de las estancias sin ventana
 const conVentana = new Set(datos.huecos.filter((h) => ['ventana','balconera'].includes(h.tipo)).flatMap((h) => h.une));
 for (const p of datos.instalaciones) if (['foco', 'plafon'].includes(p.tipo) && !conVentana.has(p.espacio)) info.focos.push({ tipo: p.tipo, p: [p.x, p.y, p.z], r: p.ancho / 2 });
+for (const q of datos.equipamiento) if (q.tipo === 'tiraLed') info.focos.push({ tipo: 'tira', caja: q.caja, z: q.z });
 for (const q of datos.equipamiento) if (q.luz) info.focos.push({ tipo: 'espejo', caja: q.caja, z: q.z, frente: q.frente });
 fs.writeFileSync(path.join(dir, 'info.json'), JSON.stringify(info, null, 1)); console.log(Object.entries(info.atlas).map(([k, a]) => `${k}: ${a.cartas} cartas, ${a.sueltos} vértices, ${a.dens.toFixed(0)} texel/m`).join(' · '), info.huella, info.focos.length, 'luces');

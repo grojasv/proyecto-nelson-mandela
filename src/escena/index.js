@@ -1,6 +1,6 @@
 // Escena 3D del piso. Contrato en docs/CONTRATOS.md. La malla sale de los datos; la luz, del horno (herramientas/).
 import * as THREE from 'three';
-import { planta as contorno, aLocal, aPlano, dentroPlanta, dentroPoligono } from '../nucleo/piso.js';
+import { planta as contorno, aLocal, aPlano, dentroPlanta, dentroPoligono, carpetaLuz } from '../nucleo/piso.js';
 import { direccion } from './obra.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { construir, repartir, uvCarta, fundir, ATLAS, DIBUJOS } from './malla.js';
@@ -47,33 +47,43 @@ function mediaDe(imagen) {
   return [0, 1, 2].map((k) => { let s = 0; for (let i = k; i < d.length; i += 4) s += (d[i] / 255) ** 2.2; return Math.max(0.01, s / 256); });
 }
 
-export async function crearEscena(piso, { renderer, calidad = 'alta', alProgresar = () => {} }) {
-  const { datos } = piso, alta = calidad !== 'media', id = datos.proyecto.id, sol = datos.orientacion.sol;
+/** `comunes`: lo que dejó otra escena del mismo proyecto (texturas y cielo), para no volver a bajarlo. Lo suelta quien lo bajó. */
+export async function crearEscena(piso, { renderer, calidad = 'alta', alProgresar = () => {}, comunes = null }) {
+  const { datos } = piso, alta = calidad !== 'media', sol = datos.orientacion.sol;
   renderer.outputColorSpace = THREE.SRGBColorSpace; ponerRevelado(renderer); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 
   // --- descarga
   let hechas = 0, total = 0; const cuenta = (p) => { total++; return p.then((v) => { alProgresar(Math.min(0.8, (0.8 * ++hechas) / total)); return v; }); };
   const aniso = Math.min(alta ? 8 : 4, renderer.capabilities.getMaxAnisotropy());
-  const L = `luz/${id}/` + (datos.variante ? datos.variante + '/' : ''), luces = await cuenta(traer(L + 'luz.json', json)), mapa = (n) => cuenta(textura(L + n + '.webp', { color: false, repetir: false, mip: false })),
-    delPiso = async (n) => (await mapa(n + (alta ? '' : '-media'))) ?? mapa(n + (alta ? '-media' : '')), // si no llega, la misma luz en la otra resolución
-    bin = (n, T = Uint8Array) => cuenta(traer(L + n + '.bin', bytes(T)));
+  /** Luz horneada de una versión: los números de la mezcla, sus mapas, la luz por vértice y el sitio de cada carta. */
+  const bajarLuz = async (datos, cuenta = (p) => p) => {
+    const L = `luz/${carpetaLuz(datos)}/`, luces = await cuenta(traer(L + 'luz.json', json)), mapa = (n) => cuenta(textura(L + n + '.webp', { color: false, repetir: false, mip: false })),
+      delPiso = async (n) => (await mapa(n + (alta ? '' : '-media'))) ?? mapa(n + (alta ? '-media' : '')), // si no llega, la misma luz en la otra resolución
+      bin = (n, T = Uint8Array) => cuenta(traer(L + n + '.bin', bytes(T)));
+    if (!luces) return { luces, mapas: {}, vert: {}, sitio: {}, delPiso };
+    const [mapas, sueltos, sitios] = await Promise.all([
+      Promise.all([delPiso('fijo-vacio'), mapa('mueble'), mapa('ext')]), Promise.all(['fijo-vacio', 'fijo-amueblado', 'mueble', 'ext'].map((k) => bin(k))), Promise.all(['fijo', 'mueble', 'ext'].map((k) => bin(k + '-sitio', Uint16Array))),
+    ]);
+    const vert = { 'fijo-vacio': sueltos[0], 'fijo-amueblado': sueltos[1], mueble: sueltos[2], ext: sueltos[3] };
+    vert['fijo-vacio'] ??= vert['fijo-amueblado']; vert['fijo-amueblado'] ??= vert['fijo-vacio'];
+    return { luces, mapas: { 'fijo-vacio': mapas[0], mueble: mapas[1], ext: mapas[2] }, vert, sitio: { fijo: sitios[0], mueble: sitios[1], ext: sitios[2] }, delPiso };
+  };
   const nombres = ARCHIVOS.filter((n) => alta || !n.endsWith('_n'));
-  const [mediasJson, planta, laminas, foto, texs, mapas, sueltos, sitios] = await Promise.all([
+  const bajarComunes = () => Promise.all([
     cuenta(traer('texturas.json', json)), cuenta(traer('planta.bin', async (r) => leerPlanta(await r.arrayBuffer()))), cuenta(textura('laminas.webp', { repetir: false })), cuenta(textura('cielo.webp')),
     Promise.all(nombres.map((n) => cuenta(textura(n + '.webp', { color: !n.endsWith('_n'), anisotropia: aniso })))),
-    luces ? Promise.all([delPiso('fijo-vacio'), mapa('mueble'), mapa('ext')]) : [], luces ? Promise.all(['fijo-vacio', 'fijo-amueblado', 'mueble', 'ext'].map((k) => bin(k))) : [], luces ? Promise.all(['fijo', 'mueble', 'ext'].map((k) => bin(k + '-sitio', Uint16Array))) : [],
   ]);
+  const [primera, bajado] = await Promise.all([bajarLuz(datos, cuenta), comunes ?? bajarComunes()]), [mediasJson, planta, laminas, foto, texs] = bajado;
+  let { luces, mapas: mapasLuz, vert, sitio, delPiso } = primera;
   const liso = (...c) => { const t = new THREE.DataTexture(new Uint8Array([...c, 255]), 1, 1); t.needsUpdate = true; return t; }, blanco = liso(128, 128, 128);
   const cielo = foto ?? liso(118, 132, 146); cielo.colorSpace = THREE.SRGBColorSpace; cielo.wrapT = THREE.ClampToEdgeWrapping;
   const texturas = Object.fromEntries(nombres.map((n, i) => [n, texs[i]]).filter(([, t]) => t)); // lo que falte se pinta de su color liso
   const medias = mediasJson ?? Object.fromEntries(Object.entries(texturas).map(([n, t]) => [n, mediaDe(t.image)]));
-  const mapasLuz = { 'fijo-vacio': mapas[0], mueble: mapas[1], ext: mapas[2] }, vert = { 'fijo-vacio': sueltos[0], 'fijo-amueblado': sueltos[1], mueble: sueltos[2], ext: sueltos[3] }, sitio = { fijo: sitios[0], mueble: sitios[1], ext: sitios[2] };
-  vert['fijo-vacio'] ??= vert['fijo-amueblado']; vert['fijo-amueblado'] ??= vert['fijo-vacio'];
 
   // --- malla
   const recursos = { planta }, piezas = construir(piso, { recursos }).filter((p) => p.capa !== 'horno'), partes = repartir(piezas);
   const casa = (k) => luces && luces.atlas[k].cartas === partes[k].cartas.length && (luces.atlas[k].sueltos === partes[k].n || (!planta && k === 'mueble')); // la planta va la última: sin ella, lo demás sigue en su sitio
-  const conLuz = ['fijo', 'mueble', 'ext'].every(casa);
+  let conLuz = ['fijo', 'mueble', 'ext'].every(casa);
   if (!luces) console.warn('Sin luz horneada: se usa una luz de ambiente aproximada.');
   else if (!conLuz) console.warn('La luz horneada no corresponde a estos datos: se usa una luz de ambiente aproximada. Hay que volver a hornear (herramientas/).');
   else if (planta && luces.huella !== huella(piezas)) console.warn('La malla ha cambiado algo desde que se horneó la luz: puede haber sombras fuera de sitio. Conviene volver a hornear (herramientas/).');
@@ -100,8 +110,10 @@ export async function crearEscena(piso, { renderer, calidad = 'alta', alProgresa
     // de dónde viene la luz si no hay mapa: la lámpara de las estancias interiores o la ventana
     const v = datos.huecos.find((h) => ['ventana','balconera'].includes(h.tipo) && h.une.includes(e.id)), f = datos.instalaciones.find((p) => p.espacio === e.id && ['foco', 'plafon'].includes(p.tipo)), foco = new THREE.Vector4();
     if (v) foco.set((v.caja[0] + v.caja[2]) / 2, (v.z[0] + v.z[1]) / 2, (v.caja[1] + v.caja[3]) / 2, 1.6); else if (f) foco.set(f.x, f.z - 0.25, f.y, 0.9);
-    const s = conLuz ? luces.salas.vacio[e.id] : null; salas.set(e.id, { id: e.id, min, max, centro, foco, caja: dentro, artificial: dentro && !v, luz: { value: dentro ? (s ?? 0.35) : 1 }, env: null, mapa: mapaDe });
+    salas.set(e.id, { id: e.id, min, max, centro, foco, caja: dentro, artificial: dentro && !v, luz: { value: 1 }, env: null, mapa: mapaDe });
   }
+  const medirSalas = () => { for (const s of salas.values()) s.luz.value = s.caja ? ((conLuz && luces.salas.vacio[s.id]) || 0.35) : 1; };
+  medirSalas();
 
   const mats = crearMateriales({ datos, texturas, medias, luces, calidad });
   const raiz = new THREE.Group(); raiz.name = 'piso';
@@ -132,9 +144,11 @@ export async function crearEscena(piso, { renderer, calidad = 'alta', alProgresa
   }
   const grupo = { ext: 'exterior', propio: 'exterior' };
   if (paños.size) grupo.corte = grupo.recorte = 'fuera'; // con fachadas que se retiran hay muchos trozos de corte, que brillan por sí mismos: no se separan por estancia
-  const fundidas = fundir(piezas, (p) => `${p.capa}|${grupo[p.capa] ?? p.espacio}|${p.mat}` + (p.retirar || p.mostrar ? `|${p.retirar ?? ''}|${p.mostrar ?? ''}` : '')), cambian = [], medibles = [], mallas = [];
+  const sitios = { ...datos.reforma?.posicion?.cajas }; // lo que cambia de sitio sin rehacer la escena va en mallas aparte
+  const fundidas = fundir(piezas, (p) => `${p.capa}|${grupo[p.capa] ?? p.espacio}|${p.mat}` + (p.retirar || p.mostrar || sitios[p.id] ? `|${p.retirar ?? ''}|${p.mostrar ?? ''}` : '') + (sitios[p.id] ? '|' + p.id : '')), cambian = [], medibles = [], mallas = [], moviles = [], pintadas = [];
   for (const [clave, q] of fundidas) {
-    const [capa, espacio, mat, retirar, mostrar] = clave.split('|'), atlas = ATLAS[capa] ?? 'fijo', g = new THREE.BufferGeometry(), uvl = new Float32Array(q.nv * 3), luz = new Uint8Array(q.nv * 3), luz2 = atlas === 'fijo' ? new Uint8Array(q.nv * 3) : null;
+    const [capa, espacio, mat, retirar, mostrar, suelta] = clave.split('|'), atlas = ATLAS[capa] ?? 'fijo', g = new THREE.BufferGeometry(), uvl = new Float32Array(q.nv * 3), luz = new Uint8Array(q.nv * 3), luz2 = atlas === 'fijo' ? new Uint8Array(q.nv * 3) : null;
+    const pintarLuz = () => {
     for (const p of q.piezas) {
       const n = p.pos.length / 3; if (p.emite) { luz.fill(cod(p.emite), p.base * 3, (p.base + n) * 3); luz2?.fill(cod(p.emite), p.base * 3, (p.base + n) * 3); continue; }
       if (!p.luz || !conLuz) { for (let i = 0; i < n; i++) uvl[(p.base + i) * 3 + 2] = -1; continue; }
@@ -142,14 +156,18 @@ export async function crearEscena(piso, { renderer, calidad = 'alta', alProgresa
         const c = p.luz.carta[i], v = p.base + i;
         if (c >= 0) { if (!conMapa(atlas)) { uvl[v * 3 + 2] = -1; continue; } const [a, b] = uvCarta(sitio[atlas], c, p.luz.uv?.[i] ?? p.luz.esquina[i], lado(atlas)); uvl.set([a, b, 1], v * 3); continue; }
         if (!conVert(atlas)) { uvl[v * 3 + 2] = -1; continue; }
-        const s = p.luz.suelto[i] * 3, A = vert[atlas === 'fijo' ? 'fijo-vacio' : atlas]; luz.set(A.subarray(s, s + 3), v * 3); luz2?.set(vert['fijo-amueblado'].subarray(s, s + 3), v * 3);
+        const s = p.luz.suelto[i] * 3, A = vert[atlas === 'fijo' ? 'fijo-vacio' : atlas]; uvl[v * 3 + 2] = 0; luz.set(A.subarray(s, s + 3), v * 3); luz2?.set(vert['fijo-amueblado'].subarray(s, s + 3), v * 3);
       }
     }
+    };
+    pintarLuz();
     for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3], ['brillo', 2]]) g.setAttribute(k, new THREE.BufferAttribute(q[k], n));
     g.setAttribute('uvl', new THREE.BufferAttribute(uvl, 3)); g.setAttribute('luz', new THREE.BufferAttribute(luz, 3, true)); g.setIndex(new THREE.BufferAttribute(q.index, 1));
+    if (datos.reforma?.posicion) pintadas.push(() => { pintarLuz(); g.attributes.uvl.needsUpdate = g.attributes.luz.needsUpdate = true; const c = cambian.find((k) => k.g === g); if (c) c.vacio.needsUpdate = c.amueblado.needsUpdate = true; });
     if (luz2) cambian.push({ g, vacio: g.attributes.luz, amueblado: new THREE.BufferAttribute(luz2, 3, true) });
     const m = new THREE.Mesh(g, mats.material(mat, espacio, atlas, salas.get(espacio) ?? salas.get('fuera'))); m.name = clave; m.matrixAutoUpdate = false;
     const ext = atlas === 'ext', clara = ['vidrio', 'acido', 'malla'].includes(mat) || DIBUJOS.has(mat); m.castShadow = !ext && !clara && capa !== 'corte' && capa !== 'recorte'; m.receiveShadow = !ext;
+    if (suelta) moviles.push({ m, id: suelta });
     if (retirar || mostrar) cortes.push({m,retirar,mostrar});
     if (mat === 'acido') { m.material.transparent=true; m.material.opacity=.82; m.renderOrder=9; }
     if (mat === 'vidrio') m.renderOrder = 10; if (['malla', 'barrotes'].includes(mat) || DIBUJOS.has(mat)) m.renderOrder = 8;
@@ -211,8 +229,25 @@ export async function crearEscena(piso, { renderer, calidad = 'alta', alProgresa
   let pendiente = null;
   const ponerMuebles = (si) => {
     si = !!si; conMuebles = si; refrescar(); ponerLuz(); sombra();
-    if (si && conLuz && !mapasLuz['fijo-amueblado']) return (pendiente ??= delPiso('fijo-amueblado').then((t) => { pendiente = null; mapasLuz['fijo-amueblado'] = t; if (conMuebles) { ponerLuz(); entornos(CON_ENTORNO); } }));
+    const suyos = mapasLuz;
+    if (si && conLuz && !suyos['fijo-amueblado']) return (pendiente ??= delPiso('fijo-amueblado').then((t) => { if (suyos !== mapasLuz) { t?.dispose(); return; } pendiente = null; suyos['fijo-amueblado'] = t; if (conMuebles) { ponerLuz(); entornos(CON_ENTORNO); } }));
     entornos(CON_ENTORNO); return Promise.resolve();
+  };
+
+  // --- posiciones de una reforma: lo suelto se desliza a su sitio y, cuando llega, entra la luz de esa posición
+  let pedido = 0, viaje = null, colocado = piso;
+  const colocar = (k) => { for (const { m, id, de, a } of viaje.van) { m.position.set(de[0] + (a[0] - de[0]) * k, 0, de[1] + (a[1] - de[1]) * k); m.updateMatrix(); m.matrixWorldNeedsUpdate = true; } };
+  const avanzar = (dt) => { if (!viaje) return; viaje.t = Math.min(1, viaje.t + dt / 0.55); colocar(1 - (1 - viaje.t) ** 3); if (viaje.t === 1) { viaje = null; sombra(); } };
+  const ponerPosicion = async (otro, { deGolpe = false } = {}) => {
+    const mio = ++pedido, cajas = otro.datos.reforma.posicion.cajas; colocado = otro;
+    viaje = { t: 0, van: moviles.map(({ m, id }) => ({ m, id, de: [m.position.x, m.position.z], a: [0, 1].map((k) => cajas[id][k] - sitios[id][k]) })) };
+    if (deGolpe) avanzar(1);
+    const nueva = await bajarLuz(otro.datos); if (conMuebles && nueva.luces) nueva.mapas['fijo-amueblado'] = await nueva.delPiso('fijo-amueblado');
+    const soltar = (l) => { for (const t of Object.values(l)) { t?.image?.close?.(); t?.dispose(); } };
+    if (mio !== pedido) return soltar(nueva.mapas);
+    const antes = mapasLuz; ({ luces, mapas: mapasLuz, vert, sitio, delPiso } = nueva); pendiente = null; conLuz = !!luces && ['fijo', 'mueble', 'ext'].every(casa);
+    if (luces) { mats.comun.bajoLuz.value = luces.bajo; mats.comun.pasosLuz.value = luces.pasos; }
+    medirSalas(); for (const f of pintadas) f(); await ponerMuebles(conMuebles); soltar(antes);
   };
 
   // exposición: se abre en las estancias oscuras y se cierra en la terraza. Depende solo del sitio (media de lo que hay alrededor sin
@@ -227,6 +262,7 @@ export async function crearEscena(piso, { renderer, calidad = 'alta', alProgresa
   };
   const ojo = new THREE.Vector3();
   const actualizar = (dt, camara) => {
+    avanzar(dt);
     camara.getWorldPosition(ojo); const [e, b] = exponer(ojo.x, ojo.z);
     if (cortes.length) {
       const quitados = new Set();
@@ -243,14 +279,15 @@ export async function crearEscena(piso, { renderer, calidad = 'alta', alProgresa
   refrescar(); ponerLuz(); sombra(); entornos(CON_ENTORNO); alProgresar(1);
 
   return {
-    raiz, medibles, actualizar, ponerMuebles,
+    raiz, medibles, actualizar, ponerMuebles, ponerPosicion, comunes: bajado,
+    get moviendo() { return !!viaje; },
     verTechos(si) { techos = !!si; refrescar(); },
     modo(m) { modo = m; refrescar(); },
-    paraExportar: ({ muebles = false } = {}) => grupoParaExportar(piso, { muebles, recursos, texturas, medias }),
+    paraExportar: ({ muebles = false } = {}) => grupoParaExportar(colocado, { muebles, recursos, texturas, medias }),
     destruir() {
       renderer.domElement.removeEventListener('webglcontextrestored', alVolver); raiz.removeFromParent();
       raiz.traverse((o) => { o.geometry?.dispose(); }); espejos.forEach((e) => e.r.dispose()); domo.material.dispose(); verde?.material.dispose(); mats.destruir(); luzSol.dispose(); pmrem?.dispose();
-      for (const t of [...Object.values(texturas), ...Object.values(mapasLuz), laminas, cielo, blanco]) { t?.image?.close?.(); t?.dispose(); } for (const r of [...objetivos, ...envDe.values()]) r.dispose();
+      pedido = -1; for (const t of [...Object.values(mapasLuz), blanco, ...(comunes ? [] : [...Object.values(texturas), laminas, cielo])]) { t?.image?.close?.(); t?.dispose(); } for (const r of [...objetivos, ...envDe.values()]) r.dispose();
     },
   };
 }

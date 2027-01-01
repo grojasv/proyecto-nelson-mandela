@@ -367,7 +367,9 @@ export function ponerPrismas(o,piso,exportar=false) {
   const muros = [...datos.muros,...juntas].map(planta), huecos = datos.huecos.map(h => ({ ...h, poligono:planta(h) }));
   const falsos = falsosTechos.map((f,i) => ({ ...f, techo:true, id:'techo-'+f.espacio+'-'+i }));
   const z = niveles([-F,0,H,...(exportar ? [] : [H+F,...datos.espacios.filter(e=>e.exterior && e.techo.z).map(e=>e.techo.z)]), ...[...solidos,...falsos,...losas].flatMap(s => s.z)]);
-  const macizos = solidos.map(s => ['fachada','medianera'].includes(s.tipo) && !exportar ? {...s,retirar:s.muro} : s);
+  // Donde se ha quitado un tabique entero, lo que queda encima es el escalón entre dos techos: se va con ellos.
+  const abiertos = huecos.filter(h => h.junta), escalon = s => abiertos.some(h => s.muro===h.muro && s.z[0]>=h.z[1]-.001);
+  const macizos = solidos.map(s => ['fachada','medianera'].includes(s.tipo) && !exportar ? {...s,retirar:s.muro} : escalon(s) ? {...s,techo:true,escalon:true} : s);
   const cubierta = { techo:true }, panel = paneles(o);
   const columnas = celdas([...muros,...[...datos.espacios,...solidos,...falsos,...huecos,...losas].map(s => s.poligono)], (x,y) => {
     const muro = muros.some(p => dentro(p,x,y));
@@ -412,7 +414,7 @@ export function ponerPrismas(o,piso,exportar=false) {
     if (corte) sup = mostrar || n[2]>0 ? 'corte' : 'blanco';
     else if (s.tipo==='losa') sup = s.acabado ?? 'canto';
     else if (s.suelo) sup = n[2]>0 ? s.umbral || e?.suelo || 'canto' : 'canto';
-    else if (s.techo) sup = n[2]<0 ? 'techo' : 'canto';
+    else if (s.techo) sup = n[2]<0 ? 'techo' : s.escalon ? 'blanco' : 'canto';
     else if (n[2]) sup = n[2]<0 ? 'techo' : 'blanco';
     else sup = !e || e.exterior ? 'fachada' : dentro(e.poligono,x,y) ? paredDe(e,n) : 'blanco';
     o.en({ id:exportar ? s.muro ?? s.id ?? s.e?.id ?? sup : sup, espacio, capa, retirar:s.retirar, mostrar });

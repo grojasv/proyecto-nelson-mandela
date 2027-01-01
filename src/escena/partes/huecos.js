@@ -1,5 +1,6 @@
 // Puertas interiores, puerta de entrada y carpintería exterior con vidrio, cajón y celosía.
 import { aLocal, aPlano, planta, dentroPoligono } from '../../nucleo/piso.js';
+import { juntaDeSuelos } from './reforma.js';
 
 // La caja de corte puede sobresalir del muro. La carpintería se apoya en
 // las dos caras reales, medidas en el sistema local del hueco.
@@ -244,6 +245,7 @@ function celosia(o, c, W, D, alto) {
 }
 
 export function ponerHuecos(o, piso) {
+  for (const h of piso.datos.huecos) if (h.junta) juntaDeSuelos(o, piso, h);
   for (const h of piso.datos.huecos) if (h.hojas) o.enPlanta(h, () => {
     if (h.tipo === 'puerta') puerta(o,piso,h);
     else carpinteria(o,piso,h);

@@ -5,6 +5,7 @@ import { INOX, CROMO, ALU, NEGRO, LOZA, J, frente, contorno, cuenco, plancha, ta
 import { bajoDeBarra, altoDeBarra, senoBajoEncimera, bordeDeHueco, grifoAlto, campana, frigorifico, torreHorno, lavavajillas } from './cocina.js';
 import { banera, mampara, inodoroRedondo, barra } from './bano.js';
 import { celosiaLamas, toldo, climaExterior, caldera, lavadora, barandillaVidrio } from './galeria.js';
+import { tiraLed } from './reforma.js';
 import { aLocal, aPlano, dentroPlanta, dentroPoligono, planta } from '../../nucleo/piso.js';
 
 /** Placa de mecanismo con el canto marcado. */
@@ -213,6 +214,7 @@ const TIPOS = {
 // vistos de frente: a crece hacia la derecha de quien los mira
 for (const [k, f] of Object.entries({ campana, frigorifico, torreHorno, lavavajillas, banera, mampara, celosiaLamas, toldo, climaExterior, caldera, lavadora })) TIPOS[k] = (o, q, x) => deFrente(o, q, x.W, () => f(o, q, x));
 TIPOS.barra = (o, q, x) => barra(o, x);
+TIPOS.tiraLed = tiraLed;
 
 /** Armario con cerco, de hojas correderas o batientes: cada una con montantes de veta vertical, una línea oscura y el paño de veta horizontal. */
 function armarioConCerco(o, q, { piso, W, D, H }) {
@@ -311,7 +313,7 @@ const PUNTOS = {
 };
 
 /** Lo que toca el techo sin llenarlo no necesita tapa al quitar los techos. */
-const SIN_TAPA = new Set(['campana', 'mampara', 'celosiaLamas', 'toldo', 'climaExterior', 'caldera', 'columnaDucha', 'barandilla']);
+const SIN_TAPA = new Set(['campana', 'mampara', 'celosiaLamas', 'toldo', 'climaExterior', 'caldera', 'columnaDucha', 'barandilla', 'tiraLed']);
 
 export function ponerEquipamiento(o, piso) {
   const H0 = piso.datos.alturas.libre.valor;

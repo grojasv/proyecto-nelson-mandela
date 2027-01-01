@@ -1,16 +1,16 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { crearPiso } from '../src/nucleo/piso.js';
+import { crearPiso, conVariante } from '../src/nucleo/piso.js';
 import { crearEscena } from '../src/escena/index.js';
 import { VISTAS } from './vistas.js';
 
-const q = new URLSearchParams(location.search), id = q.get('id') ?? 'nelson-mandela', datos = await (await fetch(`/proyectos/${id}/piso.json`)).json();
+const q = new URLSearchParams(location.search), id = q.get('id') ?? 'nelson-mandela', base = await (await fetch(`/proyectos/${id}/piso.json`)).json(), version = (posicion) => crearPiso(conVariante(base, q.get('variante'), posicion));
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); renderer.setPixelRatio(q.get('px') ? +q.get('px') : Math.min(devicePixelRatio, 2)); document.body.prepend(renderer.domElement);
 if (q.has('limpia')) document.body.classList.add('limpia');
 const escena3 = new THREE.Scene(), camara = new THREE.PerspectiveCamera(60, 1, 0.05, 700), orbita = new OrbitControls(camara, renderer.domElement), $ = (i) => document.getElementById(i);
 escena3.background = new THREE.Color('#dfe3e6');
 const medir = () => { renderer.setSize(innerWidth, innerHeight); camara.aspect = innerWidth / innerHeight; camara.updateProjectionMatrix(); }; addEventListener('resize', medir); medir();
-const t0 = performance.now(), piso = crearPiso(datos), escena = await crearEscena(piso, { renderer, calidad: q.get('calidad') ?? 'alta', alProgresar: (p) => { $('datos').textContent = `${Math.round(p * 100)} %`; } }), carga = performance.now() - t0;
+const t0 = performance.now(), piso = version(q.get('posicion')), escena = await crearEscena(piso, { renderer, calidad: q.get('calidad') ?? 'alta', alProgresar: (p) => { $('datos').textContent = `${Math.round(p * 100)} %`; } }), carga = performance.now() - t0;
 escena3.add(escena.raiz);
 let muebles = false, techos = true;
 const vistas = VISTAS[id];
@@ -22,4 +22,4 @@ let antes = performance.now(), n = 0, acum = 0;
 const dibujar = (dt) => { escena.actualizar(dt, camara); renderer.info.autoReset = false; renderer.info.reset(); renderer.render(escena3, camara); };
 const ciclo = (t) => { const dt = (t - antes) / 1000; antes = t; dibujar(dt); acum += dt; if (++n === 30) { $('datos').textContent = `${Math.round(30 / acum)} fps · ${renderer.info.render.calls} llamadas · ${renderer.info.render.triangles.toLocaleString('es')} triángulos`; n = acum = 0; } if (!window.quieto) requestAnimationFrame(ciclo); };
 requestAnimationFrame(ciclo);
-window.prueba = { THREE, renderer, escena, camara, carga, vistas, ver, async muebles(v) { muebles = v; await escena.ponerMuebles(v); }, dibujar, info: () => ({ llamadas: renderer.info.render.calls, triangulos: renderer.info.render.triangles, texturas: renderer.info.memory.textures }) };
+window.prueba = { posicion: (k, opciones) => escena.ponerPosicion(version(k), opciones), THREE, renderer, escena, camara, carga, vistas, ver, async muebles(v) { muebles = v; await escena.ponerMuebles(v); }, dibujar, info: () => ({ llamadas: renderer.info.render.calls, triangulos: renderer.info.render.triangles, texturas: renderer.info.memory.textures }) };
