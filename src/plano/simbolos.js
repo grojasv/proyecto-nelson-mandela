@@ -1,9 +1,11 @@
 // Descripción única de símbolos arquitectónicos 2D (equipamiento fijo y mobiliario) en metros.
 // Compartida entre el plano SVG en pantalla, el PDF a escala 1:50 y el DXF 1:1. Sin DOM.
 
+import { aLocal, aPlano, planta, alBorde } from '../nucleo/piso.js';
+
 export const ORDEN_EQUIPAMIENTO = [
   'losa', 'encimera', 'muebleBajo', 'horno', 'huecoAparato', 'columna',
-  'platoDucha', 'lavabo', 'inodoro', 'armarioEmpotrado', 'placa', 'fregadero',
+  'banera', 'platoDucha', 'lavabo', 'inodoro', 'armarioEmpotrado', 'placa', 'fregadero',
   'grifo', 'columnaDucha', 'cuadroInstalaciones', 'muebleAlto', 'frente',
   'espejo', 'murete', 'barandilla',
 ];
@@ -42,6 +44,44 @@ export function trazosEquipamiento(q, { simplificado = false, omitirSecundarios 
   if (q.tipo === 'muebleAlto') return simplificado ? [] : [rect(x0, y0, w, h, 'muebleAlto')];
   if (q.tipo === 'horno') return [rect(x0, y0, w, h, 'moduloBajo')];
   if (q.tipo === 'cuadroInstalaciones') return [rect(x0, y0, Math.max(w, 0.04), h, 'equipoContorno')];
+
+  const r = Math.min(w, h);
+  const carcasa = rect(x0, y0, w, h, 'equipoLleno', 0.02);
+  const largo = w >= h;
+  const eje = (a, b, d, estilo = 'equipoTrazo') => largo
+    ? linea(x0 + w * a, cy + d, x0 + w * b, cy + d, estilo)
+    : linea(cx + d, y0 + h * a, cx + d, y0 + h * b, estilo);
+  if (q.tipo === 'banera') {
+    const [x, y] = q.desague ?? [largo ? x0 + w * 0.16 : cx, largo ? cy : y0 + h * 0.16];
+    return [rect(x0, y0, w, h, 'sanitario', 0.04),
+      rect(x0 + 0.07, y0 + 0.07, w - 0.14, h - 0.14, 'equipoTrazo', r * 0.28),
+      circulo(x, y, 0.026, 'equipoPunto')];
+  }
+  if (q.tipo === 'mampara') return q.tipoHoja === 'corredera'
+    ? [eje(0, 0.54, -0.015), eje(0.46, 1, 0.015)] : [eje(0, 1, 0, 'barandillaVidrio')];
+  if (q.tipo === 'barra') return [eje(0, 1, 0), eje(0, 0.08, r / 3), eje(0.92, 1, r / 3)];
+  if (q.tipo === 'celosiaLamas') return [rect(x0, y0, w, h, 'equipoContorno'),
+    ...[1, 2, 3, 4].map(i => eje(0, 1, r * (i / 5 - 0.5), 'muebleTrazoSuave'))];
+  if (q.tipo === 'toldo') return [rect(x0, y0, w, h, 'muebleAlto')]; // recogido y en alto
+  if (q.tipo === 'campana') return [rect(x0, y0, w, h, 'muebleAlto'),
+    rect(x0 + w * 0.3, y0 + h * 0.3, w * 0.4, h * 0.4, 'muebleAlto')];
+  if (q.tipo === 'lavadora' || q.tipo === 'climaExterior' || q.tipo === 'caldera') {
+    const out = [carcasa, circulo(cx, cy, r * 0.36, 'equipoTrazo')];
+    if (q.tipo === 'lavadora') out.push(circulo(cx, cy, r * 0.29, 'equipoTrazo'));
+    else if (q.tipo === 'caldera') out.push(eje(0.38, 0.62, 0));
+    else for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3;
+      out.push(linea(cx, cy, cx + r * 0.36 * Math.cos(a), cy + r * 0.36 * Math.sin(a), 'equipoTrazo'));
+    }
+    return out;
+  }
+  if (['torreHorno', 'lavavajillas', 'frigorifico'].includes(q.tipo)) {
+    const out = [carcasa, frente(q, 0.06, 'equipoTrazo')];
+    if (q.tipo === 'torreHorno') out.push(rect(x0 + w * 0.2, y0 + h * 0.2, w * 0.6, h * 0.6, 'equipoTrazo'));
+    if (q.tipo === 'frigorifico') out.push(linea(x0, y0, x1, y1, 'muebleTrazoSuave'), linea(x0, y1, x1, y0, 'muebleTrazoSuave'));
+    if (q.tipo === 'lavavajillas') for (const t of [-1, 0, 1]) out.push(eje(0.27, 0.73, t * r * 0.12));
+    return out;
+  }
 
   if (q.tipo === 'barandilla') {
     return [
@@ -162,6 +202,11 @@ export function trazosEquipamiento(q, { simplificado = false, omitirSecundarios 
 
   if (q.tipo === 'armarioEmpotrado') {
     const out = [rect(x0, y0, w, h, 'armario')];
+    if (q.apertura === 'corredera') {
+      const n = q.hojas ?? 2;
+      for (let i = 0; i < n; i++) out.push(frente(q, 0.025 + 0.035 * (i % 2), 'equipoTrazo', i / n, (i + 1) / n));
+      return out;
+    }
     if (w >= h) {
       out.push(linea(x0 + 0.06, cy, x1 - 0.06, cy, 'armarioBarra'));
       const hojas = q.hojas ?? 2;
@@ -187,6 +232,10 @@ export function trazosMueble(m) {
   const [x0, y0, x1, y1] = m.caja;
   const w = x1 - x0, h = y1 - y0, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
   const dir = m.frente ?? 'norte';
+
+  if (m.tipo === 'taburete') return [elipse(cx, cy, w / 2, h / 2, 'muebleRelleno'), elipse(cx, cy, w * 0.38, h * 0.38, 'muebleTrazoSuave')];
+  if (m.tipo === 'comoda') return [rect(x0, y0, w, h, 'muebleRelleno'), frente(m, 0.055, 'muebleTrazo'), frente(m, 0.024, 'muebleTrazo', 0.35, 0.65)];
+  if (m.tipo === 'mesaAlta') return [rect(x0, y0, w, h, 'muebleRelleno', 0.04), circulo(cx, cy, 0.07, 'muebleTrazoSuave')];
 
   if (m.tipo === 'alfombra') {
     return [
@@ -328,4 +377,61 @@ export function trazosMueble(m) {
   }
 
   return [rect(x0, y0, w, h, 'muebleRelleno')];
+}
+
+function frente({ caja: [x, y, u, v], frente }, d, estilo, a = 0, b = 1) {
+  const xx = frente === 'oeste' ? x + d : u - d, yy = frente === 'norte' ? y + d : v - d;
+  return frente === 'este' || frente === 'oeste'
+    ? linea(xx, y + a * (v - y), xx, y + b * (v - y), estilo)
+    : linea(x + a * (u - x), yy, x + b * (u - x), yy, estilo);
+}
+
+// Ejes locales de la carpintería. En la esquina solo una ventana dibuja el montante común.
+export function carpinteria(piso, { hueco: h, horizontal, cx, cy, grosor, hojas }) {
+  if (!h.giro && !h.esquina && !hojas.some(o => o.tipo === 'corredera' || o.travesano)) return null;
+  const [x, y, u, v] = h.caja, a = horizontal ? x : y, b = horizontal ? u : v;
+  const punto = (t, d) => horizontal ? [t, cy + d] : [cx + d, t];
+  const trazo = (t, d, s, e, estilo = 'equipoTrazo') => linea(...punto(t, d), ...punto(s, e), estilo);
+  const r = grosor / 2;
+  if (h.tipo === 'paso') return [trazo(a, -r, b, -r, 'muebleAlto'), trazo(a, r, b, r, 'muebleAlto')];
+  if (h.tipo === 'puerta') return [a, b].map(t => trazo(t, -r, t, r));
+  const l = [trazo(a, -r, b, -r, 'muebleTrazoSuave'), trazo(a, r, b, r, 'muebleTrazoSuave')];
+  const otra = piso.hueco.get(h.esquina);
+  const distancia = t => alBorde(planta(otra), ...aPlano(h, punto(t, 0))).d;
+  const esquina = otra && (distancia(a) < distancia(b) ? a : b);
+  // Los huecos se tocan por el borde, pero los vidrios se unen en el cruce de sus ejes.
+  let cruce = esquina;
+  if (otra) {
+    const [x0, y0, x1, y1] = otra.caja;
+    const eje = x1 - x0 > y1 - y0 ? [[x0, (y0 + y1) / 2], [x1, (y0 + y1) / 2]]
+      : [[(x0 + x1) / 2, y0], [(x0 + x1) / 2, y1]];
+    const [p, q] = eje.map(t => aLocal(h, aPlano(otra, t)));
+    const k = horizontal ? 0 : 1, delta = q[1 - k] - p[1 - k];
+    if (Math.abs(delta) > 1e-6) cruce = p[k] + (q[k] - p[k]) * ((horizontal ? cy : cx) - p[1 - k]) / delta;
+  }
+  const montantes = new Set([a, b]);
+  for (const o of hojas.length ? hojas : [{ a, b }]) {
+    const d = o.offset ?? 0, s = Math.min(r / 3, o.tipo === 'corredera' ? 0.014 : 0.024);
+    const inicio = esquina === a && o === hojas[0] ? cruce : o.a;
+    const fin = esquina === b && o === hojas.at(-1) ? cruce : o.b;
+    l.push(trazo(inicio, d - s, fin, d - s), trazo(inicio, d + s, fin, d + s));
+    if (o.travesano) l.push(trazo(o.a, d, o.b, d, 'muebleAlto'));
+    if (o.tipo === 'corredera') {
+      const dir = (o.a + o.b) < a + b ? 1 : -1, m = (o.a + o.b) / 2;
+      const punta = m + dir * 0.12, base = d + Math.sign(d) * Math.min(r / 2, 0.07);
+      l.push(trazo(m - dir * 0.12, base, punta, base));
+      for (const k of [-1, 1]) l.push(trazo(punta, base, punta - dir * 0.05, base + k * 0.03));
+    } else {
+      if (inicio !== cruce) montantes.add(inicio);
+      if (fin !== cruce) montantes.add(fin);
+    }
+  }
+  for (const t of montantes) {
+    if (t !== esquina) l.push(trazo(t, -r, t, r));
+    else if (h.id < otra.id) {
+      const [px, py] = punto(cruce, 0);
+      l.push(rect(px - 0.04, py - 0.04, 0.08, 0.08, 'equipoLleno'));
+    }
+  }
+  return l;
 }

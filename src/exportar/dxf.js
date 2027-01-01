@@ -1,17 +1,19 @@
 // Exportador DXF (AC1021 / R2007 UTF-8) en metros a escala real 1:1 ($INSUNITS = 6).
 // Ejes DXF según docs/CONTRATOS.md: (x, -y). Sin metadatos personales ni rutas locales.
 // Produce muros cerrados (LWPOLYLINE), huecos, arcos de puerta, falsos techos, símbolos y cotas DIMENSION reales.
-import { num, cmMargen } from '../nucleo/piso.js';
+import { aEscuadra, cadenas, remates } from '../plano/cadenas.js';
+import { num, cmMargen, planta, aPlano } from '../nucleo/piso.js';
 import textosExp from '../i18n/es/exportar.js';
 import {
   cajaPiso,
   solidosEnCorte,
   geometriaHueco,
   disponerAnotaciones,
+  lineasNombreEspacio,
   cotasExteriores,
 } from '../plano/geometria.js';
 import {
-  ordenarEquipamiento,
+  carpinteria, ordenarEquipamiento,
   ordenarMuebles,
   trazosEquipamiento,
   trazosMueble,
@@ -147,15 +149,25 @@ function emitirElipsePoli(w, capa, cx, cy, rx, ry, handlePropietario, opts = {})
 }
 
 /** Emite las primitivas compartidas de src/plano/simbolos.js en coordenadas CAD (x, -y). */
-function emitirTrazosCad(w, capa, trazos, hMS) {
+function emitirTrazosCad(w, capa, trazos, hMS, objeto) {
+  const cad = p => { const [x, y] = aPlano(objeto, p); return [x, cadY(y)]; };
   for (const p of trazos) {
     const tipoLinea = ESTILOS_DISCONTINUOS_CAD.has(p.estilo) ? 'DASHED' : null;
-    if (p.tipo === 'rect') {
+    if (objeto.giro && p.tipo === 'rect') {
+      const puntos = planta({ caja: [p.x, p.y, p.x + p.w, p.y + p.h] });
+      emitirPolilinea(w, capa, puntos.map(cad), hMS, { tipoLinea });
+    } else if (objeto.giro && p.tipo === 'elipse') {
+      const puntos = Array.from({ length: 32 }, (_, i) => {
+        const a = i * Math.PI / 16;
+        return cad([p.cx + Math.cos(a) * p.rx, p.cy + Math.sin(a) * p.ry]);
+      });
+      emitirPolilinea(w, capa, puntos, hMS, { tipoLinea });
+    } else if (p.tipo === 'rect') {
       emitirRectangulo(w, capa, p.x, cadY(p.y + p.h), p.x + p.w, cadY(p.y), hMS, { tipoLinea });
     } else if (p.tipo === 'linea') {
-      emitirLinea(w, capa, p.x1, cadY(p.y1), p.x2, cadY(p.y2), hMS, { tipoLinea });
+      emitirLinea(w, capa, ...cad([p.x1, p.y1]), ...cad([p.x2, p.y2]), hMS, { tipoLinea });
     } else if (p.tipo === 'circulo') {
-      emitirCirculo(w, capa, p.cx, cadY(p.cy), p.r, hMS);
+      emitirCirculo(w, capa, ...cad([p.cx, p.cy]), p.r, hMS);
     } else if (p.tipo === 'elipse') {
       emitirElipsePoli(w, capa, p.cx, cadY(p.cy), p.rx, p.ry, hMS, { tipoLinea });
     }
@@ -168,6 +180,9 @@ function emitirTrazosCad(w, capa, trazos, hMS) {
  */
 function construirCotasDxf(piso, anotaciones) {
   const cotas = [];
+  const cad = ([x, y]) => [x, -y];
+  const girada = c => ({ p1: cad(c.p0), p2: cad(c.p1), pos: cad(c.textoPos),
+    metros: c.metros, rot: -c.angulo, marcas: remates(c).map(par => par.map(cad)), interior: true });
 
   // Cotas interiores por estancia (evitando obstáculos, arcos y rótulos)
   for (const e of piso.datos.espacios) {
@@ -176,6 +191,7 @@ function construirCotasDxf(piso, anotaciones) {
     if (!info) continue;
     for (const c of [info.cotas.horizontal, info.cotas.vertical]) {
       if (c.metros < 0.7) continue;
+      if (c.angulo != null) { cotas.push(girada(c)); continue; }
       cotas.push({
         p1: [c.p0[0], cadY(c.p0[1])],
         p2: [c.p1[0], cadY(c.p1[1])],
@@ -189,6 +205,11 @@ function construirCotasDxf(piso, anotaciones) {
   }
 
   // Cotas exteriores: ancho total, fondo total y cadena de huecos norte
+  const filas = cadenas(piso, true);
+  if (filas.length) {
+    cotas.push(...filas.map(girada));
+    return cotas;
+  }
   const ext = cotasExteriores(piso);
   const [mx0, my0, mx1, my1] = ext.envolventeMuros;
   const [, allMinY, , allMaxY] = ext.envolventeTotal;
@@ -252,7 +273,11 @@ function emitirContenidoBloqueCota(w, c, handleBloque) {
   const tk = 0.055;
   const textoCota = num(c.metros, 2);
 
-  if (c.eje === 'x') {
+  if (c.marcas) {
+    emitirLinea(w, 'COTAS', x1, y1, x2, y2, handleBloque);
+    for (const [a, b] of c.marcas) emitirLinea(w, 'COTAS', ...a, ...b, handleBloque);
+    emitirTexto(w, 'COTAS', px, py, 0.13, textoCota, handleBloque, { rotacion: c.rot, hAlign: 1, vAlign: 2 });
+  } else if (c.eje === 'x') {
     const yl = c.lineaPos ?? py;
     if (!c.interior) {
       const signo = yl >= y1 ? 1 : -1;
@@ -325,7 +350,7 @@ function envolverLineasDxf(texto, maxChars = 92) {
  */
 export function exportarDXF(piso, { muebles = false, medidas = [], nombre = '', propuesta = null } = {}) {
   const w = new EscritorDxf();
-  const [minX, minY, maxX, maxY] = cajaPiso(piso, { incluirMuebles: muebles });
+  const [minX, minY, maxX, maxY] = cajaPiso(piso, { incluirMuebles: muebles, acotar: 'total' });
   const anotaciones = disponerAnotaciones(piso, { incluirMuebles: muebles });
   const cotas = construirCotasDxf(piso, anotaciones);
   const prop = resolverPropuestaDxf(piso, { propuesta, nombre });
@@ -539,6 +564,14 @@ export function exportarDXF(piso, { muebles = false, medidas = [], nombre = '', 
 
   // 1. Muros y pilares como polilíneas cerradas (LWPOLYLINE)
   for (const s of solidosEnCorte(piso)) {
+    if (!s.caja) {
+      const puntos = s.poligono.map(([x, y]) => [x, cadY(y)]);
+      const pilar = s.tipo === 'pilar';
+      emitirPolilinea(w, pilar ? 'PILARES' : 'MUROS', puntos, hRecMS);
+      if (pilar && puntos.length === 4) for (const i of [0, 1])
+        emitirLinea(w, 'PILARES', ...puntos[i], ...puntos[i + 2], hRecMS);
+      continue;
+    }
     const [x0, y0, x1, y1] = s.caja;
     const cy0 = cadY(y1), cy1 = cadY(y0);
     const capa = s.tipo === 'pilar' ? 'PILARES' : 'MUROS';
@@ -555,7 +588,9 @@ export function exportarDXF(piso, { muebles = false, medidas = [], nombre = '', 
     const [x0, y0, x1, y1] = h.caja;
     const cy0 = cadY(y1), cy1 = cadY(y0);
 
-    if (h.tipo === 'paso') {
+    const detalle = carpinteria(piso, geo);
+    if (detalle) emitirTrazosCad(w, 'HUECOS', detalle, hRecMS, h);
+    else if (h.tipo === 'paso') {
       if (geo.horizontal) {
         emitirLinea(w, 'HUECOS', x0, cy0, x1, cy0, hRecMS, { tipoLinea: 'DASHED' });
         emitirLinea(w, 'HUECOS', x0, cy1, x1, cy1, hRecMS, { tipoLinea: 'DASHED' });
@@ -566,7 +601,7 @@ export function exportarDXF(piso, { muebles = false, medidas = [], nombre = '', 
       continue;
     }
 
-    if (h.tipo === 'ventana' || h.tipo === 'balconera') {
+    else if (h.tipo === 'ventana' || h.tipo === 'balconera') {
       emitirRectangulo(w, 'HUECOS', x0, cy0, x1, cy1, hRecMS);
       const sep = Math.min(0.024, geo.grosor * 0.14);
       const midY = (cy0 + cy1) / 2, midX = (x0 + x1) / 2;
@@ -604,13 +639,13 @@ export function exportarDXF(piso, { muebles = false, medidas = [], nombre = '', 
   // 4. Cocina, baños y equipamiento fijo (símbolos compartidos)
   for (const q of ordenarEquipamiento(piso.datos.equipamiento)) {
     const capa = (q.tipo === 'murete' || q.tipo === 'barandilla' || q.tipo === 'losa') ? 'HUECOS' : 'COCINA_Y_BANOS';
-    emitirTrazosCad(w, capa, trazosEquipamiento(q, { omitirSecundarios: true }), hRecMS);
+    emitirTrazosCad(w, capa, trazosEquipamiento(q, { omitirSecundarios: true }), hRecMS, q);
   }
 
   // 5. Mobiliario opcional (símbolos compartidos)
   if (muebles) {
     for (const m of ordenarMuebles(piso.datos.muebles)) {
-      emitirTrazosCad(w, 'MUEBLES', trazosMueble(m), hRecMS);
+      emitirTrazosCad(w, 'MUEBLES', trazosMueble(m), hRecMS, m);
     }
   }
 
@@ -620,9 +655,11 @@ export function exportarDXF(piso, { muebles = false, medidas = [], nombre = '', 
     if (e.parteDe || area < 1.0) continue;
     const info = anotaciones.get(e.id);
     if (!info) continue;
-    const tx = info.etiqueta.x, ty = cadY(info.etiqueta.y);
     const nombreLimpio = e.nombre.replace(/\s*\([^)]*\)\s*/g, '').trim();
-    emitirTexto(w, 'TEXTOS', tx, ty + 0.08, 0.16, nombreLimpio, hRecMS, { hAlign: 1 });
+    // En una planta girada el nombre largo va en dos líneas, como en el plano, para no pisar las cotas.
+    const lineas = aEscuadra(piso) ? [nombreLimpio] : lineasNombreEspacio(e.nombre, info.cotas.ancho);
+    const tx = info.etiqueta.x, ty = cadY(info.etiqueta.y) - 0.1 * (lineas.length - 1);
+    lineas.forEach((l, i) => emitirTexto(w, 'TEXTOS', tx, ty + 0.08 + 0.2 * (lineas.length - 1 - i), 0.16, l, hRecMS, { hAlign: 1 }));
     emitirTexto(w, 'TEXTOS', tx, ty - 0.12, 0.13, `${num(area, 2)} m²`, hRecMS, { hAlign: 1 });
     if (e.techo.z !== null) {
       emitirTexto(w, 'TEXTOS', tx, ty - 0.28, 0.10, `h=${num(e.techo.z, 2)} m`, hRecMS, { hAlign: 1, color: 8 });
@@ -632,9 +669,9 @@ export function exportarDXF(piso, { muebles = false, medidas = [], nombre = '', 
   // 7. Entidades DIMENSION reales vinculadas a los bloques *D1..*Dn
   for (const bc of bloquesCota) {
     const c = bc.cota;
-    const rot = c.eje === 'x' ? 0 : 90;
-    const lineaX = c.eje === 'x' ? c.p2[0] : (c.lineaPos ?? c.pos[0]);
-    const lineaY = c.eje === 'x' ? (c.lineaPos ?? c.pos[1]) : c.p2[1];
+    const rot = c.rot == null ? (c.eje === 'x' ? 0 : 90) : n(c.rot);
+    const lineaX = c.marcas || c.eje === 'x' ? c.p2[0] : (c.lineaPos ?? c.pos[0]);
+    const lineaY = !c.marcas && c.eje === 'x' ? (c.lineaPos ?? c.pos[1]) : c.p2[1];
     const mx = c.interior ? c.pos[0] : (c.eje === 'x' ? (c.p1[0] + c.p2[0]) / 2 : c.pos[0] - 0.06);
     const my = c.interior ? c.pos[1] : (c.eje === 'x' ? c.pos[1] + 0.06 : (c.p1[1] + c.p2[1]) / 2);
 
@@ -686,8 +723,11 @@ export function exportarDXF(piso, { muebles = false, medidas = [], nombre = '', 
   emitirTexto(w, 'TEXTOS', minX, yAviso, 0.22, `${piso.datos.proyecto.nombre} — ${etiquetaEstado}`, hRecMS);
   emitirTexto(w, 'TEXTOS', minX, yAviso - 0.34, 0.16, t('aviso.titulo'), hRecMS, { color: 1 });
   emitirTexto(w, 'TEXTOS', minX, yAviso - 0.62, 0.13, t('aviso.cuerpo'), hRecMS);
-  emitirTexto(w, 'TEXTOS', minX, yAviso - 0.88, 0.12, `${t('dxf.notaEscala')} ${t('dxf.notaNorte')}`, hRecMS, { color: 8 });
-  emitirTexto(w, 'TEXTOS', minX, yAviso - 1.12, 0.12, t('dxf.notaFuentes'), hRecMS, { color: 8 });
+  emitirTexto(w, 'TEXTOS', minX, yAviso - 0.88, 0.12, `${t(cotasExteriores(piso).cadenaNorte.length ? 'dxf.notaEscala' : 'dxf.notaEscalaSinFachada')} ${t('dxf.notaNorte')}`, hRecMS, { color: 8 });
+  emitirTexto(w, 'TEXTOS', minX, yAviso - 1.12, 0.12, t('dxf.notaFuentes', {
+    foto: cmMargen(piso.datos.fuentes.foto.margen), plano: cmMargen(piso.datos.fuentes.plano.margen),
+    supuesto: cmMargen(piso.datos.fuentes.supuesto.margen),
+  }), hRecMS, { color: 8 });
   if (lineasNotasProp.length) {
     let yNota = yAviso - 1.48;
     emitirTexto(w, 'TEXTOS', minX, yNota, 0.14, t('pdf.notasPropuesta'), hRecMS, { color: 1 });

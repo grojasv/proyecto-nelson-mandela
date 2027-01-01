@@ -1,5 +1,6 @@
 // Dibujo arquitectónico SVG puro a partir de crearPiso(datos).
 // Usa 100 unidades SVG = 1 metro (cm) para evitar cuantización tipográfica subpíxel en navegadores.
+import { cadenas, remates } from './cadenas.js';
 import { num } from '../nucleo/piso.js';
 import {
   cajaPiso,
@@ -9,7 +10,7 @@ import {
   lineasNombreEspacio,
 } from './geometria.js';
 import {
-  ordenarEquipamiento,
+  carpinteria, ordenarEquipamiento,
   ordenarMuebles,
   trazosEquipamiento,
   trazosMueble,
@@ -63,7 +64,12 @@ const CLASE_ESTILO = {
   plantaHoja: 'pl-planta-hoja',
 };
 
-function emitirTrazosSvg(g, trazos) {
+function emitirTrazosSvg(g, trazos, { giro, caja: [x, y, u1, v] }) {
+  if (giro) {
+    const local = elSvg('g', { transform: `rotate(${giro} ${u((x + u1) / 2)} ${u((y + v) / 2)})` });
+    g.append(local);
+    g = local;
+  }
   for (const t of trazos) {
     const cls = CLASE_ESTILO[t.estilo] ?? 'pl-equipo-trazo';
     if (t.tipo === 'rect') {
@@ -85,24 +91,17 @@ function emitirTrazosSvg(g, trazos) {
   }
 }
 
-/** Punto óptimo para la etiqueta de una estancia (delegado a la colocación conjunta). */
-export function puntoEtiquetaEspacio(piso, espacio, { incluirMuebles = true } = {}) {
-  const anot = disponerAnotaciones(piso, { incluirMuebles }).get(espacio.id);
-  if (anot) return { x: anot.etiqueta.x, y: anot.etiqueta.y, sobreMueble: anot.etiqueta.sobreMueble };
-  return { x: 0, y: 0, sobreMueble: false };
-}
-
 /** Dibuja un elemento de equipamiento fijo usando la descripción compartida de símbolos. */
 export function dibujarEquipamientoSvg(q, { simplificado = false } = {}) {
   const g = elSvg('g', { class: `pl-eq pl-eq--${q.tipo}`, 'data-id': q.id });
-  emitirTrazosSvg(g, trazosEquipamiento(q, { simplificado }));
+  emitirTrazosSvg(g, trazosEquipamiento(q, { simplificado }), q);
   return g;
 }
 
 /** Dibuja un mueble usando la descripción compartida de símbolos. */
 export function dibujarMuebleSvg(m) {
   const g = elSvg('g', { class: `pl-mueble pl-mueble--${m.tipo}`, 'data-id': m.id });
-  emitirTrazosSvg(g, trazosMueble(m));
+  emitirTrazosSvg(g, trazosMueble(m), m);
   return g;
 }
 
@@ -112,7 +111,9 @@ export function dibujarHuecoSvg(piso, h, { simplificado = false } = {}) {
   const [x0, y0, x1, y1] = h.caja;
   const g = elSvg('g', { class: `pl-hueco pl-hueco--${h.tipo}`, 'data-id': h.id });
 
-  if (h.tipo === 'paso') {
+  const detalle = carpinteria(piso, geo);
+  if (detalle) emitirTrazosSvg(g, detalle, h);
+  else if (h.tipo === 'paso') {
     if (geo.horizontal) {
       g.append(elSvg('line', { x1: u(x0), y1: u(y0), x2: u(x1), y2: u(y0), class: 'pl-paso' }));
       g.append(elSvg('line', { x1: u(x0), y1: u(y1), x2: u(x1), y2: u(y1), class: 'pl-paso' }));
@@ -123,7 +124,7 @@ export function dibujarHuecoSvg(piso, h, { simplificado = false } = {}) {
     return g;
   }
 
-  if (h.tipo === 'ventana' || h.tipo === 'balconera') {
+  else if (h.tipo === 'ventana' || h.tipo === 'balconera') {
     g.append(elSvg('rect', { x: u(x0), y: u(y0), width: u(x1 - x0), height: u(y1 - y0), class: 'pl-ventana-caja' }));
     const sep = Math.min(0.024, geo.grosor * 0.14);
     if (geo.horizontal) {
@@ -152,7 +153,7 @@ export function dibujarHuecoSvg(piso, h, { simplificado = false } = {}) {
     }
   }
 
-  if (h.tipo === 'puerta') {
+  else if (h.tipo === 'puerta') {
     const j = 0.035;
     if (geo.horizontal) {
       g.append(elSvg('rect', { x: u(x0), y: u(y0), width: u(j), height: u(y1 - y0), class: 'pl-puerta-jamba' }));
@@ -234,9 +235,11 @@ export function construirCapasPlano(piso, {
   // 5. Muros cortados y pilares
   const capaMuros = elSvg('g', { class: 'pl-capa-muros' });
   for (const s of solidosEnCorte(piso)) {
-    const [x0, y0, x1, y1] = s.caja;
-    capaMuros.append(elSvg('rect', {
-      x: u(x0), y: u(y0), width: u(x1 - x0), height: u(y1 - y0),
+    const [x0, y0, x1, y1] = s.caja ?? [];
+    const forma = s.caja ? { x: u(x0), y: u(y0), width: u(x1 - x0), height: u(y1 - y0) }
+      : { points: puntosSvg(s.poligono) };
+    capaMuros.append(elSvg(s.caja ? 'rect' : 'polygon', {
+      ...forma,
       class: `pl-muro pl-muro--${s.tipo}`,
       'data-muro': s.muro,
       'data-tipo': s.tipo,
@@ -254,24 +257,25 @@ export function construirCapasPlano(piso, {
   // 7. Cotas interiores por estancia (evitando obstáculos, arcos y rótulos)
   const capaCotas = elSvg('g', { class: 'pl-capa-cotas' });
   if (conCotas && anotaciones) {
-    for (const e of piso.datos.espacios) {
-      if (e.parteDe) continue;
-      const info = anotaciones.get(e.id);
-      if (!info) continue;
-      const ge = elSvg('g', { class: 'pl-cotas-espacio', 'data-espacio': e.id });
-      for (const c of [info.cotas.horizontal, info.cotas.vertical]) {
-        if (c.metros < 0.7) continue;
+    const grupos = [...anotaciones].map(([id, { cotas }]) => [id, [cotas.horizontal, cotas.vertical]]);
+    grupos.push([null, cadenas(piso)]);
+    for (const [id, cotas] of grupos) {
+      const ge = elSvg('g', { class: 'pl-cotas-espacio', 'data-espacio': id });
+      for (const c of cotas) {
+        if (id && c.metros < 0.7) continue;
+        const rot = c.angulo ?? (c.eje === 'y' ? -90 : 0);
         const [x0, y0] = c.p0, [x1, y1] = c.p1;
         const [tx, ty] = c.textoPos;
         const gc = elSvg('g', {
           class: 'pl-cota',
           'data-metros': f(c.metros),
           'data-eje': c.eje,
+          'data-cadena': id ? null : '',
         });
         gc.append(elSvg('line', { x1: u(x0), y1: u(y0), x2: u(x1), y2: u(y1), class: 'pl-cota-linea' }));
-        const tk = 0.055;
-        gc.append(elSvg('line', { x1: u(x0 - tk), y1: u(y0 + tk), x2: u(x0 + tk), y2: u(y0 - tk), class: 'pl-cota-remate' }));
-        gc.append(elSvg('line', { x1: u(x1 - tk), y1: u(y1 + tk), x2: u(x1 + tk), y2: u(y1 - tk), class: 'pl-cota-remate' }));
+        for (const [[x, y], [a, b]] of remates(c)) {
+          gc.append(elSvg('line', { x1: u(x), y1: u(y), x2: u(a), y2: u(b), class: 'pl-cota-remate' }));
+        }
         const texto = num(c.metros, 2);
         const wFond = texto.length * 8.4 + 10;
         const hFond = 18;
@@ -279,10 +283,10 @@ export function construirCapasPlano(piso, {
           class: 'pl-cota-texto-g',
           'data-cx': u(tx),
           'data-cy': u(ty),
-          'data-rot': c.eje === 'y' ? -90 : 0,
+          'data-rot': rot,
           'data-w': f(wFond),
           'data-h': f(hFond),
-          transform: `translate(${u(tx)} ${u(ty)})${c.eje === 'y' ? ' rotate(-90)' : ''}`,
+          transform: `translate(${u(tx)} ${u(ty)})${rot ? ` rotate(${rot})` : ''}`,
         });
         gt.append(elSvg('rect', {
           x: f(-wFond / 2), y: f(-hFond / 2),
@@ -333,6 +337,7 @@ export function construirCapasPlano(piso, {
         'data-espacio': e.id,
         'data-cx': u(pt.x),
         'data-cy': u(pt.y),
+        'data-angulo': info.cotas.vertical.angulo,
         'data-libre-x0': u(lx0),
         'data-libre-y0': u(ly0),
         'data-libre-x1': u(lx1),
@@ -373,7 +378,7 @@ export function construirCapasPlano(piso, {
   }
   raiz.append(capaEtiquetas);
 
-  return { raiz, capaMuebles, capaSuelos, capaMuros, capaEtiquetas, capaCotas };
+  return { raiz, capaMuebles, capaSuelos, capaMuros, capaEtiquetas, capaCotas, anotaciones };
 }
 
 /** Genera un SVG autónomo en miniatura del plano arquitectónico para la portada. */
@@ -396,4 +401,38 @@ export function crearMiniaturaPlano(piso, { ariaLabel = '' } = {}) {
   });
   svg.append(raiz);
   return svg;
+}
+
+export function ajustarCotas(capaCotas, cajasEt, pxPorMetro, pxPorU) {
+  // 2. Cotas interiores: ocultas a escala general pequeña (móvil); al acercar, texto siempre >= 11,2 px
+  const mostrarCotas = pxPorMetro >= 52;
+  capaCotas.style.display = mostrarCotas ? '' : 'none';
+  if (mostrarCotas) {
+    const cotaPxObj = Math.min(12.6, Math.max(11.2, 10.6 + (pxPorMetro - 52) * 0.014));
+    const escCota = cotaPxObj / (13.5 * pxPorU);
+    const padCota = 3 / pxPorU;
+    for (const gc of capaCotas.querySelectorAll('.pl-cota')) {
+      const metros = Number(gc.getAttribute('data-metros')) || 0;
+      const gt = gc.querySelector('.pl-cota-texto-g');
+      if (!gt) continue;
+      const cx = Number(gt.getAttribute('data-cx'));
+      const cy = Number(gt.getAttribute('data-cy'));
+      const rot = Number(gt.getAttribute('data-rot')) || 0;
+      const w = (Number(gt.getAttribute('data-w')) || 44) * escCota;
+      const h = (Number(gt.getAttribute('data-h')) || 18) * escCota;
+      const cos = Math.abs(Math.cos(rot * Math.PI / 180)), sen = Math.abs(Math.sin(rot * Math.PI / 180));
+      const hw = (cos * w + sen * h) / 2, hh = (cos * h + sen * w) / 2;
+      const cadena = gc.hasAttribute('data-cadena');
+      const cabe = cadena || metros * pxPorMetro >= 66;
+      const pisaEt = cajasEt.some((et) => (
+        Math.abs(et.x - cx) < et.hw + hw + padCota && Math.abs(et.y - cy) < et.hh + hh + padCota
+      ));
+      gc.style.display = cadena || (cabe && !pisaEt) ? '' : 'none';
+      gt.style.display = pisaEt ? 'none' : '';
+      if (cabe && !pisaEt) {
+        if (cadena) cajasEt.push({ x: cx, y: cy, hw, hh });
+        gt.setAttribute('transform', `translate(${f(cx)} ${f(cy)}) scale(${f(escCota)})${rot ? ` rotate(${rot})` : ''}`);
+      }
+    }
+  }
 }
