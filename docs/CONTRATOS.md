@@ -53,7 +53,7 @@ Cotas y «entre paredes» salen perpendiculares a una pared que siga los ejes; s
 - Visor: `?version=<variante>&<posicionesDe en minúsculas>=<posición>`. Lo que no existe abre la versión de hoy. En propuestas y vistas, `reforma: { variante, posicion }`; si falta, es la de hoy. El borrador de medidas es uno por variante.
 
 ## Núcleo (`src/nucleo/piso.js`)
-`crearPiso(datos)` → `solidos` (muros con huecos restados), `falsosTechos` (volúmenes: se ven su cara de abajo y también las laterales, p. ej. el escalón entre salón y pasillo, el dintel del paso al baño y el frente sobre el armario), `superficies()`, `areaEspacio(id)`, `superficie(id)` (la que se rotula: suma lo que tenga `parteDe: id`, como el armario empotrado, que no lleva rótulo propio), `espacioEn(x,y)`, `techoEn(x,y)`, `obstaculos({muebles})`, `mover(desde, hasta, radio, obstaculos)` (colisión), `puntosIman`, `origenDePunto([x,y,z])`, `medir(a,b)` → `{metros, horizontal, vertical, fuente, margen, extremos}`. `num(v, decimales)` da formato español. `cmMargen(m)` da el margen en cm enteros: es la única forma de rotularlo.
+`crearPiso(datos)` → `solidos` (muros con huecos restados), `falsosTechos` (volúmenes: se ven su cara de abajo y también las laterales, p. ej. el escalón entre salón y pasillo, el dintel del paso al baño y el frente sobre el armario), `superficies()`, `areaEspacio(id)`, `superficie(id)` (la que se rotula: suma lo que tenga `parteDe: id`, como el armario empotrado, que no lleva rótulo propio), `espacioEn(x,y)`, `techoEn(x,y)`, `obstaculos({muebles, altura})` (`altura`: hasta dónde estorba lo que cuelga, 1,2 m si no se dice), `mover(desde, hasta, radio, obstaculos)` (colisión), `puntosIman`, `origenDePunto([x,y,z])`, `medir(a,b)` → `{metros, horizontal, vertical, fuente, margen, extremos}`. `num(v, decimales)` da formato español. `cmMargen(m)` da el margen en cm enteros: es la única forma de rotularlo.
 
 ## Escena (`src/escena/index.js`)
 ```js
@@ -76,8 +76,8 @@ Configura también lo que necesite en `renderer` (espacio de color, tono, sombra
 
 ## Plano 2D (`src/plano/index.js`)
 ```js
-const plano = crearPlano(contenedor, piso, { alTocarEspacio(id), alIrA([x,y]), alMedir(a,b) });
-plano.ponerMuebles(bool); plano.ponerMedidas(medidas); plano.ponerPosicion({x,y,rumbo} | null); plano.midiendo(bool); plano.ajustar(); plano.renovar() /* `piso` ha cambiado de versión por dentro */; plano.destruir();
+const plano = crearPlano(contenedor, piso, { alTocarEspacio(id | null), alIrA([x,y]), alMedir(a,b) }); // null: se cierra la ficha o se toca fuera de la vivienda
+plano.ponerMuebles(bool); plano.ponerMedidas(medidas); plano.ponerPosicion({x,y,rumbo} | null); plano.midiendo(bool); plano.cerrarFicha(); plano.ajustar(); plano.renovar() /* `piso` ha cambiado de versión por dentro */; plano.destruir();
 ```
 SVG con arrastre, pellizco y rueda. `alIrA` se llama al pulsar «entrar aquí». `rumbo` en radianes, 0 = −y (arriba), positivo en sentido horario.
 

@@ -181,9 +181,10 @@ export function crearPiso(datos) {
   /**
    * Contornos que no se pueden atravesar andando: [{id, poligono, caja?}]. `caja` solo si está a escuadra.
    * `muebles`: incluye el mobiliario. Las puertas abiertas no estorban; las de apertura 0, sí.
+   * `altura`: hasta dónde estorba lo que cuelga.
    */
-  const obstaculos = ({ muebles = false } = {}) => {
-    const r = solidos.filter((s) => s.z[0] < 1.2 && s.z[1] > 0.3).map((s) => ({ id: s.muro, poligono: s.poligono, caja: s.caja }));
+  const obstaculos = ({ muebles = false, altura = 1.2 } = {}) => {
+    const r = solidos.filter((s) => s.z[0] < altura && s.z[1] > 0.3).map((s) => ({ id: s.muro, poligono: s.poligono, caja: s.caja }));
     const pon = (id, o) => r.push({ id, poligono: planta(o), caja: recto(o) ? o.caja : undefined });
     const corre = (h) => h.hojas?.some((o) => o.tipo === 'corredera');
     for (const h of datos.huecos) if (h.z[0] < 0.3 && h.hojas && !corre(h) && !h.hojas.some((o) => o.apertura > 0)) pon(h.id, h);
@@ -191,7 +192,7 @@ export function crearPiso(datos) {
       const [x0, y0, x1, y1] = h.caja, c = x1 - x0 >= y1 - y0 ? [o.de, y0, o.a, y1] : [x0, o.de, x1, o.a];
       const pol = planta({ caja: c }).map((p) => aPlano(h, p)); r.push({ id: h.id, poligono: pol, caja: h.giro ? undefined : c });
     }
-    for (const q of datos.equipamiento) if (q.z[0] < 1.2 && q.z[1] > 0.3) pon(q.id, q);
+    for (const q of datos.equipamiento) if (q.z[0] < altura && q.z[1] > 0.3) pon(q.id, q);
     if (muebles) for (const f of datos.muebles) if (f.z[1] > 0.1) pon(f.id, f);
     return r;
   };
@@ -237,16 +238,20 @@ export function crearPiso(datos) {
     puntosIman.push({ p: [...aPlano(q, [x, y]), z], id: q.id, fuente: q.fuente, margen: margenDe(q) });
   function centro(e) { const n = e.poligono.length; return e.poligono.reduce((a, [x, y]) => [a[0] + x / n, a[1] + y / n], [0, 0]); }
 
+  const equipos = new Set(datos.equipamiento);
   /** De dónde sale la posición de un punto. Los puntos sueltos toman la fuente de la cara de muro más cercana. */
   const origenDePunto = ([x, y, z]) => {
-    let mejor = null, dm = 0.03;
+    // Solo un punto enganchado es la esquina; a unos centímetros de una jamba ya se mide la pared.
+    let mejor = null, dm = 0.002;
     for (const q of puntosIman) { const d = Math.hypot(q.p[0] - x, q.p[1] - y, q.p[2] - z); if (d < dm) { dm = d; mejor = q; } }
     if (mejor) return { id: mejor.id, fuente: mejor.fuente, margen: mejor.margen, margenZ: mejor.margenZ, iman: true };
     dm = 0.03;
     for (const o of [...datos.huecos, ...datos.equipamiento, ...datos.muros]) {
-      if (z < o.z[0] - 0.03 || z > o.z[1] + 0.03) continue;
+      // En el suelo o en el plano manda la cara que para: un mueble bajo no llega al suelo, pero estorba; una losa o un plato de ducha, no.
+      const suelo = Math.abs(z) < 0.03, z0 = suelo && o.z[0] < 1.2 && equipos.has(o) ? 0 : o.z[0];
+      if (z < z0 - 0.03 || z > o.z[1] + 0.03 || (suelo && o.z[1] < 0.05)) continue;
       const { d } = alBorde(planta(o), x, y);
-      if (d < dm) { dm = d; mejor = o; }
+      if (d < dm - 1e-6) { dm = d; mejor = o; } // a igual distancia, el hueco o el equipo antes que su muro
     }
     if (mejor) return { id: mejor.id, fuente: mejor.fuente, margen: margenDe(mejor), iman: false };
     const e = espacioEn(x, y);

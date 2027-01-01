@@ -119,10 +119,8 @@ async function preparar() {
   const matriz=new T.Matrix4(), proyeccion=new T.Matrix4();
   const plano = crearPlano($('plano2d'),piso,{
     alTocarEspacio(id,p) {
-      seleccionado=piso.espacio.get(id);
-      if (medidas.activa && medidas.entre() && seleccionado) {
-        medidas.paredPlano(p);
-      }
+      if (id && medidas.activa && medidas.entre()) medidas.paredPlano(p);
+      else seleccionado=piso.espacio.get(id);
       repintar();
     },
     alIrA:entrarPunto, alMedir:(a,b)=>medidas.desdePlano(a,b)
@@ -359,6 +357,7 @@ async function preparar() {
       }
     } catch { perderEscena(); return; }
     if (modo==='recorrido' || (anterior && anterior!==modo && !conservarMedida)) medidas.activar(false);
+    if (anterior==='plano' && !enPlano) plano.cerrarFicha();
     $('mini').hidden=$('palanca').hidden=modo!=='paseo'||medidas.activa;
     $('ajustes').hidden=!maqueta||medidas.activa;
     $('rotulos').hidden=!maqueta||medidas.activa||!etiquetas;
@@ -401,7 +400,6 @@ async function preparar() {
     quitarConsejo();
     if (visita.modo==='recorrido') irA('paseo');
     medidas.activar(!medidas.activa); sincronizar();
-    if (visita.modo==='plano') plano.ajustar();
   };
   $('entendido').onclick=quitarConsejo;
   $('centrar').onclick=()=>{camara.centrar();repintar();};
