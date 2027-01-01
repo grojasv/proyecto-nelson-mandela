@@ -135,3 +135,9 @@ test('La Femu: cada cadena de cotas va junto al muro que mide y sin pisar a otra
     filas.forEach((c, i) => filas.slice(i + 1).forEach(q => assert.ok(distancia(c.textoPos, q.textoPos) > 0.5 * papel)));
   }
 });
+
+test('La Femu: la misma cota da el mismo número en pantalla, PDF y DXF, con y sin muebles', () => {
+  const cifras = (o) => [...disponerAnotaciones(femu, o)].map(([id, { cotas: c }]) => `${id} ${c.ancho.toFixed(3)} ${c.largo.toFixed(3)}`);
+  const pantalla = cifras();
+  for (const o of [{ incluirMuebles: false }, { papel: 1.5 }, { papel: 1.5, incluirMuebles: false }]) assert.deepEqual(cifras(o), pantalla);
+});

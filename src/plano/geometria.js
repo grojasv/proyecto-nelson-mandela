@@ -583,6 +583,7 @@ function franjasMaximas(pol, eje, quita) {
   const pendiente = (otra[1] - otra[0] - mayor.len) / (cerca - mayor.mid);
   return {
     maxLen: mayor.len,
+    inclinada: Math.abs(pendiente) > 1e-3,
     franjas: todas.filter((f) => Math.abs(f.len - mayor.len - pendiente * (f.mid - mayor.mid)) <= 0.015),
   };
 }
@@ -599,8 +600,8 @@ function cajaTextoCota(eje, pos, a, b, ladoTexto, tFrac, papel) {
   return { tx, ty, caja: [tx - th / 2, ty - tw / 2, tx + th / 2, ty + tw / 2] };
 }
 
-function generarCandidatosCota(pol, eje, quita, obstaculos, arcos, papel, aire) {
-  const { maxLen, franjas } = franjasMaximas(pol, eje, quita);
+function generarCandidatosCota(pol, eje, quita, obstaculos, arcos, papel, aire, fija) {
+  const { maxLen, franjas, inclinada } = franjasMaximas(pol, eje, quita);
   const cands = [];
   const tOpciones = [0.5, 0.34, 0.66, 0.20, 0.80];
   for (const franja of franjas) {
@@ -627,7 +628,9 @@ function generarCandidatosCota(pol, eje, quita, obstaculos, arcos, papel, aire) 
       if (bordes[i + 1] - bordes[i] >= 0.06) vals.push((bordes[i] + bordes[i + 1]) / 2);
     }
 
-    for (const pos of vals) {
+    // Entre paredes que no son paralelas el número depende del sitio: siempre el de la pantalla.
+    const sitios = inclinada && fija != null ? [fija].filter((v) => v >= fr.vMin && v <= fr.vMax) : vals;
+    for (const pos of sitios) {
       // En un trapecio los extremos cambian al desplazar la línea.
       const medio = (franja.a + franja.b) / 2;
       const tramo = segmentosEnLinea(pol, eje, pos, quita).find(([a, b]) => a <= medio && b >= medio);
@@ -702,6 +705,7 @@ function generarCandidatosCota(pol, eje, quita, obstaculos, arcos, papel, aire) 
  * Calcula una colocación conjunta libre de solapes para rótulos y cotas interiores
  * de todas las estancias, evitando equipamiento fijo, mobiliario, arcos de puerta,
  * cotas y otros rótulos. `papel`: cuánto ocupa un texto en metros respecto a la escala 1:50.
+ * La misma cota da el mismo número en pantalla, PDF y DXF, con y sin muebles.
  */
 export function disponerAnotaciones(piso, { incluirMuebles = true, papel = 1 } = {}) {
   const arcosTodos = arcosPuertas(piso);
@@ -732,6 +736,7 @@ export function disponerAnotaciones(piso, { incluirMuebles = true, papel = 1 } =
     }
   }
 
+  const enPantalla = !aEscuadra(piso) && (papel !== 1 || !incluirMuebles) ? disponerAnotaciones(piso) : null;
   const resultado = new Map();
   const etiquetasColocadas = [];
 
@@ -763,8 +768,9 @@ export function disponerAnotaciones(piso, { incluirMuebles = true, papel = 1 } =
     // Nelson Mandela está a escuadra y conserva sus cotas de siempre.
     const recto = aEscuadra(piso), aire = recto ? 0.015 : 0.06 * papel;
     const bajos = recto ? [] : (e.techosBajos ?? []).map((t) => cajaPoligono(planta(t).map(local)));
-    const { maxLen: maxH, cands: candsH } = generarCandidatosCota(contorno, 'x', bajos, obstaculos, barridos, papel, aire);
-    const { maxLen: maxV, cands: candsV } = generarCandidatosCota(contorno, 'y', bajos, obstaculos, barridos, papel, aire);
+    const fijas = enPantalla?.get(e.id).cotas;
+    const { maxLen: maxH, cands: candsH } = generarCandidatosCota(contorno, 'x', bajos, obstaculos, barridos, papel, aire, fijas?.horizontal.pos);
+    const { maxLen: maxV, cands: candsV } = generarCandidatosCota(contorno, 'y', bajos, obstaculos, barridos, papel, aire, fijas?.vertical.pos);
 
     const area = piso.superficie(e.id);
     const compacto = maxH < 1.55 * papel || maxV < 1.25 * papel;
@@ -873,7 +879,7 @@ export function disponerAnotaciones(piso, { incluirMuebles = true, papel = 1 } =
     const segV = segsV.find(([a, b]) => mejor.et.y >= a - 0.02 && mejor.et.y <= b + 0.02) ?? [ey0, ey1];
     const alPlano = c => ({
       p0: aPlano(marco, c.p0), p1: aPlano(marco, c.p1), metros: c.metros,
-      eje: c.eje, ladoTexto: c.ladoTexto, textoPos: aPlano(marco, c.textoPos),
+      eje: c.eje, pos: c.pos, ladoTexto: c.ladoTexto, textoPos: aPlano(marco, c.textoPos),
       cajaTexto: giro ? cajaPoligono(planta({ caja: c.cajaTexto }).map(p => aPlano(marco, p))) : c.cajaTexto,
       ...(giro && { angulo: giro + (c.eje === 'x' ? 0 : -90) }),
     });
