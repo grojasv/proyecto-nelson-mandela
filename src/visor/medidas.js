@@ -1,12 +1,14 @@
-import { num } from '../nucleo/piso.js';
-import { limitar } from './geometria.js';
-import { medirLuz } from '../plano/luces.js';
+import { num, planta } from '../nucleo/piso.js';
+import { atraviesa, limitar } from './geometria.js';
+import { enVivienda, medirLuz } from '../plano/luces.js';
 import { $, t, describir, boton, identificador } from './interfaz.js';
 
 export function crearMedidas(piso,camara,plano,avisar,repintar) {
   let errorBorrador=false;
   let lista = [], historial = [], inicio, ensayo, visible;
   const eje = () => $('direccion').value;
+  const vertical = $('direccion').querySelector('[value=vertical]');
+  let apartada; // en el plano no hay alturas: «Vertical» espera a volver al 3D
   const pasos = ['pasoAncho','pasoFondo'];
   for (const id of pasos) $('direccion').add(new Option(t(id), id));
   const paredes = () => ['ancho','fondo', ...pasos].includes(eje());
@@ -66,9 +68,9 @@ export function crearMedidas(piso,camara,plano,avisar,repintar) {
     return b;
   }
   function desdePlano(a,b) {
-    if (paredes()) return tocar(a);
+    if (!a) { avisar('noMedible'); return; }
     if (eje()==='horizontal') b=[b[0],a[1],0];
-    if (eje()==='vertical') b=[a[0],b[1],0];
+    if (!enVivienda(piso,b)) { avisar('noMedible'); return; }
     guardar(a,b);
   }
   function tocar(p) {
@@ -77,7 +79,7 @@ export function crearMedidas(piso,camara,plano,avisar,repintar) {
     if (paredes()) {
       const par = medirLuz(piso, p, ['ancho','pasoAncho'].includes(eje()) ? 0 : 1, pasos.includes(eje()), plano.muebles);
       if (par) guardar(...par);
-      else avisar('sinPared');
+      else avisar(pasos.includes(eje())?'sinPaso':'sinPared');
     } else if (inicio) guardar(inicio,bloquear(inicio,p));
     else { inicio=p; visible=null; actualizar(); }
   }
@@ -88,7 +90,30 @@ export function crearMedidas(piso,camara,plano,avisar,repintar) {
     $('mira').style.transform='translate('+(q?.[0]??x)+'px,'+(q?.[1]??y)+'px)';
     repintar();
   }
+  function segunVista() {
+    if (vertical.disabled===enPlano()) return;
+    vertical.hidden=vertical.disabled=enPlano();
+    if (enPlano() && eje()==='vertical') { apartada=true; $('direccion').value='libre'; }
+    else if (apartada) { apartada=false; $('direccion').value='vertical'; }
+  }
+  // Tramos de la línea que no quedan detrás de un mueble. null si se ve entera.
+  function aLaVista(a,b) {
+    const {x,y,z}=camara.c.position, ojo=[x,z,y], n=32;
+    const opacos=[...piso.datos.equipamiento.filter(o=>!['mampara','barandilla'].includes(o.tipo)),...plano.muebles?piso.datos.muebles:[]]
+      .filter(o=>o.z[1]-Math.max(0,o.z[0])>.05).map(o=>({poligono:planta(o),z:o.z}));
+    let tapado=false, seguido=false, d='';
+    for (let i=0;i<=n;i++) {
+      const p=a.map((v,k)=>v+(b[k]-v)*i/n), l=Math.hypot(...p.map((v,k)=>v-ojo[k]));
+      const cerca=p.map((v,k)=>v+(ojo[k]-v)*Math.min(1,.04/l));
+      const oculto=opacos.some(o=>atraviesa(o,ojo,cerca)), q=!oculto && camara.proyectar(p);
+      tapado||=oculto;
+      if (q) d+=(seguido?'L':'M')+q.join(' ');
+      seguido=!!q;
+    }
+    return tapado ? d : null;
+  }
   function dibujar() {
+    segunVista();
     const svg = $('trazos'), cota = $('cota');
     svg.style.display='none'; cota.hidden=true;
     if (!m.activa || enPlano()) return;
@@ -100,7 +125,10 @@ export function crearMedidas(piso,camara,plano,avisar,repintar) {
     }
     if (!u && !v) return;
     svg.style.display='block';
-    const [linea,ca,cb] = svg.children;
+    const [linea,ca,cb,visto] = svg.children;
+    const d=a && b && aLaVista(a,b);
+    linea.classList.toggle('tapada',!!d);
+    visto.setAttribute('d',d||'');
     for (const [q,n,i] of [[u,ca,1],[v,cb,2]]) {
       n.style.display=q?'':'none';
       if (q) { n.setAttribute('cx',q[0]); n.setAttribute('cy',q[1]); }
@@ -159,6 +187,6 @@ export function crearMedidas(piso,camara,plano,avisar,repintar) {
     }
   }
   $('deshacer').onclick=deshacer;
-  $('direccion').onchange=cancelar;
+  $('direccion').onchange=()=>{ apartada=false; cancelar(); };
   return m;
 }

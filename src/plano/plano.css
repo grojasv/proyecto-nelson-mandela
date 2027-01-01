@@ -163,7 +163,9 @@
 .pl-medida--foto { stroke: var(--foto); color: var(--foto); }
 .pl-medida--plano, .pl-medida--tabla { stroke: var(--plano); color: var(--plano); }
 .pl-medida--supuesto { stroke: var(--supuesto); color: var(--supuesto); }
-.pl-medida-guias { fill: none; stroke: var(--tinta-2); stroke-width: 1px; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; pointer-events: none; }
+.pl-capa-medidas--fondo .pl-medida:not(.pl-medida--activa) { opacity: 0.55; }
+.pl-medida-etiqueta--compacta .pl-medida-etiqueta-caja { stroke-width: 1px; }
+.pl-medida-etiqueta--compacta .pl-medida-etiqueta-dist { font-size: 11px; }
 .pl-medida-etiqueta-caja { fill: var(--hoja); stroke-width: 1.5px; }
 .pl-medida-etiqueta-dist {
   font-family: var(--cifras);
@@ -272,7 +274,6 @@
   right: auto;
   width: fit-content;
   max-width: calc(100% - 12px);
-  transform: none;
   top: 6px;
   padding: 4px 8px;
   font-size: 12px;
@@ -298,13 +299,16 @@
   bottom: 6px;
   padding: 10px 12px;
 }
+.pl-raiz--compacto .pl-ficha-cab { margin-bottom: 0; }
 .pl-raiz--compacto .pl-ficha-datos {
-  gap: 5px 8px;
-  margin-bottom: 6px;
+  gap: 2px 8px;
+  margin-bottom: 4px;
 }
+.pl-raiz--compacto .pl-ficha-dato dd { margin: 0; }
+.pl-raiz--compacto .pl-ficha-nota { margin-bottom: 4px; }
 .pl-raiz--compacto .pl-ficha-fiab {
-  padding: 5px 8px;
-  margin-bottom: 8px;
+  padding: 4px 8px;
+  margin-bottom: 4px;
   font-size: 12px;
 }
 
@@ -330,9 +334,7 @@
 }
 @media (min-width: 700px) {
   .pl-barra-medir {
-    left: 50%;
     right: auto;
-    transform: translateX(-50%);
     width: fit-content;
     max-width: calc(100% - 24px);
     padding: 6px 14px;
@@ -442,9 +444,14 @@
 .pl-etiqueta-fuente--plano,
 .pl-etiqueta-fuente--tabla { background: var(--plano); }
 .pl-etiqueta-fuente--supuesto { background: var(--supuesto); }
+/* Si la ficha no cabe entera, el botón se queda al pie mientras se desplaza lo demás. */
 .pl-ficha-acciones {
+  position: sticky;
+  bottom: 0;
   display: flex;
   gap: 8px;
+  background: var(--hoja);
+  box-shadow: 0 -6px 6px var(--hoja);
 }
 .pl-ficha-acciones .pl-btn {
   flex: 1;
