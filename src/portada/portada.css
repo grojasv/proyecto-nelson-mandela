@@ -41,6 +41,7 @@
 }
 
 .pt-titulo {
+  text-wrap: balance;
   margin: 0 0 12px;
   font-size: clamp(28px, 5vw, 44px);
   font-weight: 600;

@@ -1,4 +1,4 @@
-// scripts/turno.sh node tests/visor-navegador.mjs
+// scripts/turno.sh node tests/visor-navegador.mjs [la-femu | casos | movil | escritorio]   (sin parte: todas, minuto y medio)
 import { casosMovil } from './visor-casos.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
@@ -7,15 +7,18 @@ import { createServer } from 'vite';
 import { proyectos } from './plano-proyectos.mjs';
 const { datos } = proyectos.find(p => p.entrada.id === 'nelson-mandela');
 
+const parte=process.argv[2], toca=nombre=>!parte || parte===nombre;
 await mkdir('capturas',{recursive:true});
 const server=await createServer({server:{host:'127.0.0.1',port:0},logLevel:'error'});
 let browser;
 try {
   await server.listen();
   const url=server.resolvedUrls.local[0]+'nelson-mandela/';
-  browser=await chromium.launch({channel:'chrome',headless:true});
+  // Con la gráfica de verdad: por software cada fotograma tarda tanto que los toques caducan.
+  browser=await chromium.launch({channel:'chrome',headless:true,
+    args:['--enable-gpu','--ignore-gpu-blocklist','--use-angle='+(process.platform==='darwin'?'metal':'vulkan')]});
   // La Femu: el plano del visor y las medidas entre paredes, con y sin 3D.
-  {
+  if (toca('la-femu')) {
     const { datos: femu } = proyectos.find(p => p.entrada.id === 'la-femu');
     const pagina = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     pagina.setDefaultTimeout(8000);
@@ -41,8 +44,9 @@ try {
     await pagina.close();
     console.log('La Femu OK');
   }
-  await casosMovil(browser,url);
+  if (toca('casos')) await casosMovil(browser,url);
   for (const movil of [true,false]) {
+    if (!toca(movil?'movil':'escritorio')) continue;
     const viewport=movil?{width:360,height:640}:{width:1280,height:800};
     const pagina=await browser.newPage({viewport,isMobile:movil,hasTouch:movil,deviceScaleFactor:movil?3:1});
     const errores=[];

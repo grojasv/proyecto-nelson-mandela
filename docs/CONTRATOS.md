@@ -28,6 +28,8 @@ aPlano(objeto, [u,v]) → [x,y]        // al revés
 piso.solidos[]      → { muro, tipo, poligono, giro, z, caja? }   // `caja` solo si no está girado
 piso.obstaculos()[] → { id, poligono, caja? }
 ```
+Cotas y «entre paredes» salen perpendiculares a una pared que siga los ejes; solo se inclinan entre dos paredes inclinadas. En estas plantas, las dimensiones de una habitación no cuentan sus `techosBajos` (el paso de entrada). El PDF va en A3 a 1:50 o, si no cabe, a 1:75.
+
 **Nelson Mandela no cambia**: con sus datos, la malla de la escena sale idéntica vértice a vértice (su luz ya está horneada), y el plano y las exportaciones también.
 
 ## Tipos añadidos para La Femu
