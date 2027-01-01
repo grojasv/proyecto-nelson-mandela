@@ -4,6 +4,7 @@
 import { num, cmMargen } from '../nucleo/piso.js';
 import textosExp from '../i18n/es/exportar.js';
 import { cajaPiso, cotasExteriores, resumenAlturas } from '../plano/geometria.js';
+import { nombreReforma } from '../plano/reforma.js';
 import { dibujarPlantaEnPdf } from './planta-pdf.js';
 import { FUENTES_PDF } from './fuentes-pdf.js';
 
@@ -613,6 +614,7 @@ export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '', 
 
   const fechaTexto = new Date().toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' });
   const sup = piso.superficies();
+  const reforma = nombreReforma(piso);
   const alturas = resumenAlturas(piso);
 
   const hoja1 = new HojaPdf();
@@ -661,9 +663,9 @@ export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '', 
   const etiquetaProp = prop.hayPropuesta
     ? (prop.nombre ? `${t('pdf.propuesta')}: ${prop.nombre}` : t('pdf.propuesta'))
     : t('pdf.estadoActual');
-  const lineasPropCab = envolverTexto(etiquetaProp, 'negrita', 7.8, cw);
-  for (const lin of lineasPropCab) {
-    hojaInfo.texto(lin, cx, y, { fuente: 'negrita', tam: 7.8, color: prop.hayPropuesta ? '#9c4a2b' : '#1f1d1b' });
+  const cabecera = reforma ? [reforma, prop.hayPropuesta && etiquetaProp].filter(Boolean) : [etiquetaProp];
+  for (const lin of cabecera.flatMap((l) => envolverTexto(l, 'negrita', 7.8, cw))) {
+    hojaInfo.texto(lin, cx, y, { fuente: 'negrita', tam: 7.8, color: prop.hayPropuesta || reforma ? '#9c4a2b' : '#1f1d1b' });
     y += 3.6;
   }
   y += 0.4;
@@ -708,10 +710,10 @@ export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '', 
   const pasoFila = 3.9;
   const offsetSep = 1.25; // centrado entre la línea base (y) y el techo de mayúsculas de la siguiente fila (y + 3.9 - 1.72)
   sup.filas.forEach((fila, idx) => {
-    const etiq = `${fila.numero}. ${fila.nombre}`;
+    const etiq = [fila.numero, fila.nombre].filter(Boolean).join('. ');
     hojaInfo.texto(etiq, xEst, y, { fuente: 'regular', tam: 7.0, color: '#1f1d1b' });
     hojaInfo.texto(num(fila.modelo, 2), xMod, y, { fuente: 'mono', tam: 7.0, color: '#1f1d1b', alinear: 'der' });
-    hojaInfo.texto(num(fila.m2, 2), xPro, y, { fuente: 'mono', tam: 7.0, color: '#66615b', alinear: 'der' });
+    hojaInfo.texto(fila.m2 ? num(fila.m2, 2) : '—', xPro, y, { fuente: 'mono', tam: 7.0, color: '#66615b', alinear: 'der' });
     const difTxt = formatearDiferencia(fila.diferencia);
     hojaInfo.texto(difTxt, xDif, y, { fuente: 'mono', tam: 6.8, color: Math.abs(fila.diferencia) > 0.15 ? '#9c4a2b' : '#66615b', alinear: 'der' });
     if (idx < sup.filas.length - 1) {
@@ -746,7 +748,7 @@ export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '', 
   if (notasSup.length) {
     y += 0.6;
     for (const fila of notasSup) {
-      const lins = envolverTexto(`${fila.numero}. ${fila.nota}`, 'regular', 6.0, cw - 2);
+      const lins = envolverTexto([fila.numero, fila.nota].filter(Boolean).join('. '), 'regular', 6.0, cw - 2);
       for (const lin of lins) {
         hojaInfo.texto(lin, cx + 1, y, { fuente: 'regular', tam: 6.0, color: '#66615b' });
         y += 2.65;
@@ -805,6 +807,20 @@ export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '', 
   hojaInfo.linea(cx + 72, y - 1.0, cx + 80, y - 1.0);
   hojaInfo.restaurar();
   hojaInfo.texto(t('pdf.leyendaFalsoTecho'), cx + 81.5, y, { fuente: 'regular', tam: 6.7, color: '#66615b' });
+  if (reforma) {
+    y += 3.9;
+    hojaInfo.guardar();
+    hojaInfo.colorTrazo('#9c4a2b');
+    hojaInfo.grosor(0.18);
+    hojaInfo.discontinua([1.4, 0.9]);
+    hojaInfo.rect(cx + 1, y - 2.0, 6, 1.9, 'S');
+    hojaInfo.discontinua([]);
+    hojaInfo.grosor(0.3);
+    hojaInfo.rect(cx + 38, y - 2.0, 6, 1.9, 'S');
+    hojaInfo.restaurar();
+    hojaInfo.texto(t('pdf.leyendaQuita'), cx + 8.5, y, { fuente: 'regular', tam: 6.7, color: '#66615b' });
+    hojaInfo.texto(t('pdf.leyendaPone'), cx + 45.5, y, { fuente: 'regular', tam: 6.7, color: '#66615b' });
+  }
   y += 5.4;
 
   // 6. Notas de la propuesta y medidas (en Hoja 1 si caben; si no, pasan a Hoja 2+)
@@ -969,7 +985,7 @@ export function exportarPDF(piso, { muebles = false, medidas = [], nombre = '', 
     });
   }
 
-  const sufijoTitulo = prop.hayPropuesta && prop.nombre ? prop.nombre : t('pdf.estadoActual');
+  const sufijoTitulo = [reforma, prop.hayPropuesta && prop.nombre].filter(Boolean).join(' — ') || t('pdf.estadoActual');
   const tituloPdf = `${piso.datos.proyecto.nombre} — ${sufijoTitulo}`;
   return compilarDocumentoPdf(hojas, tituloPdf);
 }

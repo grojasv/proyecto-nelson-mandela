@@ -550,7 +550,7 @@ export function crearPlano(contenedor, piso, {
     aplicarVista();
 
     const area = piso.superficie(id);
-    const cotas = anotaciones.get(id)?.cotas;
+    const { cotas, union } = anotaciones.get(id) ?? {};
     const fuente = e.exterior ? e.techo.fuente : 'plano';
     const margen = e.exterior ? e.techo.margen : (piso.datos.fuentes.plano?.margen ?? 0.04);
 
@@ -584,7 +584,8 @@ export function crearPlano(contenedor, piso, {
     };
     ponerDato(t('ficha.superficie'), `${num(area, 2)} m²`);
     ponerDato(t('ficha.altura'), e.techo.z !== null ? `${num(e.techo.z, 2)} m` : t('ficha.exterior'));
-    if (cotas) ponerDato(t('ficha.dimensiones'), `${num(cotas.ancho, 2)} × ${num(cotas.largo, 2)} m`);
+    if (union) ponerDato(t('ficha.unida', { otra: piso.espacio.get(union.espacios.find((k) => k !== id)).nombre.toLowerCase() }), `${num(union.m2, 2)} m²`);
+    else if (cotas) ponerDato(t('ficha.dimensiones'), `${num(cotas.ancho, 2)} × ${num(cotas.largo, 2)} m`);
     ponerDato(t('ficha.fiabilidad'), t(`fuente.corta.${fuente}`));
 
     ficha.append(cab, dl);

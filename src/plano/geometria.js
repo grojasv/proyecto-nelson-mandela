@@ -1,6 +1,7 @@
 // Geometría arquitectónica 2D derivada de src/nucleo/piso.js (sin DOM, sin medidas fijas).
 // Usada por el plano interactivo SVG, la miniatura de portada, el DXF y el PDF a escala 1:50.
 import { cadenas, aEscuadra } from './cadenas.js';
+import { contornosUnidos } from './reforma.js';
 import { escuadrar, esquinaAlineada } from './luces.js';
 import { aLocal, aPlano, planta, alBorde, dentroPoligono, num } from '../nucleo/piso.js';
 
@@ -736,6 +737,7 @@ export function disponerAnotaciones(piso, { incluirMuebles = true, papel = 1 } =
     }
   }
 
+  const unidos = contornosUnidos(piso);
   const enPantalla = !aEscuadra(piso) && (papel !== 1 || !incluirMuebles) ? disponerAnotaciones(piso) : null;
   const resultado = new Map();
   const etiquetasColocadas = [];
@@ -758,7 +760,9 @@ export function disponerAnotaciones(piso, { incluirMuebles = true, papel = 1 } =
     const marco = { caja: cajaEsp, giro };
     const local = p => aLocal(marco, p);
     const cajaLocal = caja => giro ? cajaPoligono(planta({ caja }).map(local)) : caja;
-    const contorno = giro ? pol.map(local) : pol;
+    const union = unidos.find((v) => v.espacios.includes(e.id));
+    // Sin tabique, el ancho es el de las dos estancias juntas: lo lleva la segunda, y la primera se queda con su fondo.
+    const contorno = giro ? pol.map(local) : union?.espacios[1] === e.id ? union.poligono : pol;
     const obstaculos = giro ? obs.map(o => ({ ...o, caja: cajaPoligono(o.poligono.map(local)) })) : obs;
     const barridos = giro ? arcos.map(o => {
       const [bx, by] = local([o.bx, o.by]);
@@ -883,6 +887,11 @@ export function disponerAnotaciones(piso, { incluirMuebles = true, papel = 1 } =
       cajaTexto: giro ? cajaPoligono(planta({ caja: c.cajaTexto }).map(p => aPlano(marco, p))) : c.cajaTexto,
       ...(giro && { angulo: giro + (c.eje === 'x' ? 0 : -90) }),
     });
+    const horizontal = alPlano(mejor.ch), vertical = alPlano(mejor.cv), sinAncho = union?.espacios[0] === e.id;
+    if (union && !sinAncho && !giro) { // el número, donde se juntan las dos: lejos de los dos rótulos
+      const [x0, , x1] = union.hueco.caja, d = (x0 + x1) / 2 - horizontal.textoPos[0], [a, b, c, h] = horizontal.cajaTexto;
+      if (x1 - x0 < 1) Object.assign(horizontal, { textoPos: [horizontal.textoPos[0] + d, horizontal.textoPos[1]], cajaTexto: [a + d, b, c + d, h] });
+    }
     resultado.set(e.id, {
       etiqueta: {
         x: mejor.et.x,
@@ -894,9 +903,11 @@ export function disponerAnotaciones(piso, { incluirMuebles = true, papel = 1 } =
         compacto,
         sobreMueble: mejor.et.sobreMueble,
       },
+      ...(union && { union }),
       cotas: {
-        horizontal: alPlano(mejor.ch),
-        vertical: alPlano(mejor.cv),
+        horizontal,
+        vertical,
+        dibujadas: (sinAncho ? [vertical] : [horizontal, vertical]).filter((c) => c.metros >= 0.7),
         ancho: mejor.ch.metros,
         largo: mejor.cv.metros,
       },

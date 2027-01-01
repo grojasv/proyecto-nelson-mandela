@@ -152,6 +152,12 @@
   fill: var(--tinta-2);
 }
 
+/* Reforma: lo que se quita y lo nuevo */
+.pl-capa-reforma { pointer-events: none; }
+.pl-reforma-quita { fill: none; stroke: var(--acento); stroke-width: 1.6; stroke-dasharray: 9 6; }
+.pl-reforma-muro { fill: var(--acento); stroke: none; }
+.pl-reforma-pone { fill: none; stroke: var(--acento); stroke-width: 2.6; }
+
 /* Medidas del usuario y mira de medición */
 .pl-medida { cursor: pointer; }
 .pl-raiz--midiendo .pl-capa-medidas { pointer-events: none; }

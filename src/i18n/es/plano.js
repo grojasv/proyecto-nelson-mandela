@@ -12,6 +12,7 @@ export default {
   'ficha.altura': 'Altura libre',
   'ficha.alturaBajo': 'Zona con falso techo: {z} m',
   'ficha.dimensiones': 'Dimensiones interiores',
+  'ficha.unida': 'Con {otra}, en total',
   'ficha.exterior': 'Al aire libre',
   'ficha.fiabilidad': 'Fiabilidad',
   'ficha.margenEstancia': 'Margen: ±{cm} cm de pared a pared y ±{alto} cm en la altura',

@@ -50,6 +50,8 @@ export default {
   'pdf.leyendaMuro': 'Muro / pilar',
   'pdf.leyendaTabique': 'Tabique',
   'pdf.leyendaFalsoTecho': 'Falso techo',
+  'pdf.leyendaQuita': 'Se quita',
+  'pdf.leyendaPone': 'Nuevo',
   'dxf.notaEscala': 'Unidades: metros (1:1). Ejes: X derecha, Y arriba (fachada principal arriba).',
   'dxf.notaEscalaSinFachada': 'Unidades: metros (1:1). Ejes: X derecha, Y arriba.',
   'dxf.notaNorte': 'Norte geográfico no confirmado.',

@@ -14,6 +14,7 @@ import {
   trazosEquipamiento,
   trazosMueble,
 } from '../plano/simbolos.js';
+import { EN_EJES, trazosReforma } from '../plano/reforma.js';
 
 // Estilos gráficos PDF para las primitivas compartidas de src/plano/simbolos.js
 const ESTILO_PDF = {
@@ -43,6 +44,9 @@ const ESTILO_PDF = {
   muebleTrazoSuave: { trazo: '#aba59c', grosor: 0.12 },
   planta:           { relleno: '#edf2eb', trazo: '#6b7d67', grosor: 0.16 },
   plantaHoja:       { trazo: '#6b7d67', grosor: 0.14 },
+  reformaQuita:     { trazo: '#9c4a2b', grosor: 0.18, discontinua: [1.4, 0.9] },
+  reformaMuro:      { relleno: '#9c4a2b', trazo: null },
+  reformaPone:      { trazo: '#9c4a2b', grosor: 0.3 },
 };
 
 function dibujarTrazosPdf(hoja, trazos, mx, my, mm, { giro, caja: [x, y, u, v] }) {
@@ -179,6 +183,13 @@ export function dibujarPlantaEnPdf(hoja, piso, { origX, origY, escala, papel, an
   }
   hoja.restaurar();
 
+  const reforma = trazosReforma(piso, { muebles });
+  if (reforma.length) {
+    hoja.guardar();
+    dibujarTrazosPdf(hoja, reforma, mx, my, mm, EN_EJES);
+    hoja.restaurar();
+  }
+
   // 7. Cotas interiores por estancia (evitando obstáculos, arcos y rótulos)
   hoja.guardar();
   const tk = 1.0;
@@ -187,9 +198,9 @@ export function dibujarPlantaEnPdf(hoja, piso, { origX, origY, escala, papel, an
     if (e.parteDe) continue;
     const info = anotaciones.get(e.id);
     if (!info) continue;
-    for (const c of [info.cotas.horizontal, info.cotas.vertical]) {
+    for (const c of info.cotas.dibujadas) {
       // A 1:75 en un distribuidor no caben rótulo y cota: se lee antes el nombre.
-      if (c.metros < 0.7 || areaSolapeCajas(c.cajaTexto, info.etiqueta.caja) > 0.02) continue;
+      if (areaSolapeCajas(c.cajaTexto, info.etiqueta.caja) > 0.02) continue;
       if (c.angulo != null) { filas.push(c); continue; }
       const x0 = mx(c.p0[0]), y0 = my(c.p0[1]);
       const x1 = mx(c.p1[0]), y1 = my(c.p1[1]);

@@ -15,6 +15,7 @@ import {
   trazosEquipamiento,
   trazosMueble,
 } from './simbolos.js';
+import { EN_EJES, trazosReforma } from './reforma.js';
 
 export const NS_SVG = 'http://www.w3.org/2000/svg';
 export const ESCALA_SVG = 100;
@@ -62,6 +63,9 @@ const CLASE_ESTILO = {
   muebleTrazoSuave: 'pl-mueble-trazo-suave',
   planta: 'pl-planta',
   plantaHoja: 'pl-planta-hoja',
+  reformaQuita: 'pl-reforma-quita',
+  reformaMuro: 'pl-reforma-muro',
+  reformaPone: 'pl-reforma-pone',
 };
 
 function emitirTrazosSvg(g, trazos, { giro, caja: [x, y, u1, v] }) {
@@ -257,15 +261,23 @@ export function construirCapasPlano(piso, {
   }
   raiz.append(capaHuecos);
 
+  // Reforma: lo que se quita, a trazos finos; lo nuevo, con el contorno de color
+  const reforma = miniatura ? [] : trazosReforma(piso);
+  if (reforma.length) {
+    const capa = elSvg('g', { class: 'pl-capa-reforma' });
+    emitirTrazosSvg(capa, reforma.filter((t) => !t.mueble), EN_EJES);
+    raiz.append(capa);
+    emitirTrazosSvg(capaMuebles, reforma.filter((t) => t.mueble), EN_EJES);
+  }
+
   // 7. Cotas interiores por estancia (evitando obstáculos, arcos y rótulos)
   const capaCotas = elSvg('g', { class: 'pl-capa-cotas' });
   if (conCotas && anotaciones) {
-    const grupos = [...anotaciones].map(([id, { cotas }]) => [id, [cotas.horizontal, cotas.vertical]]);
+    const grupos = [...anotaciones].map(([id, { cotas }]) => [id, cotas.dibujadas]);
     grupos.push([null, cadenas(piso)]);
     for (const [id, cotas] of grupos) {
       const ge = elSvg('g', { class: 'pl-cotas-espacio', 'data-espacio': id });
       for (const c of cotas) {
-        if (id && c.metros < 0.7) continue;
         const rot = c.angulo ?? (c.eje === 'y' ? -90 : 0);
         const [x0, y0] = c.p0, [x1, y1] = c.p1;
         const [tx, ty] = c.textoPos;

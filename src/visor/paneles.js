@@ -7,7 +7,7 @@ import { num, cmMargen } from '../nucleo/piso.js';
 function superficies(piso) {
   const {filas,totalInterior,totalTabla} = piso.superficies();
   const margen = piso.datos.fuentes.plano.margen;
-  const fila = (nombre,a,b) => '<tr><th scope="row">'+nombre+'</th><td>'+num(a)+'</td><td>'+num(b)+'</td><td>'+
+  const fila = (nombre,a,b) => '<tr><th scope="row">'+nombre+'</th><td>'+num(a)+'</td><td>'+(b?num(b):'—')+'</td><td>'+
     (a-b>=.005?'+':'')+num(Math.abs(a-b)<.005?0:a-b)+'</td></tr>';
   return `<p class="precaucion">${t('fiabilidad')}</p>
     <table><caption>${t('comparacion')}</caption>

@@ -18,6 +18,7 @@ import {
   trazosEquipamiento,
   trazosMueble,
 } from '../plano/simbolos.js';
+import { EN_EJES, trazosReforma, nombreReforma } from '../plano/reforma.js';
 
 const t = (clave, datos = {}) =>
   (textosExp[clave] ?? clave).replace(/\{(\w+)\}/g, (_, k) => datos[k] ?? `{${k}}`);
@@ -136,7 +137,7 @@ function emitirTexto(w, capa, x, y, altura, contenido, handlePropietario, {
   if (vAlign !== 0) w.par(73, vAlign);
 }
 
-const ESTILOS_DISCONTINUOS_CAD = new Set(['muebleAlto', 'huecoAparato', 'armarioBarra', 'alfombraBorde']);
+const ESTILOS_DISCONTINUOS_CAD = new Set(['muebleAlto', 'huecoAparato', 'armarioBarra', 'alfombraBorde', 'reformaQuita']);
 
 function emitirElipsePoli(w, capa, cx, cy, rx, ry, handlePropietario, opts = {}) {
   const pasos = 24;
@@ -189,8 +190,7 @@ function construirCotasDxf(piso, anotaciones) {
     if (e.parteDe) continue;
     const info = anotaciones.get(e.id);
     if (!info) continue;
-    for (const c of [info.cotas.horizontal, info.cotas.vertical]) {
-      if (c.metros < 0.7) continue;
+    for (const c of info.cotas.dibujadas) {
       if (c.angulo != null) { cotas.push(girada(c)); continue; }
       cotas.push({
         p1: [c.p0[0], cadY(c.p0[1])],
@@ -462,6 +462,7 @@ export function exportarDXF(piso, { muebles = false, medidas = [], nombre = '', 
     { nombre: 'TEXTOS', color: 7, lt: 'Continuous', lw: 18 },
     { nombre: 'COTAS', color: 5, lt: 'Continuous', lw: 15 },
     { nombre: 'MEDIDAS', color: 1, lt: 'Continuous', lw: 25 },
+    ...(piso.datos.reforma ? [{ nombre: 'REFORMA', color: 30, lt: 'Continuous', lw: 25 }] : []),
   ];
   w.par(0, 'TABLE'); w.par(2, 'LAYER'); w.par(5, hTblLayer); w.par(330, '0');
   w.par(100, 'AcDbSymbolTable'); w.par(70, capas.length);
@@ -649,6 +650,10 @@ export function exportarDXF(piso, { muebles = false, medidas = [], nombre = '', 
     }
   }
 
+  // Lo que cambia la reforma, en su propia capa
+  const reforma = trazosReforma(piso, { muebles });
+  if (reforma.length) emitirTrazosCad(w, 'REFORMA', reforma, hRecMS, EN_EJES);
+
   // 6. Textos de estancias (nombre, superficie y altura en posición automática libre)
   for (const e of piso.datos.espacios) {
     const area = piso.superficie(e.id);
@@ -717,9 +722,10 @@ export function exportarDXF(piso, { muebles = false, medidas = [], nombre = '', 
 
   // 9. Aviso de fiabilidad y notas técnicas en TEXTOS debajo del plano
   const yAviso = cadY(maxY) - 0.75;
-  const etiquetaEstado = prop.hayPropuesta
-    ? (prop.nombre ? `${t('pdf.propuesta')}: ${prop.nombre}` : t('pdf.propuesta'))
-    : t('pdf.estadoActual');
+  const etiquetaEstado = [
+    nombreReforma(piso),
+    prop.hayPropuesta && (prop.nombre ? `${t('pdf.propuesta')}: ${prop.nombre}` : t('pdf.propuesta')),
+  ].filter(Boolean).join(' — ') || t('pdf.estadoActual');
   emitirTexto(w, 'TEXTOS', minX, yAviso, 0.22, `${piso.datos.proyecto.nombre} — ${etiquetaEstado}`, hRecMS);
   emitirTexto(w, 'TEXTOS', minX, yAviso - 0.34, 0.16, t('aviso.titulo'), hRecMS, { color: 1 });
   emitirTexto(w, 'TEXTOS', minX, yAviso - 0.62, 0.13, t('aviso.cuerpo'), hRecMS);
