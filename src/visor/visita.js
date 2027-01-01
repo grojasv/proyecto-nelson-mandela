@@ -106,11 +106,12 @@ export function crearVisita(piso, reducido, avisar) {
       const q = ruta[0], d = distancia(v.p,q);
       const girar = giro(v.rumbo,rumboA(v.p,q));
       const guiado = v.modo === 'recorrido' || !!orientar;
-      if (guiado && d > .035) {
-        v.rumbo += limitar(girar,-1.8*dt,1.8*dt);
+      const llegando = !!orientar && ruta.length===1 && d < 1; // en el último metro ya se mira a lo que se viene a ver, no a la pared de enfrente
+      if (guiado && (d > .035 || llegando)) {
+        v.rumbo += limitar(llegando ? giro(v.rumbo,rumboA(v.p,orientar)) : girar,-1.8*dt,1.8*dt);
         v.cabeceo += (inclinacion-v.cabeceo)*Math.min(1,dt*4);
       }
-      const objetivo = guiado && Math.abs(girar)>1 && d>.035 ? .15 : 1.45;
+      const objetivo = guiado && !llegando && Math.abs(girar)>1 && d>.035 ? .15 : 1.45;
       velocidad += limitar(objetivo-velocidad,-5*dt,3*dt);
       const paso = Math.min(velocidad,ruta.length===1 ? Math.sqrt(5*d) : Infinity)*dt;
       const nueva = paso >= d ? q : v.p.map((x,i)=>x+(q[i]-x)*paso/d);

@@ -337,7 +337,7 @@
         "mueble-tv": {"caja": [4.06, 3.84, 5.82, 4.24]},
         "parada-entrada": { "en": [0.6, -1.2], "mira": [3.5, -0.3],"texto": "Entrada. Al fondo se abre el salón, unido a la cocina."},
         "parada-balcon": { "mira": [2.6, 2.5],"texto": "El salón desde el balcón, con la mesa alta y la cocina al fondo."},
-        "parada-cocina": {"en": [1, 0.95], "mira": [3.8, 3.2], "texto": "La cocina, abierta al salón. La mesa alta queda entre los dos."},
+        "parada-cocina": {"en": [1.3, 0.95], "mira": [3.8, 3.2], "texto": "La cocina, abierta al salón. La mesa alta queda entre los dos."},
         "parada-cocina-fondo": {"mira": [1.6, 0.2], "texto": "Los muebles nuevos, donde estaba la puerta al recibidor."}
       },
       "obra": {
@@ -349,7 +349,7 @@
         "pone": [
           "1,80 m de muebles de cocina donde estaba la puerta: bajos, encimera y altos, iguales a los actuales. Los bajos son unos 5 cm menos hondos, para que abra el frigorífico.",
           "Una tira de luz con enchufe bajo los muebles altos nuevos.",
-          "Una mesa alta suelta de 2,00 × 0,80 m, con taburetes a los dos lados. Se puede mover.",
+          "Una mesa alta suelta de 2,00 × 0,80 m, con cinco taburetes, a los dos lados. Se puede mover.",
           "Una junta limpia entre el gres y la madera."
         ],
         "queda": [
