@@ -59,6 +59,9 @@ export function carasVistas(cajas, tapan, clasificar, cortes = [[], [], []]) {
   return r;
 }
 
+/** Acabado de la pared de una estancia según hacia dónde mira: la del norte mira al sur, etc. */
+const paredDe = (e, [x, y]) => e.paredesDe?.[Math.abs(x) > Math.abs(y) ? (x > 0 ? 'oeste' : 'este') : y > 0 ? 'norte' : 'sur'] ?? e.paredes;
+
 /** Acabado de una pared justo delante de un punto: el de su estancia o, tras el falso techo y en los huecos, pintura. */
 export const clasePared = (piso, [x, y, z]) => { const e = piso.datos.espacios.find((k) => k.paredes === 'azulejo' && z < k.techo.z && dentroPoligono(k.poligono, x, y)); return e ? 'azulejo' : 'blanco'; };
 
@@ -101,8 +104,8 @@ export function ponerMuros(o, piso) {
   const cortes = [0, 1].map((k) => dentro.flatMap((e) => e.poligono.map((p) => p[k]))); cortes.push([]);
   const sala = (x, y) => dentro.find((e) => dentroPoligono(e.poligono, x, y));
   const huecoEn = (x, y, z) => datos.huecos.find((h) => dentroCaja(h.caja, x, y) && z > h.z[0] && z < h.z[1]);
-  const donde = ([x, y, z]) => {
-    const e = sala(x, y); if (e) return { e: e.id, sup: e.paredes };
+  const donde = ([x, y, z], n = [0, 0]) => {
+    const e = sala(x, y); if (e) return { e: e.id, sup: paredDe(e, n) };
     const h = huecoEn(x, y, z); if (h) return { e: h.une[0], sup: 'blanco', h };
     return { e: 'fuera', sup: 'fachada' };
   };
@@ -114,7 +117,7 @@ export function ponerMuros(o, piso) {
     }
   };
   const clase = ([x, y, z], n) => {
-    const d = donde([x, y, z]);
+    const d = donde([x, y, z], n);
     if (n[2] > 0) { // suelos
       if (Math.abs(z) < 0.01) return d.e === 'fuera' ? '' : `${d.e}|${piso.espacio.get(d.e).suelo}`;
       return d.e === 'fuera' ? 'fuera|canto' : `${d.e}|blanco`;
@@ -256,15 +259,26 @@ function frontera(celdas, z, cara, recortar = false) {
   }
 }
 
-// Una sola proyección métrica por paño. La carta rectangular del horno
-// puede contener muchos triángulos, sin repetir luz en los bordes interiores.
+// Una sola proyección métrica por paño, con sus cartas rectangulares para el horno. Una carta
+// puede llevar muchos triángulos y huecos dentro; si queda casi vacía (un anillo de rodapié, dos
+// trozos de pared alejados), se parte para no gastar mapa en aire.
+const LLENA = .55;
+/** Dirección del lado más largo de un contorno, siempre con el mismo sentido. */
+function direccionLarga(pol) {
+  let m = [0,0];
+  pol.forEach((p,i) => { const q = pol[(i+1)%pol.length], v = [q[0]-p[0],q[1]-p[1]]; if (Math.hypot(...v)>Math.hypot(...m)) m = v; });
+  const l = Math.hypot(...m)*(m[0]<-1e-6 || (Math.abs(m[0])<1e-6 && m[1]<0) ? -1 : 1);
+  return m.map(v=>v/l);
+}
 function paneles(o) {
   const grupos = new Map();
-  function agregar(q,n,uv,dens=1) {
+  /** largo: dirección en planta de una tira horizontal, para que su carta la siga. */
+  function agregar(q,n,uv,dens=1,largo=[1,0]) {
     const d = n.reduce((s,v,i) => s+v*q[0][i],0);
-    const clave = [o.ctx.id,o.ctx.espacio,o.ctx.capa,o.ctx.retirar,o.ctx.mostrar,o.ac.mat,...[...n,d].map(v => Math.round(v*1e6))].join('|');
-    if (!grupos.has(clave)) grupos.set(clave, { p:o.pieza(), dens, n, origen:q[0] });
-    const { p } = grupos.get(clave);
+    const u = n[2] ? [...largo,0] : [-n[1],n[0],0], v = n[2] ? [-largo[1],largo[0],0] : [0,0,1];
+    const clave = [o.ctx.id,o.ctx.espacio,o.ctx.capa,o.ctx.retirar,o.ctx.mostrar,o.ac.mat,...[...n,d,...largo].map(v => Math.round(v*1e6))].join('|');
+    if (!grupos.has(clave)) grupos.set(clave, { p:o.pieza(), dens, origen:q[0], u, v, celdas:[] });
+    const { p, origen, celdas } = grupos.get(clave), desde = p.pos.length/3;
     const vertice = v => o._v(p,v,n,...uv(v));
     const indices = q.map(vertice);
     if (n[2] && q.length>3) {
@@ -275,20 +289,39 @@ function paneles(o) {
       p.idx.push(...indices.slice(0,3));
       if (q.length===4) p.idx.push(indices[0],indices[2],indices[3]);
     }
+    const eje = e => q.map(c => e.reduce((s,k,j) => s+k*(c[j]-origen[j]),0)), a = eje(u), b = eje(v);
+    celdas.push({ desde, hasta:p.pos.length/3, x:Math.min(...a), X:Math.max(...a), y:Math.min(...b), Y:Math.max(...b),
+      area:Math.abs(a.reduce((s,x,i) => { const j=(i+1)%a.length; return s+x*b[j]-a[j]*b[i]; },0))/2 });
+  }
+  const unir = (r,c) => ({ x:Math.min(r.x,c.x), X:Math.max(r.X,c.X), y:Math.min(r.y,c.y), Y:Math.max(r.Y,c.Y) });
+  const marco = l => l.reduce(unir), ocupa = r => (r.X-r.x)*(r.Y-r.y);
+  /** Parte las celdas por donde más superficie de carta se ahorra, mientras compense. */
+  function partir(l) {
+    const total = ocupa(marco(l));
+    if (l.length<2 || l.reduce((s,c)=>s+c.area,0) > LLENA*total) return [l];
+    let mejor;
+    for (const k of ['X','Y']) {
+      const orden = [...l].sort((a,b) => a[k]-b[k]), tras = [];
+      for (let i=orden.length, r; i-->1;) tras[i] = r = r ? unir(r,orden[i]) : orden[i];
+      for (let i=1, r=orden[0]; i<orden.length; r=unir(r,orden[i++])) {
+        if (orden[i][k]-orden[i-1][k] < EPS) continue;
+        const area = ocupa(r)+ocupa(tras[i]);
+        if (!mejor || area<mejor.area) mejor = { area, orden, i };
+      }
+    }
+    return mejor && mejor.area<.9*total ? [...partir(mejor.orden.slice(0,mejor.i)),...partir(mejor.orden.slice(mejor.i))] : [l];
   }
   function cartas() {
-    for (const {p,dens,n,origen} of grupos.values()) {
+    for (const {p,dens,origen,u,v,celdas} of grupos.values()) {
       if (p.emite || !o.detalle) continue;
-      const u = n[2] ? [1,0,0] : [-n[1],n[0],0], v = n[2] ? [0,1,0] : [0,0,1];
-      const proyectar = e => {
-        const a = [];
-        for (let i=0; i<p.pos.length; i+=3) a.push(e.reduce((s,k,j) => s+k*(p.pos[i+j]-origen[j]),0));
-        return [Math.min(...a),Math.max(...a),a];
-      };
-      const [x,X,U] = proyectar(u), [y,Y,V] = proyectar(v), w = X-x, h = Y-y;
-      if (Math.max(w,h)<.3 || Math.min(w,h)<.004) continue;
-      const marco = [[x,y],[X,y],[X,Y],[x,Y]].map(([a,b]) => origen.map((k,i) => k+a*u[i]+b*v[i]));
-      p.cartas.push({ v:0, w,h,dens,marco, uv:U.map((a,i) => [(a-x)/w,(V[i]-y)/h]) });
+      for (const l of partir(celdas)) {
+        const {x,X,y,Y} = marco(l), w = X-x, h = Y-y;
+        if (Math.max(w,h)<.3 || Math.min(w,h)<.004) continue;
+        const esquinas = [[x,y],[X,y],[X,Y],[x,Y]].map(([a,b]) => origen.map((k,i) => k+a*u[i]+b*v[i]));
+        const vertices = l.flatMap(c => Array.from({ length:c.hasta-c.desde },(_,i) => c.desde+i));
+        const en = (e,i) => e.reduce((s,k,j) => s+k*(p.pos[i*3+j]-origen[j]),0);
+        p.cartas.push({ v:vertices[0], vertices, w, h, dens, marco:esquinas, uv:vertices.map(i => [(en(u,i)-x)/w,(en(v,i)-y)/h]) });
+      }
     }
   }
   return { agregar, cartas };
@@ -354,6 +387,8 @@ export function ponerPrismas(o,piso,exportar=false) {
       return piezas.find(s => h>s.z[0] && h<s.z[1]);
     });
   });
+  // La carta de un suelo sigue el lado más largo de su estancia: así las giradas no gastan esquinas.
+  const largos = new Map(datos.espacios.map(({id,poligono}) => [id,direccionLarga(poligono)]));
   frontera(columnas,z,(s,corte,q,n,mostrar) => {
     if (exportar && corte) return;
     const [x,y,h] = n.map((v,k) => q.reduce((a,p) => a+p[k],0)/q.length + v*.0001);
@@ -365,7 +400,7 @@ export function ponerPrismas(o,piso,exportar=false) {
     else if (s.suelo) sup = n[2]>0 ? s.umbral || e?.suelo || 'canto' : 'canto';
     else if (s.techo) sup = n[2]<0 ? 'techo' : 'canto';
     else if (n[2]) sup = n[2]<0 ? 'techo' : 'blanco';
-    else sup = !e || e.exterior ? 'fachada' : dentroPoligono(e.poligono,x,y) ? e.paredes : 'blanco';
+    else sup = !e || e.exterior ? 'fachada' : dentroPoligono(e.poligono,x,y) ? paredDe(e,n) : 'blanco';
     o.en({ id:exportar ? s.muro ?? s.id ?? s.e?.id ?? sup : sup, espacio, capa, retirar:s.retirar, mostrar });
     if (s.tipo==='losa' && !corte) o.con('liso',ac[sup]?.color ?? '#d9d5cd',.9);
     else acabado(o,sup,ac,corte ? .75 : 0);
@@ -373,7 +408,9 @@ export function ponerPrismas(o,piso,exportar=false) {
       const [a,b] = e?.giro ? aLocal(e,p) : p;
       return ac[sup]?.sentido === 'x' ? [b,a] : [a,b];
     } : ([a,b,c]) => [b*n[0]-a*n[1],c];
-    panel.agregar(q,n,uv,espacio==='fuera' ? .15 : 1);
+    // La azotea y la cara de abajo del forjado no se ven nunca: solo tapan la luz.
+    const oculta = n[2] && (q[0][2]<=-F || q[0][2]>=H+F);
+    panel.agregar(q,n,uv,oculta ? .03 : espacio==='fuera' ? .15 : 1,n[2] && e ? largos.get(e.id) : undefined);
   },!exportar);
   o.en({ retirar:undefined, mostrar:undefined });
   panel.cartas();
@@ -383,7 +420,7 @@ export function ponerPrismas(o,piso,exportar=false) {
 // Se recorta la unión de las bandas de rodapié contra las estancias y los
 // obstáculos. Así el inglete queda cerrado también en una esquina oblicua.
 function zocalos(o,piso) {
-  const {datos} = piso, g = .012, alto = datos.alturas.zocalo.valor;
+  const {datos} = piso, g = .012, {valor:alto, acabado:sup} = datos.alturas.zocalo;
   const salas = datos.espacios.filter(e => (datos.acabados[e.suelo]?.textura ?? e.suelo)==='roble' && !e.parteDe);
   if (!salas.length || !alto) return;
   const paredes = piso.solidos.filter(s => s.z[0]<alto && s.z[1]>0).map(s => s.poligono);
@@ -405,8 +442,11 @@ function zocalos(o,piso) {
   frontera(c,[0,alto],(e,_,q,n) => {
     if (n[2]<0) return;
     if (!n[2] && paredes.some(p => dentroPoligono(p,...[0,1].map(k => (q[0][k]+q[1][k])/2+n[k]*1e-5)))) return;
-    o.en({ id:'zocalo', espacio:e.id, capa:'fijo' }).con('liso', datos.acabados.lacadoBlanco?.color ?? '#f4f4f2', .45);
-    panel.agregar(q,n,([x,y])=>[x,y]);
+    // La tira de arriba sigue su tramo de pared: ahí van la veta de la madera y la carta de luz.
+    const t = n[2] ? direccionLarga(q) : [-n[1],n[0]];
+    o.en({ id:'zocalo', espacio:e.id, capa:'fijo' });
+    if (sup) acabado(o,sup,datos.acabados); else o.con('liso', datos.acabados.lacadoBlanco?.color ?? '#f4f4f2', .45);
+    panel.agregar(q,n,([x,y,z])=>[n[2] ? y*t[0]-x*t[1] : z, x*t[0]+y*t[1]],1,n[2] ? t : undefined);
   });
   panel.cartas();
 }

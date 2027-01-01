@@ -55,7 +55,7 @@ const TIPOS = {
     o.redonda([0.02, 0.02, z0], [W - 0.02, D - 0.05, z0 + 0.13], 0.03);
     o.redonda([0.01, 0, z0 + 0.02], [W - 0.01, 0.2, H - 0.12], 0.06, { inflar: 0.006 }); // respaldo
     for (const a of [0, W - br]) o.redonda([a, 0.01, z0 + 0.01], [a + br, D - 0.03, 0.6], 0.055, { inflar: 0.008 });
-    const n = 2, w = (W - 2 * br) / n;
+    const n = Math.max(2, Math.round((W - 2 * br) / 0.95)), w = (W - 2 * br) / n;
     for (let k = 0; k < n; k++) {
       const a = br + k * w;
       o.redonda([a + 0.004, 0.18, z0 + 0.12], [a + w - 0.004, D, asiento + 0.02], 0.055, { inflar: 0.018, paso: 0.1, forma: (p) => [p[0], p[1], p[2] + 0.006 * ruido(p[0] * 7, p[1] * 7, 3)] });
@@ -210,10 +210,36 @@ const TIPOS = {
   },
 };
 
+Object.assign(TIPOS, {
+  taburete(o, W, D, H) { // asiento de roble y cuatro patas negras finas con reposapiés
+    const g = 0.03, c = [W / 2, D / 2], r = 0.055, ds = (z, k) => anillo(c[0], c[1], z, (W / 2 - 0.02) * k, (D / 2 - 0.02) * k, 32, 3.6);
+    o.con(...ROBLE); o.anillos([ds(H - g, 0.93), ds(H - g * 0.55, 1), ds(H - 0.005, 0.995), ds(H, 0.965)], { tapas: [true, false] });
+    const t = ds(H, 0.965), v = (i, j) => (j ? [...c, H] : t[i % 32]); o.rejilla(32, 1, v, { cierraU: true, normal: () => [0, 0, 1], uv: (i, j) => [v(i, j)[1], v(i, j)[0]] }); // la veta, de lado a lado
+    const e = [[r, r], [W - r, r], [W - r, D - r], [r, D - r]], pie = ([a, b], z) => { const k = 1 - z / H; return [a + Math.sign(a - c[0]) * (r - 0.012) * k, b + Math.sign(b - c[1]) * (r - 0.012) * k, z]; };
+    o.con(...NEGRO); for (const p of e) o.cilindro(pie(p, 0), pie(p, H - g + 0.002), 0.0085, 0.0085, 8);
+    const zr = H * 0.32, q = e.map((p) => pie(p, zr)); q.forEach((p, i) => o.cilindro(p, q[(i + 1) % 4], 0.0065, 0.0065, 6, { tapas: false }));
+    const s = e.map((p) => pie(p, H - g - 0.008)); s.forEach((p, i) => o.cilindro(p, s[(i + 1) % 4], 0.0065, 0.0065, 6, { tapas: false }));
+  },
+  mesaAlta(o, W, D, H) { // tablero de roble sobre bastidor negro; sin travesaños abajo, para que los taburetes entren
+    const g = 0.03, p = 0.016, m = 0.05; o.con(...ROBLE); o.redonda([0, 0, H - g], [W, D, H], 0.006, { seg: 2, paso: 0.25 });
+    o.con(...NEGRO); for (const a of [m, W - m]) for (const b of [m, D - m]) o.redonda([a - p, b - p, 0], [a + p, b + p, H - g], 0.003, { seg: 1, paso: 0.3, veta: 'c' });
+    for (const b of [m, D - m]) o.caja([m + p, b - 0.01, H - g - 0.045], [W - m - p, b + 0.01, H - g], { sin: ['-a', '+a', '+c'] }); for (const a of [m, W - m]) o.caja([a - 0.01, m + p, H - g - 0.045], [a + 0.01, D - m - p, H - g], { sin: ['-b', '+b', '+c'] });
+    o.con('liso', '#e3ddd1', 0.5); o.torno([W * 0.5, D * 0.5, H], [[0, 0.004], [0.05, 0], [0.06, 0.006], [0.12, 0.035], [0.15, 0.065], [0.146, 0.067], [0.11, 0.04], [0.05, 0.013], [0, 0.011]], 32);
+  },
+  comoda(o, W, D, H) { // cajones blanco roto, tapa y patas de roble, uñero corrido entre cajones
+    const z0 = 0.13, g = 0.02, f = Math.max(2, Math.round((H - z0) / 0.22)), n = Math.max(1, Math.round(W / 0.75)), h = (H - g - z0) / f, w = W / n;
+    o.con(...ROBLE); for (const a of [0.07, W - 0.07]) for (const b of [0.06, D - 0.07]) pata(o, a, b, 0, z0 + 0.005, 0.012, 0.019, (a < W / 2 ? -1 : 1) * 0.02, b < D / 2 ? 0 : 0.015);
+    o.redonda([0, 0, H - g], [W, D, H], 0.005, { seg: 2, paso: 0.25, veta: 'a' });
+    o.con('liso', '#ece9e3', 0.55); o.caja([0.002, 0, z0], [W - 0.002, D - 0.024, H - g], { sin: ['+c', '+b'] }); o.con('liso', '#8f8a81', 0.8); o.caja([0.003, D - 0.026, z0 + 0.002], [W - 0.003, D - 0.024, H - g], { sin: ['-a', '+a', '-b', '-c', '+c'] });
+    o.con('liso', '#f0ede7', 0.5); for (let j = 0; j < f; j++) for (let i = 0; i < n; i++) o.redonda([i * w + 0.002, D - 0.023, z0 + j * h + 0.0015], [(i + 1) * w - 0.002, D - 0.004, z0 + (j + 1) * h - 0.016], 0.003, { seg: 1, paso: 0.3 });
+    jarron(o, W * 0.2, D * 0.5, H, 0.85); libros(o, W * 0.72, D * 0.5, H, 2, 2);
+  },
+});
+
 export function ponerMuebles(o, piso) {
   for (const q of piso.datos.muebles) {
     const f = TIPOS[q.tipo]; if (!f) { console.warn('Mueble sin dibujo: ' + q.tipo); continue; }
     o.en({ id: q.id, espacio: q.espacio, capa: 'mueble' });
-    o.objeto(q.caja, q.frente, q.z[0], (W, D) => f(o, W, D, q.z[1] - q.z[0], q));
+    o.objeto(q.caja, q.frente, q.z[0], (W, D) => f(o, W, D, q.z[1] - q.z[0], q), q.giro ?? 0);
   }
 }

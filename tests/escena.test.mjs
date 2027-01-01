@@ -229,7 +229,8 @@ test('la envolvente girada es estanca con techo y sin él, sin caras duplicadas'
   for (const c of cartas.filter(c=>c.marco)) c.uv.forEach(([u,v],i)=>{
     const [a,b,,d] = c.marco;
     const q = a.map((k,j)=>k+u*(b[j]-k)+v*(d[j]-k));
-    assert.ok(largo(resta(q,c.pieza.pos.slice(3*i,3*i+3)))<1e-6);
+    const k = c.vertices[i];
+    assert.ok(largo(resta(q,c.pieza.pos.slice(3*k,3*k+3)))<1e-6);
   });
 });
 
@@ -266,7 +267,7 @@ test('La Femu: techos de exteriores, lamas en x y las dos hojas con travesaño',
   }
   const suelo = o.piezas.find(q=>q.mat==='maderaMiel' && q.espacio==='estar');
   assert.ok(suelo);
-  assert.deepEqual(suelo.uv.slice(0,2),[suelo.pos[1],suelo.pos[0]]);
+  assert.deepEqual(suelo.uv.slice(0,2),femu.acabados.maderaMiel.sentido==='x' ? [suelo.pos[1],suelo.pos[0]] : suelo.pos.slice(0,2));
   assert.ok(o.piezas.some(q=>q.mat==='robleMiel' && q.id==='puerta-cocina'));
   for (const h of femu.huecos.filter(h=>h.esquina)) {
     const vidrios = o.piezas.filter(q=>q.id===h.id && q.mat==='vidrio');

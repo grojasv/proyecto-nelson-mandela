@@ -131,7 +131,7 @@ export async function crearEscena(piso, { renderer, calidad = 'alta', alProgresa
       if (!p.luz || !conLuz) { for (let i = 0; i < n; i++) uvl[(p.base + i) * 3 + 2] = -1; continue; }
       for (let i = 0; i < n; i++) {
         const c = p.luz.carta[i], v = p.base + i;
-        if (c >= 0) { if (!conMapa(atlas)) { uvl[v * 3 + 2] = -1; continue; } const [a, b] = uvCarta(sitio[atlas], c, partes[atlas].cartas[c].uv?.[i] ?? p.luz.esquina[i], lado(atlas)); uvl.set([a, b, 1], v * 3); continue; }
+        if (c >= 0) { if (!conMapa(atlas)) { uvl[v * 3 + 2] = -1; continue; } const [a, b] = uvCarta(sitio[atlas], c, p.luz.uv?.[i] ?? p.luz.esquina[i], lado(atlas)); uvl.set([a, b, 1], v * 3); continue; }
         if (!conVert(atlas)) { uvl[v * 3 + 2] = -1; continue; }
         const s = p.luz.suelto[i] * 3, A = vert[atlas === 'fijo' ? 'fijo-vacio' : atlas]; luz.set(A.subarray(s, s + 3), v * 3); luz2?.set(vert['fijo-amueblado'].subarray(s, s + 3), v * 3);
       }

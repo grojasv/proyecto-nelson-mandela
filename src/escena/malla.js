@@ -32,7 +32,10 @@ export function repartir(piezas) {
     if (!a || p.emite || SIN_LUZ.has(p.mat)) continue;
     const n = p.pos.length / 3, libre = new Uint8Array(n).fill(1);
     p.luz = { carta: new Int32Array(n).fill(-1), esquina: new Uint8Array(n), suelto: new Int32Array(n).fill(-1) };
-    for (const c of p.cartas) { for (let k = 0; k < (c.uv?.length ?? 4); k++) { p.luz.carta[c.v + k] = a.cartas.length; if (!c.uv) p.luz.esquina[c.v + k] = k; libre[c.v + k] = 0; } a.cartas.push({ ...c, pieza: p }); }
+    for (const c of p.cartas) { // cuatro esquinas o, en los paños de los muros oblicuos, los vértices que diga la carta con su sitio en ella
+      for (let k = 0; k < (c.vertices?.length ?? 4); k++) { const i = c.vertices?.[k] ?? c.v + k; p.luz.carta[i] = a.cartas.length; if (c.uv) (p.luz.uv ??= [])[i] = c.uv[k]; else p.luz.esquina[i] = k; libre[i] = 0; }
+      a.cartas.push({ ...c, pieza: p });
+    }
     for (let i = 0; i < n; i++) if (libre[i]) { p.luz.suelto[i] = a.n++; a.sueltos.push(p, i); }
   }
   return r;
