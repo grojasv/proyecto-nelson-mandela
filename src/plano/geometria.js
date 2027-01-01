@@ -1,7 +1,7 @@
 // Geometría arquitectónica 2D derivada de src/nucleo/piso.js (sin DOM, sin medidas fijas).
 // Usada por el plano interactivo SVG, la miniatura de portada, el DXF y el PDF a escala 1:50.
 import { cadenas } from './cadenas.js';
-import { escuadrar, luzEntreCaras } from './luces.js';
+import { escuadrar, esquinaAlineada, luzEntreCaras } from './luces.js';
 import { aLocal, aPlano, planta, alBorde, dentroPoligono, num } from '../nucleo/piso.js';
 
 export const Z_CORTE_PLANTA = 1.2;
@@ -377,15 +377,7 @@ export function ajustarPuntoAIman2D(mundoX, mundoY, imanes, caras = [], {
     const d = Math.hypot(q.p[0] - mundoX, q.p[1] - mundoY), v = q.jamba ? d - radioEsquina * 0.1 : d;
     if (d < radioEsquina && v < valor) { valor = v; dEsq = d; mejorEsq = q; }
   }
-  if (desde && mejorEsq) {
-    const dx = Math.abs(mejorEsq.p[0] - desde[0]), dy = Math.abs(mejorEsq.p[1] - desde[1]);
-    const largo = dx > dy ? 0 : 1, corto = 1 - largo, torcida = Math.min(dx, dy);
-    if (torcida > 0.005 && torcida < 0.3 && Math.max(dx, dy) > 0.4) {
-      // misma jamba, otra cara del muro: solo cambia en el sentido del grueso
-      const recta = imanes.find((q) => Math.abs(q.p[largo] - mejorEsq.p[largo]) <= 0.005 && Math.abs(q.p[corto] - desde[corto]) <= 0.005);
-      if (recta && Math.hypot(recta.p[0] - mundoX, recta.p[1] - mundoY) < radioEsquina) mejorEsq = recta;
-    }
-  }
+  if (desde && mejorEsq) mejorEsq = esquinaAlineada(desde, mejorEsq, caras, imanes, [mundoX, mundoY], radioEsquina);
 
   let mejorCara = null, dCara = radioCara;
   for (const c of caras) {
@@ -619,6 +611,20 @@ function arcosPuertas(piso) {
   return arcos;
 }
 
+function giroEstancia(pol, muros) {
+  let giro = 0, largo = 0;
+  pol.forEach(([x, y], i) => {
+    const [u, v] = pol[(i + 1) % pol.length], dx = u - x, dy = v - y;
+    const l = Math.hypot(dx, dy);
+    if (Math.min(Math.abs(dx), Math.abs(dy)) < 1e-6 || l <= largo) return;
+    largo = l;
+    const a = Math.atan2(dy, dx) * 180 / Math.PI;
+    giro = a - 90 * Math.round(a / 90);
+  });
+  // Las coordenadas de los vértices se redondean al milímetro en los datos.
+  return giro ? muros.find(m => m.giro && Math.abs(m.giro - giro) < 0.05)?.giro ?? giro : 0;
+}
+
 function franjasMaximas(pol, eje) {
   const coords = [...new Set(pol.map((p) => p[eje === 'x' ? 1 : 0]))].sort((a, b) => a - b);
   const todas = [];
@@ -757,10 +763,11 @@ export function disponerAnotaciones(piso, { incluirMuebles = true } = {}) {
 
   for (const q of piso.datos.equipamiento) {
     if (EQ_NO_BLOQUEA.has(q.tipo)) continue;
+    const poligono = planta(q);
     const esDucha = q.tipo === 'platoDucha';
     const esSanitario = q.tipo === 'inodoro' || q.tipo === 'lavabo' || q.tipo === 'fregadero' || q.tipo === 'placa';
     obsTodos.push({
-      caja: cajaPoligono(planta(q)),
+      caja: cajaPoligono(poligono), poligono,
       tipo: 'equipamiento',
       pesoLinea: esDucha ? 2.5 : esSanitario ? 40 : 18,
       pesoTexto: esDucha ? 12 : esSanitario ? 45 : 22,
@@ -768,9 +775,10 @@ export function disponerAnotaciones(piso, { incluirMuebles = true } = {}) {
   }
   if (incluirMuebles) {
     for (const m of piso.datos.muebles) {
+      const poligono = planta(m);
       const esAlfombra = m.tipo === 'alfombra';
       obsTodos.push({
-        caja: cajaPoligono(planta(m)),
+        caja: cajaPoligono(poligono), poligono,
         tipo: esAlfombra ? 'alfombra' : 'mueble',
         pesoLinea: esAlfombra ? 0.3 : 12,
         pesoTexto: esAlfombra ? 0.4 : 16,
@@ -795,11 +803,22 @@ export function disponerAnotaciones(piso, { incluirMuebles = true } = {}) {
     const obs = obsTodos.filter((o) => areaSolapeCajas(o.caja, cajaBusca) > 0);
     const arcos = arcosTodos.filter((a) => areaSolapeCajas(a.caja, cajaBusca) > 0);
 
-    const { maxLen: maxH, franjas: franjasH } = franjasMaximas(pol, 'x');
-    const { maxLen: maxV, franjas: franjasV } = franjasMaximas(pol, 'y');
-
-    const candsH = generarCandidatosCota(pol, 'x', franjasH, obs, arcos);
-    const candsV = generarCandidatosCota(pol, 'y', franjasV, obs, arcos);
+    // Buscar las dos cotas en los ejes de la pared oblicua más larga.
+    // El nombre se conserva horizontal, también en la lámina impresa.
+    const giro = giroEstancia(pol, piso.datos.muros);
+    const marco = { caja: cajaEsp, giro };
+    const local = p => aLocal(marco, p);
+    const cajaLocal = caja => giro ? cajaPoligono(planta({ caja }).map(local)) : caja;
+    const contorno = giro ? pol.map(local) : pol;
+    const obstaculos = giro ? obs.map(o => ({ ...o, caja: cajaPoligono(o.poligono.map(local)) })) : obs;
+    const barridos = giro ? arcos.map(o => {
+      const [bx, by] = local([o.bx, o.by]);
+      return { ...o, bx, by, caja: cajaLocal(o.caja) };
+    }) : arcos;
+    const { maxLen: maxH, franjas: franjasH } = franjasMaximas(contorno, 'x');
+    const { maxLen: maxV, franjas: franjasV } = franjasMaximas(contorno, 'y');
+    const candsH = generarCandidatosCota(contorno, 'x', franjasH, obstaculos, barridos);
+    const candsV = generarCandidatosCota(contorno, 'y', franjasV, obstaculos, barridos);
 
     const area = piso.superficie(e.id);
     const compacto = maxH < 1.55 || maxV < 1.25;
@@ -870,7 +889,7 @@ export function disponerAnotaciones(piso, { incluirMuebles = true } = {}) {
     // Optimización conjunta: rótulo + cota horizontal + cota vertical
     let mejor = null;
     for (const et of topEtiq) {
-      const etExp = expandirCaja(et.caja, 0.05);
+      const etExp = cajaLocal(expandirCaja(et.caja, 0.05));
       for (const ch of listaH) {
         let pen = et.score + ch.score;
         if (ch.metros >= 0.7) {
@@ -906,6 +925,12 @@ export function disponerAnotaciones(piso, { incluirMuebles = true } = {}) {
     const segH = segsH.find(([a, b]) => mejor.et.x >= a - 0.02 && mejor.et.x <= b + 0.02) ?? [ex0, ex1];
     const segsV = segmentosEnLinea(pol, 'y', mejor.et.x);
     const segV = segsV.find(([a, b]) => mejor.et.y >= a - 0.02 && mejor.et.y <= b + 0.02) ?? [ey0, ey1];
+    const alPlano = c => ({
+      p0: aPlano(marco, c.p0), p1: aPlano(marco, c.p1), metros: c.metros,
+      eje: c.eje, ladoTexto: c.ladoTexto, textoPos: aPlano(marco, c.textoPos),
+      cajaTexto: giro ? cajaPoligono(planta({ caja: c.cajaTexto }).map(p => aPlano(marco, p))) : c.cajaTexto,
+      ...(giro && { angulo: giro + (c.eje === 'x' ? 0 : -90) }),
+    });
     resultado.set(e.id, {
       etiqueta: {
         x: mejor.et.x,
@@ -918,24 +943,8 @@ export function disponerAnotaciones(piso, { incluirMuebles = true } = {}) {
         sobreMueble: mejor.et.sobreMueble,
       },
       cotas: {
-        horizontal: {
-          p0: mejor.ch.p0,
-          p1: mejor.ch.p1,
-          metros: mejor.ch.metros,
-          eje: 'x',
-          ladoTexto: mejor.ch.ladoTexto,
-          textoPos: mejor.ch.textoPos,
-          cajaTexto: mejor.ch.cajaTexto,
-        },
-        vertical: {
-          p0: mejor.cv.p0,
-          p1: mejor.cv.p1,
-          metros: mejor.cv.metros,
-          eje: 'y',
-          ladoTexto: mejor.cv.ladoTexto,
-          textoPos: mejor.cv.textoPos,
-          cajaTexto: mejor.cv.cajaTexto,
-        },
+        horizontal: alPlano(mejor.ch),
+        vertical: alPlano(mejor.cv),
         ancho: mejor.ch.metros,
         largo: mejor.cv.metros,
       },

@@ -20,13 +20,13 @@ export function crearMedidas(piso,camara,plano,avisar,repintar) {
   }
   const enPlano = () => !$('plano2d').hidden;
   function paredPlano(p) {
-    plano.midiendo(true); plano.midiendo(false);
     tocar(p && [...p.slice(0,2),0]);
   }
   function cancelar() {
     ensayo = inicio = visible = null;
     $('mira').hidden = true;
     plano.midiendo(false);
+    plano.entreParedes(m.activa && paredes());
     if (m.activa && !paredes()) plano.midiendo(true);
     actualizar();
   }

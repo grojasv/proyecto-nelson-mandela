@@ -344,6 +344,7 @@ export function construirCapasPlano(piso, {
         'data-espacio': e.id,
         'data-cx': u(pt.x),
         'data-cy': u(pt.y),
+        'data-angulo': info.cotas.vertical.angulo,
         'data-libre-x0': u(lx0),
         'data-libre-y0': u(ly0),
         'data-libre-x1': u(lx1),
@@ -384,7 +385,7 @@ export function construirCapasPlano(piso, {
   }
   raiz.append(capaEtiquetas);
 
-  return { raiz, capaMuebles, capaSuelos, capaMuros, capaEtiquetas, capaCotas };
+  return { raiz, capaMuebles, capaSuelos, capaMuros, capaEtiquetas, capaCotas, anotaciones };
 }
 
 /** Genera un SVG autónomo en miniatura del plano arquitectónico para la portada. */

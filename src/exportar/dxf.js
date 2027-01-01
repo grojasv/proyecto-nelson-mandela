@@ -179,6 +179,9 @@ function emitirTrazosCad(w, capa, trazos, hMS, objeto) {
  */
 function construirCotasDxf(piso, anotaciones) {
   const cotas = [];
+  const cad = ([x, y]) => [x, -y];
+  const girada = c => ({ p1: cad(c.p0), p2: cad(c.p1), pos: cad(c.textoPos),
+    metros: c.metros, rot: -c.angulo, marcas: remates(c).map(par => par.map(cad)), interior: true });
 
   // Cotas interiores por estancia (evitando obstáculos, arcos y rótulos)
   for (const e of piso.datos.espacios) {
@@ -187,6 +190,7 @@ function construirCotasDxf(piso, anotaciones) {
     if (!info) continue;
     for (const c of [info.cotas.horizontal, info.cotas.vertical]) {
       if (c.metros < 0.7) continue;
+      if (c.angulo != null) { cotas.push(girada(c)); continue; }
       cotas.push({
         p1: [c.p0[0], cadY(c.p0[1])],
         p2: [c.p1[0], cadY(c.p1[1])],
@@ -202,9 +206,7 @@ function construirCotasDxf(piso, anotaciones) {
   // Cotas exteriores: ancho total, fondo total y cadena de huecos norte
   const filas = cadenas(piso, true);
   if (filas.length) {
-    const cad = ([x, y]) => [x, -y];
-    for (const c of filas) cotas.push({ p1: cad(c.p0), p2: cad(c.p1), pos: cad(c.textoPos),
-      metros: c.metros, rot: -c.angulo, marcas: remates(c).map(par => par.map(cad)), interior: true });
+    cotas.push(...filas.map(girada));
     return cotas;
   }
   const ext = cotasExteriores(piso);
@@ -719,7 +721,10 @@ export function exportarDXF(piso, { muebles = false, medidas = [], nombre = '', 
   emitirTexto(w, 'TEXTOS', minX, yAviso - 0.34, 0.16, t('aviso.titulo'), hRecMS, { color: 1 });
   emitirTexto(w, 'TEXTOS', minX, yAviso - 0.62, 0.13, t('aviso.cuerpo'), hRecMS);
   emitirTexto(w, 'TEXTOS', minX, yAviso - 0.88, 0.12, `${t('dxf.notaEscala')} ${t('dxf.notaNorte')}`, hRecMS, { color: 8 });
-  emitirTexto(w, 'TEXTOS', minX, yAviso - 1.12, 0.12, t('dxf.notaFuentes'), hRecMS, { color: 8 });
+  emitirTexto(w, 'TEXTOS', minX, yAviso - 1.12, 0.12, t('dxf.notaFuentes', {
+    foto: cmMargen(piso.datos.fuentes.foto.margen), plano: cmMargen(piso.datos.fuentes.plano.margen),
+    supuesto: cmMargen(piso.datos.fuentes.supuesto.margen),
+  }), hRecMS, { color: 8 });
   if (lineasNotasProp.length) {
     let yNota = yAviso - 1.48;
     emitirTexto(w, 'TEXTOS', minX, yNota, 0.14, t('pdf.notasPropuesta'), hRecMS, { color: 1 });

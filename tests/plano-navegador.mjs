@@ -14,7 +14,7 @@ import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
 
 await mkdir('capturas', { recursive: true });
-const server = await createServer({ server: { host: '127.0.0.1', port: 0 }, logLevel: 'error' });
+const server = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false }, logLevel: 'error' });
 let browser;
 
 try {
@@ -48,16 +48,16 @@ try {
 
   // Helper para proyectar coordenadas de mundo (metros) a píxeles de pantalla dentro del plano del visor
   const mundoAPx = (page, x, y) => page.evaluate(([mx, my]) => {
-    const svg = document.querySelector('#plano2d svg');
+    const svg = document.querySelector('.pl-svg');
     const q = new DOMPoint(mx * 100, my * 100).matrixTransform(svg.getScreenCTM());
     return [q.x, q.y];
   }, [x, y]);
 
   const comprobarEscalaExacta = async (page, contexto) => {
     const info = await page.evaluate(() => {
-      const m0 = document.querySelector('#plano2d .pl-escala-m0')?.textContent?.trim();
-      const mm = document.querySelector('#plano2d .pl-escala-mm')?.textContent?.trim();
-      const mf = document.querySelector('#plano2d .pl-escala-mf')?.textContent?.trim();
+      const m0 = document.querySelector('.pl-escala-m0')?.textContent?.trim();
+      const mm = document.querySelector('.pl-escala-mm')?.textContent?.trim();
+      const mf = document.querySelector('.pl-escala-mf')?.textContent?.trim();
       return { m0, mm, mf };
     });
     assert.equal(info.m0, '0', `${contexto}: marca 0`);
@@ -68,7 +68,7 @@ try {
 
   const comprobarRotulosDentro = async (page, contexto) => {
     const fallo = await page.evaluate(() => {
-      const svg = document.querySelector('#plano2d svg');
+      const svg = document.querySelector('.pl-svg');
       const problemas = [];
       for (const et of svg.querySelectorAll('.pl-etiqueta')) {
         if (getComputedStyle(et).display === 'none') continue;
@@ -92,6 +92,25 @@ try {
     assert.deepEqual(fallo, [], `${contexto}: rótulos fuera de su habitación`);
   };
 
+  // Los planos de los demás proyectos también se comprueban sin depender de la descarga 3D.
+  for (const { id } of indice.filter(p => p.id !== 'nelson-mandela')) {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const errores = [];
+    page.on('pageerror', e => errores.push(e.message));
+    await page.goto(`${baseUrl}herramientas/plano.html?proyecto=${encodeURIComponent(id)}`);
+    await page.waitForSelector('.pl-muro');
+    await page.locator('#btn-muebles').tap();
+    for (const [width, height] of [[390, 844], [844, 390], [1280, 800]]) {
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(300);
+      await comprobarEscalaExacta(page, id);
+      await comprobarRotulosDentro(page, id);
+      await page.screenshot({ scale: 'css', path: `capturas/plano-${id}-${width}x${height}.png` });
+    }
+    assert.deepEqual(errores, []);
+    await page.close();
+  }
+
   // 2. Móvil 360×640: toques reales en jambas puerta dormitorio 3 (sin zoom y con zoom), zoom al pulsar Medir, rótulos cortos, escala gráfica
   {
     const page = await browser.newPage({
@@ -112,7 +131,7 @@ try {
 
     // Verificar rótulos cortos sin m² a escala general en 360×640 y todos dentro de su habitación
     const etInfo = await page.evaluate(() => {
-      const svg = document.querySelector('#plano2d svg');
+      const svg = document.querySelector('.pl-svg');
       const visibles = [...svg.querySelectorAll('.pl-etiqueta')].filter((e) => getComputedStyle(e).display !== 'none');
       return {
         n: visibles.length,
@@ -221,7 +240,7 @@ try {
     });
     await page.waitForTimeout(430);
     const miraInfo = await page.evaluate(() => {
-      const svg = document.querySelector('#plano2d svg');
+      const svg = document.querySelector('.pl-svg');
       const rSvg = svg.getBoundingClientRect();
       const cruz = svg.querySelector('.pl-mira-cruz');
       const tallo = svg.querySelector('.pl-mira-tallo');

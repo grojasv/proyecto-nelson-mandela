@@ -7,7 +7,6 @@ import textosPlano from '../i18n/es/plano.js';
 import {
   cajaPiso,
   cajaPoligono,
-  cotasInterioresEspacio,
   puntoEntradaEspacio,
   puntosIman2D,
   carasIman2D,
@@ -37,7 +36,8 @@ export function crearPlano(contenedor, piso, {
   alIrA = null,
   alMedir = null,
 } = {}) {
-  const [minX, minY, maxX, maxY] = cajaPiso(piso, { acotar: true });
+  const [minX, minY, maxX, maxY] = cajaPiso(piso);
+  const conCotas = cajaPiso(piso, { acotar: true });
   const anchoPiso = maxX - minX;
   const altoPiso = maxY - minY;
   const imanes = puntosIman2D(piso);
@@ -56,7 +56,7 @@ export function crearPlano(contenedor, piso, {
     'aria-label': t('aria.plano'),
     preserveAspectRatio: 'xMidYMid meet',
   });
-  const { raiz: capas, capaMuebles, capaEtiquetas, capaCotas } = construirCapasPlano(piso, {
+  const { raiz: capas, capaMuebles, capaEtiquetas, capaCotas, anotaciones } = construirCapasPlano(piso, {
     miniatura: false,
     conMuebles: false,
     conCotas: true,
@@ -146,7 +146,7 @@ export function crearPlano(contenedor, piso, {
   let activoEspacio = null;
   let activoMuro = null;
   let activaMedidaId = null;
-  let modoMedir = false;
+  let modoMedir = false, medirLuz = false;
   let puntoA = null;
   let ultimoPuntoMira = null;
   let ultimoDedoMira = null;
@@ -308,9 +308,10 @@ export function crearPlano(contenedor, piso, {
 
       const wObjPx = wBase * (tamObjPx / BASE_TAM_ETIQUETA);
       const hObjPx = hBase * (tamObjPx / BASE_TAM_ETIQUETA);
+      const rot = libreWpx < wObjPx && libreHpx > wObjPx && !esActiva ? Number(el.dataset.angulo) || 0 : 0;
       const factorCabe = esActiva
         ? 1
-        : Math.min(1, (libreWpx - 2) / Math.max(1, wObjPx), (libreHpx - 2) / Math.max(1, hObjPx));
+        : Math.min(1, (libreWpx - 2) / Math.max(1, rot ? hObjPx : wObjPx), (libreHpx - 2) / Math.max(1, rot ? wObjPx : hObjPx));
       const tamFinalPx = tamObjPx * factorCabe;
 
       if (!esActiva && tamFinalPx < 7.3) {
@@ -320,8 +321,8 @@ export function crearPlano(contenedor, piso, {
       el.style.display = '';
 
       const esc = (tamFinalPx / BASE_TAM_ETIQUETA) / pxPorU;
-      const hw = (wBase * esc) / 2;
-      const hh = (hBase * esc) / 2;
+      const hw = (rot ? hBase : wBase) * esc / 2;
+      const hh = (rot ? wBase : hBase) * esc / 2;
       const margSvg = 1 / pxPorU;
 
       let x = cx;
@@ -339,7 +340,7 @@ export function crearPlano(contenedor, piso, {
         }
       }
 
-      el.setAttribute('transform', `translate(${f(x)} ${f(y)}) scale(${f(esc)})`);
+      el.setAttribute('transform', `translate(${f(x)} ${f(y)}) scale(${f(esc)})${rot ? ` rotate(${rot})` : ''}`);
       cajasEt.push({ el, x, y, hw, hh });
     }
 
@@ -386,8 +387,10 @@ export function crearPlano(contenedor, piso, {
     if (modoMedir) actualizarTextoBarraMedir(esCompactoAlto);
 
     const pad = esCompactoAlto ? 0.14 : 0.30;
-    const bw = anchoPiso + pad * 2;
-    const bh = altoPiso + pad * 2;
+    const [x0, y0, x1, y1] = Math.min(pxW / anchoPiso, pxH / altoPiso) >= 52
+      ? conCotas : [minX, minY, maxX, maxY];
+    const bw = x1 - x0 + pad * 2;
+    const bh = y1 - y0 + pad * 2;
 
     const m = esCompactoAlto ? 6 : 12;
     const mBot = esCompactoAlto ? 8 : 16;
@@ -429,8 +432,8 @@ export function crearPlano(contenedor, piso, {
       const fx = (c.izq + libreW / 2) / pxW;
       const fy = (c.arr + libreH / 2) / pxH;
       const vistaCand = {
-        x: (minX + maxX) / 2 - fx * vw,
-        y: (minY + maxY) / 2 - fy * vh,
+        x: (x0 + x1) / 2 - fx * vw,
+        y: (y0 + y1) / 2 - fy * vh,
         w: vw,
         h: vh,
       };
@@ -538,7 +541,7 @@ export function crearPlano(contenedor, piso, {
     return badge;
   }
 
-  function mostrarFichaEspacio(id, punto) {
+  function mostrarFichaEspacio(id) {
     const e = piso.espacio.get(id);
     if (!e) return;
     limpiarSeleccion({ repintar: false });
@@ -547,7 +550,7 @@ export function crearPlano(contenedor, piso, {
     aplicarVista();
 
     const area = piso.superficie(id);
-    const cotas = cotasInterioresEspacio(e);
+    const cotas = anotaciones.get(id)?.cotas;
     const fuente = e.exterior ? e.techo.fuente : 'plano';
     const margen = e.exterior ? e.techo.margen : (piso.datos.fuentes.plano?.margen ?? 0.04);
 
@@ -581,7 +584,7 @@ export function crearPlano(contenedor, piso, {
     };
     ponerDato(t('ficha.superficie'), `${num(area, 2)} m²`);
     ponerDato(t('ficha.altura'), e.techo.z !== null ? `${num(e.techo.z, 2)} m` : t('ficha.exterior'));
-    ponerDato(t('ficha.dimensiones'), `${num(cotas.ancho, 2)} × ${num(cotas.largo, 2)} m`);
+    if (cotas) ponerDato(t('ficha.dimensiones'), `${num(cotas.ancho, 2)} × ${num(cotas.largo, 2)} m`);
     ponerDato(t('ficha.fiabilidad'), t(`fuente.corta.${fuente}`));
 
     ficha.append(cab, dl);
@@ -616,7 +619,7 @@ export function crearPlano(contenedor, piso, {
     ficha.append(acciones);
     ficha.hidden = false;
 
-    alTocarEspacio?.(id, punto);
+    alTocarEspacio?.(id);
   }
 
   function mostrarFichaMuro(idMuro) {
@@ -1101,6 +1104,10 @@ export function crearPlano(contenedor, piso, {
         } else if (!gActual.movido) {
           confirmarPuntoMedida(ev, 0);
         }
+      } else if (medirLuz && !gActual.movido) {
+        const punto = clienteAMundo(ev.clientX, ev.clientY, 0);
+        const e = piso.espacioEn(...punto);
+        if (e) alTocarEspacio?.(e.id, punto);
       } else if (!gActual.movido) {
         const ahora = Date.now();
         const doble = ahora - ultimoToque.tiempo < 320 && Math.hypot(ev.clientX - ultimoToque.x, ev.clientY - ultimoToque.y) < 36;
@@ -1123,7 +1130,7 @@ export function crearPlano(contenedor, piso, {
             const med = medidasActuales.find((m) => (m.id ?? '') === idMed);
             if (med) mostrarFichaMedida(med);
           } else if (idMuro) mostrarFichaMuro(idMuro);
-          else if (idEspacio) mostrarFichaEspacio(idEspacio, clienteAMundo(ev.clientX, ev.clientY, 0));
+          else if (idEspacio) mostrarFichaEspacio(idEspacio);
           else limpiarSeleccion();
         }
       }
@@ -1170,6 +1177,7 @@ export function crearPlano(contenedor, piso, {
   ajustarCompleto();
 
   return {
+    entreParedes(si) { medirLuz = si; if (si) limpiarSeleccion(); },
     get muebles() { return capaMuebles.style.display !== 'none'; },
     ponerMuebles(bool) {
       capaMuebles.style.display = bool ? '' : 'none';

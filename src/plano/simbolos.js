@@ -1,7 +1,7 @@
 // Descripción única de símbolos arquitectónicos 2D (equipamiento fijo y mobiliario) en metros.
 // Compartida entre el plano SVG en pantalla, el PDF a escala 1:50 y el DXF 1:1. Sin DOM.
 
-import { aPlano, planta, alBorde } from '../nucleo/piso.js';
+import { aLocal, aPlano, planta, alBorde } from '../nucleo/piso.js';
 
 export const ORDEN_EQUIPAMIENTO = [
   'losa', 'encimera', 'muebleBajo', 'horno', 'huecoAparato', 'columna',
@@ -401,22 +401,37 @@ export function carpinteria(piso, { hueco: h, horizontal, cx, cy, grosor, hojas 
   const otra = piso.hueco.get(h.esquina);
   const distancia = t => alBorde(planta(otra), ...aPlano(h, punto(t, 0))).d;
   const esquina = otra && (distancia(a) < distancia(b) ? a : b);
+  // Los huecos se tocan por el borde, pero los vidrios se unen en el cruce de sus ejes.
+  let cruce = esquina;
+  if (otra) {
+    const [x0, y0, x1, y1] = otra.caja;
+    const eje = x1 - x0 > y1 - y0 ? [[x0, (y0 + y1) / 2], [x1, (y0 + y1) / 2]]
+      : [[(x0 + x1) / 2, y0], [(x0 + x1) / 2, y1]];
+    const [p, q] = eje.map(t => aLocal(h, aPlano(otra, t)));
+    const k = horizontal ? 0 : 1, delta = q[1 - k] - p[1 - k];
+    if (Math.abs(delta) > 1e-6) cruce = p[k] + (q[k] - p[k]) * ((horizontal ? cy : cx) - p[1 - k]) / delta;
+  }
   const montantes = new Set([a, b]);
   for (const o of hojas.length ? hojas : [{ a, b }]) {
     const d = o.offset ?? 0, s = Math.min(r / 3, o.tipo === 'corredera' ? 0.014 : 0.024);
-    l.push(trazo(o.a, d - s, o.b, d - s), trazo(o.a, d + s, o.b, d + s));
+    const inicio = esquina === a && o === hojas[0] ? cruce : o.a;
+    const fin = esquina === b && o === hojas.at(-1) ? cruce : o.b;
+    l.push(trazo(inicio, d - s, fin, d - s), trazo(inicio, d + s, fin, d + s));
     if (o.travesano) l.push(trazo(o.a, d, o.b, d, 'muebleAlto'));
     if (o.tipo === 'corredera') {
       const dir = (o.a + o.b) < a + b ? 1 : -1, m = (o.a + o.b) / 2;
       const punta = m + dir * 0.12, base = d + Math.sign(d) * Math.min(r / 2, 0.07);
       l.push(trazo(m - dir * 0.12, base, punta, base));
       for (const k of [-1, 1]) l.push(trazo(punta, base, punta - dir * 0.05, base + k * 0.03));
-    } else { montantes.add(o.a); montantes.add(o.b); }
+    } else {
+      if (inicio !== cruce) montantes.add(inicio);
+      if (fin !== cruce) montantes.add(fin);
+    }
   }
   for (const t of montantes) {
     if (t !== esquina) l.push(trazo(t, -r, t, r));
     else if (h.id < otra.id) {
-      const [px, py] = punto(t, 0);
+      const [px, py] = punto(cruce, 0);
       l.push(rect(px - 0.04, py - 0.04, 0.08, 0.08, 'equipoLleno'));
     }
   }

@@ -29,7 +29,7 @@ export default {
   'pdf.alturaFalso': 'Falso techo (vestíbulo, paso, cocina)',
   'pdf.alturaPrincipalPaso': 'Falso techo paso dormitorio principal',
   'pdf.alturaBanos': 'Falso techo baños',
-  'pdf.fiabilidadNota': 'Margen de cada punto. Entre dos puntos se suman en parte: con ±4 cm en cada uno, la distancia lleva ±6 cm.',
+  'pdf.fiabilidadNota': 'Margen de cada punto. Entre dos puntos se suman en parte: con ±{punto} cm en cada uno, la distancia lleva ±{distancia} cm.',
   'pdf.fiabilidad': 'Origen y fiabilidad de las medidas',
   'pdf.medidas': 'Medidas de la propuesta',
   'pdf.medidasVacio': 'Sin medidas adicionales en esta exportación.',
@@ -52,7 +52,7 @@ export default {
   'pdf.leyendaFalsoTecho': 'Falso techo',
   'dxf.notaEscala': 'Unidades: metros (1:1). Ejes: X derecha, Y arriba (fachada principal arriba).',
   'dxf.notaNorte': 'Norte geográfico no confirmado.',
-  'dxf.notaFuentes': 'Fuentes: Foto (±3 cm), Plano a escala (±4 cm), Supuesta (±10 cm).',
+  'dxf.notaFuentes': 'Fuentes: Foto (±{foto} cm), Plano a escala (±{plano} cm), Supuesta (±{supuesto} cm).',
   'dxf.diferenciaAltura': 'diferencia de altura {z} m',
   'dxf.falsoTecho': 'FALSO TECHO h={z}m',
 };

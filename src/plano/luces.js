@@ -13,7 +13,7 @@ function corte(p, dir, a, b) {
 }
 
 // También al tocar una esquina hay más de una dirección válida.
-export function escuadrar(desde, punto, caras, margen, cara) {
+function direcciones(desde, caras) {
   const ejes = [[1, 0], [0, 1]];
   for (const { a, b } of caras) {
     const [x, y] = resta(b, a), l = Math.hypot(x, y);
@@ -22,6 +22,11 @@ export function escuadrar(desde, punto, caras, margen, cara) {
     const d = corte(desde, v, a, b);
     if (d != null && Math.abs(d) < 0.005) ejes.push(u, v);
   }
+  return ejes;
+}
+
+export function escuadrar(desde, punto, caras, margen, cara) {
+  const ejes = direcciones(desde, caras);
   let mejor = punto;
   for (const dir of ejes) {
     const delta = resta(punto, desde);
@@ -33,13 +38,29 @@ export function escuadrar(desde, punto, caras, margen, cara) {
   return mejor;
 }
 
+// Al medir una jamba, la esquina del otro extremo ha de quedar en la misma cara.
+export function esquinaAlineada(desde, elegida, caras, imanes, toque, radio) {
+  const delta = resta(elegida.p, desde);
+  const ejes = direcciones(desde, caras).sort((a, b) => Math.abs(cruz(delta, a)) - Math.abs(cruz(delta, b)));
+  for (const dir of ejes) {
+    const desviacion = Math.abs(cruz(delta, dir));
+    if (desviacion <= 0.005) return elegida;
+    if (desviacion > 0.30 || Math.hypot(...delta) < 0.4) continue;
+    const recta = imanes.find(q => Math.abs(cruz(resta(q.p, desde), dir)) <= 0.005
+      && Math.abs(cruz(resta(q.p, elegida.p), [-dir[1], dir[0]])) <= 0.005);
+    if (recta && Math.hypot(...resta(recta.p, toque)) < radio) return recta;
+  }
+  return elegida;
+}
+
 export function luzEntreCaras(poligonos, p, eje) {
   const candidatos = [];
   for (const pol of poligonos) pol.forEach((a, i) => {
     const b = pol[(i + 1) % pol.length], [x, y] = resta(b, a), l = Math.hypot(x, y);
     if (l < 1e-6) return;
     const n = [y / l, -x / l];
-    if (Math.abs(n[eje]) + 1e-9 < Math.SQRT1_2) return;
+    const empate = Math.abs(Math.abs(n[0]) - Math.abs(n[1])) < 1e-9;
+    if (empate ? (n[0] * n[1] > 0) !== (eje === 0) : Math.abs(n[eje]) < Math.SQRT1_2) return;
     const dir = n[eje] < 0 ? [-n[0], -n[1]] : n;
     const d = corte(p, dir, a, b);
     if (d !== null) candidatos.push({ dir, d });
@@ -67,8 +88,9 @@ export function luzEntreCaras(poligonos, p, eje) {
 export function medirLuz(piso, p, eje, paso = false, muebles = true) {
   const z = Math.abs(p[2]) < 0.001 ? 0 : p[2];
   const cierres = piso.datos.huecos.filter(h => ['ventana', 'balconera'].includes(h.tipo));
+  const barandillas = piso.datos.equipamiento.filter(q => q.tipo === 'barandilla');
   const poligonos = paso ? piso.obstaculos({ muebles }).map(o => o.poligono)
-    : [...piso.solidos, ...cierres].filter(o => z >= o.z[0] && z <= o.z[1]).map(planta);
+    : [...piso.solidos, ...cierres, ...barandillas].filter(o => z >= o.z[0] && z <= o.z[1]).map(planta);
   if (paso && poligonos.some(pol => dentroPoligono(pol, ...p))) return null;
   return luzEntreCaras(poligonos, p, eje)?.map(q => [...q, z]) ?? null;
 }

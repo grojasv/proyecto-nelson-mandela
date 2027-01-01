@@ -188,3 +188,23 @@ test('entre la jamba y el pilar pegado a ella, casi a la misma distancia, gana l
   assert.ok(Math.abs(ajustarPuntoAIman2D(4.5, 5.11, imanes, caras, { radioEsquina: 0.55, radioCara: 0.35 }).p[0] - 4.526) < 0.006);
   assert.ok(Math.abs(ajustarPuntoAIman2D(4.49, 5.11, imanes, caras, { radioEsquina: 0.1, radioCara: 0.07 }).p[0] - 4.487) < 0.006);
 });
+
+for (const { entrada, datos, piso } of proyectos) test(entrada.id + ': las cotas acaban en el perímetro real de cada estancia', () => {
+  const anotaciones = disponerAnotaciones(piso);
+  for (const e of datos.espacios.filter(e => !e.parteDe)) {
+    const { etiqueta, cotas } = anotaciones.get(e.id);
+    assert.ok(dentroPoligono(e.poligono, etiqueta.x, etiqueta.y), e.id);
+    for (const c of [cotas.horizontal, cotas.vertical]) {
+      for (const p of [c.p0, c.p1]) assert.ok(alBorde(e.poligono, ...p).d < 0.001, e.id);
+      assert.ok(Math.abs(Math.hypot(c.p1[0] - c.p0[0], c.p1[1] - c.p0[1]) - c.metros) < 1e-6);
+    }
+    const pared = datos.muros.find(m => m.giro && datos.huecos.some(h => h.muro === m.id && h.une.includes(e.id)));
+    if (pared) {
+      const g = pared.giro * Math.PI / 180;
+      for (const [c, a] of [[cotas.horizontal, g], [cotas.vertical, g + Math.PI / 2]]) {
+        const d = (c.p1[0] - c.p0[0]) * Math.sin(a) - (c.p1[1] - c.p0[1]) * Math.cos(a);
+        assert.ok(Math.abs(d) < 0.001, e.id);
+      }
+    }
+  }
+});

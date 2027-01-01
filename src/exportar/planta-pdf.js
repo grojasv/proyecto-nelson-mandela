@@ -181,12 +181,14 @@ export function dibujarPlantaEnPdf(hoja, piso, { origX, origY, escala, anchoText
   // 7. Cotas interiores por estancia (evitando obstáculos, arcos y rótulos)
   hoja.guardar();
   const tk = 1.0;
+  const filas = cadenas(piso, true);
   for (const e of piso.datos.espacios) {
     if (e.parteDe) continue;
     const info = anotaciones.get(e.id);
     if (!info) continue;
     for (const c of [info.cotas.horizontal, info.cotas.vertical]) {
       if (c.metros < 0.7) continue;
+      if (c.angulo != null) { filas.push(c); continue; }
       const x0 = mx(c.p0[0]), y0 = my(c.p0[1]);
       const x1 = mx(c.p1[0]), y1 = my(c.p1[1]);
       const tx = mx(c.textoPos[0]), ty = my(c.textoPos[1]);
@@ -214,7 +216,6 @@ export function dibujarPlantaEnPdf(hoja, piso, { origX, origY, escala, anchoText
 
   // 8. Cotas exteriores (ancho total, cadena de huecos norte y fondos)
   hoja.guardar();
-  const filas = cadenas(piso, true);
   for (const c of filas) {
     hoja.colorTrazo('#66615b');
     hoja.grosor(0.16);
@@ -343,5 +344,3 @@ export function dibujarPlantaEnPdf(hoja, piso, { origX, origY, escala, anchoText
     hoja.restaurar();
   });
 }
-
-/** Dibuja la escala gráfica exacta a 1:50 (5 metros = 100 mm exactos). */

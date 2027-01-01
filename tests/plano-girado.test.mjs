@@ -43,7 +43,7 @@ test('imán en ambas direcciones de la pared girada y en los ejes del plano', ()
 });
 
 test('luces perpendiculares y paso entre muebles girados a distintas orientaciones', () => {
-  for (const giro of [5, -12, 31, 74]) {
+  for (const giro of [5, -12, 31, 45, 74]) {
     const marco = { giro, caja: [0, 0, 4, 4] };
     const objeto = (id, x, w) => {
       const [a, b] = aPlano(marco, [x, 2]);

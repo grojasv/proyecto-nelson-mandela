@@ -175,3 +175,19 @@ test('Nelson Mandela conserva el DXF exacto con y sin mobiliario', () => {
     assert.equal(createHash('sha1').update(dxf, 'utf8').digest('hex'), huella);
   }
 });
+
+for (const { entrada } of proyectos) test(entrada.id + ': GLB conserva giro y nombres sin alterar la escena', async () => {
+  const grupo = new THREE.Group();
+  grupo.name = entrada.id;
+  const pieza = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1));
+  pieza.name = 'hoja';
+  pieza.rotation.y = -0.1;
+  grupo.add(pieza);
+  const bytes = Buffer.from(await exportarGLB(grupo, { nombre: entrada.nombre }));
+  const json = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString());
+  assert.equal(grupo.name, entrada.id);
+  assert.equal(pieza.parent, grupo);
+  assert.ok(json.nodes.some(n => n.name === entrada.nombre));
+  const hoja = json.nodes.find(n => n.name === pieza.name);
+  assert.ok(Math.abs(hoja.matrix[2] - Math.sin(0.1)) < 1e-6);
+});

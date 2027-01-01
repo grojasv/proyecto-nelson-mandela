@@ -15,7 +15,7 @@ export default {
   enPlanta:'Horizontal {h} m', altura:'Diferencia de altura {v} m',
   balconera:'Hasta la balconera', ventana:'Hasta la ventana', paredDe:'Pared opuesta en {nombre}', margen:'±{cm} cm', verificar:'Supuesta. Compruébala con metro.',
   fiabilidad:'Son medidas orientativas. Comprueba las cotas con metro antes de encargar una reforma o un mueble.',
-  origen:'Origen y margen de las medidas', margenDos:'Es el margen de cada punto. Entre dos puntos se suman en parte: con ±4 cm en cada uno, la distancia lleva ±6 cm.', modelo:'Modelo', tabla:'Promotor', diferencia:'Dif.', interior:'Total interior',
+  origen:'Origen y margen de las medidas', margenDos:'Es el margen de cada punto. Entre dos puntos se suman en parte: con ±{punto} cm en cada uno, la distancia lleva ±{distancia} cm.', modelo:'Modelo', tabla:'Promotor', diferencia:'Dif.', interior:'Total interior',
   comparacion:'Superficies útiles en m²', detalle:'Por estancia en el modelo', sala:'Estancia',
   sinRuta:'No hay paso libre hasta ese punto.', noMedible:'Elige una superficie del piso.',
   mini:'Miniplano', plegar:'Plegar el miniplano', desplegar:'Mostrar el miniplano', andar:'Palanca para andar',
