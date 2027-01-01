@@ -1,3 +1,4 @@
 [
-  { "id": "nelson-mandela", "nombre": "Nelson Mandela", "resumen": "Piso de 3 dormitorios, 2 baños y terraza", "tipo": "Vivienda", "estado": "Estado actual", "datos": "piso.json" }
+  { "id": "nelson-mandela", "nombre": "Nelson Mandela", "resumen": "Piso de 3 dormitorios, 2 baños y terraza", "tipo": "Vivienda", "estado": "Estado actual", "datos": "piso.json" },
+  { "id": "la-femu", "nombre": "La Femu", "resumen": "Piso de 3 dormitorios, 2 baños y balcón", "tipo": "Vivienda", "estado": "Estado actual", "datos": "piso.json" }
 ]
