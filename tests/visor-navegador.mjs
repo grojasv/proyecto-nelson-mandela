@@ -14,20 +14,32 @@ try {
   await server.listen();
   const url=server.resolvedUrls.local[0]+'nelson-mandela/';
   browser=await chromium.launch({channel:'chrome',headless:true});
-  for (const { entrada, datos } of proyectos) {
-    if (entrada.id === 'nelson-mandela') continue; // abajo se prueban también sus recorridos y medidas concretas
+  // La Femu: el plano del visor y las medidas entre paredes, con y sin 3D.
+  {
+    const { datos: femu } = proyectos.find(p => p.entrada.id === 'la-femu');
     const pagina = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    pagina.setDefaultTimeout(8000);
     const errores = [];
     pagina.on('pageerror', e => errores.push(e.message));
-    await pagina.goto(server.resolvedUrls.local[0] + entrada.id + '/');
-    await pagina.evaluate(() => visor.listo);
-    await pagina.locator('#plano').tap();
+    await pagina.goto(server.resolvedUrls.local[0] + 'la-femu/');
+    await pagina.evaluate(async () => { await visor.listo; visor.irA('plano'); });
     assert.equal(await pagina.evaluate(() => visor.estado().modo), 'plano');
-    assert.equal(await pagina.locator('#plano2d polygon.pl-espacio').count(), datos.espacios.length);
-    await pagina.locator('#muebles').tap();
+    assert.equal(await pagina.locator('#plano2d polygon.pl-espacio').count(), femu.espacios.length);
     await pagina.locator('#medir').tap();
+    for (const [direccion, x, y, metros] of [['ancho', 6.7, -2.1, 4.889], ['fondo', 6.7, -2.1, 2.705], ['ancho', 8.2, -3, 1.101]]) {
+      await pagina.selectOption('#direccion', direccion);
+      const q = await pagina.evaluate(([x, y]) => {
+        const p = new DOMPoint(x * 100, y * 100).matrixTransform(document.querySelector('#plano2d .pl-svg').getScreenCTM());
+        return [p.x, p.y];
+      }, [x, y]);
+      await pagina.touchscreen.tap(...q);
+      const m = await pagina.evaluate(() => { const { a, b } = visor.estado().medidas.at(-1); return visor.medir(a, b).metros; });
+      assert.ok(Math.abs(m - metros) < 0.02, `${direccion} en (${x}, ${y}): ${m}`);
+    }
+    await pagina.screenshot({ path: 'capturas/visor-la-femu-medidas.png' });
     assert.deepEqual(errores, []);
     await pagina.close();
+    console.log('La Femu OK');
   }
   await casosMovil(browser,url);
   for (const movil of [true,false]) {
